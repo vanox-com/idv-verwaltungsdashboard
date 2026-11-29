@@ -4,8 +4,8 @@ namespace IDV;
 require_once __DIR__.'/../php/Surveys.php';
 function fail(int $code,string $message): never {throw new \RuntimeException($message,$code);}
 function check(bool $ok,string $label): void {if(!$ok)throw new \RuntimeException($label);}
-foreach(['Leitungsdienst'] as $r)check(surveyAllowed(['rolle'=>$r]),'allowed '.$r);
-foreach(['Polizeirat','Administrator','Ausbilder','Ausbildungsleitung','Mitarbeiter',''] as $r)check(!surveyAllowed(['rolle'=>$r]),'blocked '.$r);
+foreach(['Leitungsdienst','Administrator'] as $r)check(surveyAllowed(['rolle'=>$r]),'allowed '.$r);
+foreach(['Polizeirat','Ausbilder','Ausbildungsleitung','Mitarbeiter',''] as $r)check(!surveyAllowed(['rolle'=>$r]),'blocked '.$r);
 $qs=surveyQuestions([
  ['titel'=>'Einfach','typ'=>'single','optionen'=>['A','B'],'pflicht'=>true],
  ['titel'=>'Mehrfach','typ'=>'multi','optionen'=>['A','B','C'],'pflicht'=>false],

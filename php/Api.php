@@ -152,7 +152,7 @@ function assessmentRoleLevel(string $role): int {
 }
 function rights(array $u,bool $nurRolle=false): array {
     if(in_array($u['rolle'],['Ausbilder','Ausbildungsleitung'],true))
-        return ['ausbildung'=>($nurRolle?$u['rolle']==='Ausbildungsleitung':ausbildungLeitungsprofil($u))?2:1,'dash'=>1,'design'=>1,'assessment'=>0];
+        return ['ausbildung'=>($nurRolle?$u['rolle']==='Ausbildungsleitung':ausbildungLeitungsprofil($u))?2:1,'dash'=>1,'design'=>1,'assessment'=>0,'umfragen'=>0,'bewerberportal'=>0];
     ensureDNApprovalPermissions();
     $rights=[];
     foreach(sql("SELECT modul,stufe FROM role_perms WHERE rolle=?",[$u['rolle']]) as $row)
@@ -170,6 +170,7 @@ function rights(array $u,bool $nurRolle=false): array {
     // Never delegate the simulator via saved role permissions or overrides.
     $rights['rechtesimulator']=$u['rolle']==='Administrator'?2:0;
     $rights['assessment']=assessmentRoleLevel((string)$u['rolle']);
+    $rights['umfragen']=$rights['bewerberportal']=in_array($u['rolle'],['Administrator','Leitungsdienst'],true)?2:0;
     return $rights;
 }
 /* Neues, eigenständiges Entscheidungsrecht. Fügt fehlende Rollenstandards hinzu,

@@ -16,7 +16,6 @@ function open(host,kind='umfrage'){
  async function load(){
   const data=await api('?art='+kind);if(!mount.isConnected)return;main.replaceChildren();
   if(!data.bereit){const b=card('Einrichtung erforderlich');b.append(el('p','Vor der einmaligen, additiven Datenbankerweiterung bitte unter Administration → Backup-Übersicht eine aktuelle Sicherung erstellen. Bestehende Daten bleiben unverändert.'));if(data.admin)b.append(button('Nach Backup einrichten',()=>run(async()=>{if(!confirm('Aktuelles Datenbankbackup erstellt?'))return;await api('/setup',{bestaetigung:'BACKUP_UMFRAGEN'});await load()}),'p'));main.append(b);return}
-  if(data.setupOnly){const b=card('Umfragen eingerichtet');b.append(el('p','Die Erstellung und Auswertung ist ausschließlich dem Leitungsdienst vorbehalten.'));main.append(b);return;}
   main.append(button('+ Neue '+single,create,'p'),button('Aktualisieren',()=>run(load)));
   const list=card('Alle '+plural);main.append(list);
   if(!data.umfragen.length)list.append(el('p','Noch keine '+plural+' vorhanden.','mut'));
@@ -27,7 +26,7 @@ function open(host,kind='umfrage'){
   const form=card('Neue '+single);main.append(form);const title=field(form,jobs?'Ausgeschriebene Position':'Titel',input(jobs?'z. B. Stellvertretende Ausbildungsleitung':'z. B. Feedback zur Dienststruktur'));title.maxLength=200;
   const desc=field(form,jobs?'Aufgaben, Anforderungen und ggf. Bewerbungsfrist':'Beschreibung (optional)',el('textarea'));desc.rows=3;desc.maxLength=2000;
   const mode=el('select');for(const [v,label] of [['required','Name ist Pflicht (Standard)'],['optional','Name freiwillig'],['anonymous','Anonym – keine Namensabfrage']]){const opt=el('option',label);opt.value=v;mode.append(opt)}if(!jobs)field(form,'Namensabfrage',mode);else form.append(el('p','IC-Name ist bei Bewerbungen verpflichtend. Bitte nur intern relevante Angaben abfragen.','mut'));
-  form.append(el('p','Bei namentlichen Umfragen kann der Leitungsdienst die Antworten einzelnen angegebenen Namen zuordnen. Namen werden nicht verifiziert.','mut'));
+  form.append(el('p','Bei namentlichen Umfragen können Leitungsdienst und Administratoren die Antworten einzelnen angegebenen Namen zuordnen. Namen werden nicht verifiziert.','mut'));
   const area=el('div');form.append(area);const qs=[];
   function render(){area.replaceChildren();qs.forEach((q,i)=>{
    const b=card('Frage '+(i+1));area.append(b);const name=field(b,'Fragetext',input());name.value=q.titel;name.oninput=()=>q.titel=name.value;

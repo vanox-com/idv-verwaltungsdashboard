@@ -12,7 +12,7 @@ async function start(){
  if(jobs)root.append(el('p','Interne Stellenausschreibung · ausschließlich für Mitglieder der Polizei. Bitte nur IC-Daten angeben.'));root.append(el('p',s.beschreibung));const form=el('form');root.append(form);const fields=[];let name=null;
  if(s.namensmodus==='required'||s.namensmodus==='optional'){
   const b=el('fieldset');b.append(el('legend','Vor- und Nachname (IC)'+(s.namensmodus==='required'?' *':'')));
-  name=el('input');name.type='text';name.maxLength=160;name.required=s.namensmodus==='required';name.autocomplete='off';name.placeholder='Vor- und Nachname';name.setAttribute('aria-label','Vor- und Nachname (IC)');name.style.cssText='width:100%;box-sizing:border-box;background:#101722;color:inherit;border:1px solid #566b83;border-radius:8px;padding:12px;font:inherit';b.append(name,el('p','Dein angegebener Name und deine Antworten sind für den Leitungsdienst sichtbar.'));form.append(b);
+  name=el('input');name.type='text';name.maxLength=160;name.required=s.namensmodus==='required';name.autocomplete='off';name.placeholder='Vor- und Nachname';name.setAttribute('aria-label','Vor- und Nachname (IC)');name.style.cssText='width:100%;box-sizing:border-box;background:#101722;color:inherit;border:1px solid #566b83;border-radius:8px;padding:12px;font:inherit';b.append(name,el('p','Dein angegebener Name und deine Antworten sind für den Leitungsdienst und Administratoren sichtbar.'));form.append(b);
  }
  s.fragen.forEach((q,i)=>{const b=el('fieldset');b.append(el('legend',(i+1)+'. '+q.titel+(q.pflicht?' *':'')));const controls=[];
  if(q.typ==='text'){const x=el('textarea');x.rows=4;x.maxLength=1000;x.required=q.pflicht;b.append(x);controls.push(x)}

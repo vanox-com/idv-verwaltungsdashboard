@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace IDV;
 
-function surveyAllowed(array $u): bool {return ($u['rolle']??'')==='Leitungsdienst';}
+function surveyAllowed(array $u): bool {return in_array($u['rolle']??'',['Leitungsdienst','Administrator'],true);}
 function surveySchema(): bool {
     $r=sql("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('idv_umfragen','idv_umfrage_antworten')");
     return (int)($r[0]['n']??0)===2;
@@ -157,9 +157,7 @@ function surveyGuest(string $method,string $uri): never {
 }
 function surveyDispatch(array $u,string $method,string $uri): never {
     if($method==='POST'&&$uri==='/api/umfragen/setup')surveyInstall($u);
-    if(($u['rolle']??'')==='Administrator'&&$method==='GET'&&$uri==='/api/umfragen')
-        respond(200,['bereit'=>surveySchema(),'admin'=>true,'setupOnly'=>true]);
-    if(!surveyAllowed($u))fail(403,'Umfragenverwaltung ausschließlich für den Leitungsdienst.');
+    if(!surveyAllowed($u))fail(403,'Umfragen und Bewerberportal nur für Leitungsdienst und Administratoren.');
     if(!surveySchema()){
         if($method==='GET'&&$uri==='/api/umfragen')respond(200,['bereit'=>false,'admin'=>$u['rolle']==='Administrator']);
         fail(503,'Umfragen noch nicht eingerichtet.');
