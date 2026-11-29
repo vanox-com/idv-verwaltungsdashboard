@@ -40,3 +40,17 @@ $application=[...$named,['status'=>'gespraech','notiz'=>'intern','revision'=>2]]
 check(surveyApplicationMeta($application,count($qs))['revision']===2,'stored revision');
 check(surveySummary($qs,[$application])===surveySummary($qs,[$a]),'metadata excluded from results');
 try{surveyApplicationStatus('invalid');throw new \LogicException('invalid status accepted');}catch(\RuntimeException $e){check($e->getCode()===400,'invalid status rejected');}
+
+$when='2026-11-29 12:00:00';
+foreach([$qs,['fragen'=>$qs,'namensmodus'=>'required','art'=>'bewerbung']] as $raw){
+ $config=surveyConfig($raw);
+ check(surveyArchivedAt($raw)===null,'unarchived legacy/new');
+ try{surveyArchiveTransition($raw,true,true,$when,1);throw new \LogicException('open archive accepted');}catch(\RuntimeException $e){check($e->getCode()===409,'close first');}
+ $arch=surveyArchiveTransition($raw,false,true,$when,1);
+ check(surveyArchivedAt($arch)===$when&&$arch['archiviert_von']===1,'archive metadata');
+ check(surveyConfig($arch)===$config,'config retained');
+ check(surveyArchiveTransition($arch,false,true,'later',2)===$arch,'idempotent archive');
+ $restored=surveyArchiveTransition($arch,false,false,$when,1);
+ check(surveyArchivedAt($restored)===null&&surveyConfig($restored)===$config,'restored unchanged');
+}
+echo "Survey and application archive transitions OK\n";

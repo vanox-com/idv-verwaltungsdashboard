@@ -62,6 +62,19 @@ function surveyConfig(array $raw): array {
     if(array_is_list($raw))return ['fragen'=>$raw,'namensmodus'=>'anonymous','art'=>'umfrage'];
     return ['fragen'=>$raw['fragen'],'namensmodus'=>surveyNameMode($raw['namensmodus']??null),'art'=>surveyKind($raw['art']??'umfrage')];
 }
+function surveyArchivedAt(array $raw): ?string {
+    $value=$raw['archiviert_am']??null;
+    return is_string($value)&&$value!==''?$value:null;
+}
+function surveyArchiveTransition(array $raw,bool $open,bool $archive,string $now,int $actor): array {
+    $archived=surveyArchivedAt($raw)!==null;
+    if($archive===$archived)return $raw;
+    if($archive&&$open)fail(409,'Bitte zuerst schließen, bevor der Vorgang archiviert wird.');
+    if(array_is_list($raw))$raw=surveyConfig($raw);
+    if($archive){$raw['archiviert_am']=$now;$raw['archiviert_von']=$actor;}
+    else{unset($raw['archiviert_am'],$raw['archiviert_von']);}
+    return $raw;
+}
 function surveyKind($kind): string {
     if(!in_array($kind,['umfrage','bewerbung'],true))fail(400,'Ungültige Formularart.');
     return $kind;
@@ -139,11 +152,11 @@ function surveyGuest(string $method,string $uri): never {
     try{
         $rows=sql('SELECT id,titel,beschreibung,fragen,offen FROM idv_umfragen WHERE token=?'.($submit?' FOR UPDATE':''),[$token]);
         if(!$rows)fail(404,'Umfrage nicht gefunden.');
-        $s=$rows[0];$config=surveyConfig(surveyDecode($s['fragen']));$qs=$config['fragen'];$id=(int)$s['id'];
+        $s=$rows[0];$raw=surveyDecode($s['fragen']);$config=surveyConfig($raw);$qs=$config['fragen'];$id=(int)$s['id'];$open=(bool)$s['offen']&&surveyArchivedAt($raw)===null;
         $done=(bool)sql('SELECT id FROM idv_umfrage_antworten WHERE umfrage_id=? AND teilnehmer_hash=?',[$id,$hash]);
         if($submit){
             if($done){db()->commit();respond(200,['ok'=>true,'abgegeben'=>true]);}
-            if(!(bool)$s['offen'])fail(409,'Diese Umfrage ist geschlossen.');
+            if(!$open)fail(409,'Dieses Formular ist geschlossen.');
             $count=sql('SELECT COUNT(*) AS n FROM idv_umfrage_antworten WHERE umfrage_id=?',[$id]);
             if((int)$count[0]['n']>=10000)fail(409,'Teilnahmelimit erreicht.');
             $answers=surveyAnswers($qs,$b['antworten']??null);
@@ -152,7 +165,7 @@ function surveyGuest(string $method,string $uri): never {
             sql('INSERT INTO idv_umfrage_antworten(umfrage_id,teilnehmer_hash,antworten) VALUES(?,?,?)',[$id,$hash,surveyJson($answers)]);
             db()->commit();respond(201,['ok'=>true,'abgegeben'=>true]);
         }
-        respond(200,['titel'=>$s['titel'],'beschreibung'=>$s['beschreibung'],'fragen'=>$qs,'namensmodus'=>$config['namensmodus'],'art'=>$config['art'],'offen'=>(bool)$s['offen'],'abgegeben'=>$done]);
+        respond(200,['titel'=>$s['titel'],'beschreibung'=>$s['beschreibung'],'fragen'=>$qs,'namensmodus'=>$config['namensmodus'],'art'=>$config['art'],'offen'=>$open,'abgegeben'=>$done]);
     }catch(\Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
 }
 function surveyDispatch(array $u,string $method,string $uri): never {
@@ -164,8 +177,16 @@ function surveyDispatch(array $u,string $method,string $uri): never {
     }
     if($method==='GET'&&$uri==='/api/umfragen'){
         $kind=surveyKind($_GET['art']??'umfrage');
-        $rows=sql("SELECT s.id,s.token,s.titel,s.offen,s.erstellt_am, (SELECT COUNT(*) FROM idv_umfrage_antworten a WHERE a.umfrage_id=s.id) AS teilnahmen FROM idv_umfragen s WHERE COALESCE(JSON_UNQUOTE(JSON_EXTRACT(s.fragen,'$.art')),'umfrage')=? ORDER BY s.id DESC LIMIT 200",[$kind]);
-        respond(200,['bereit'=>true,'umfragen'=>$rows]);
+        $archive=$_GET['archiv']??'0';
+        if(!in_array($archive,['0','1'],true))fail(400,'Ungültige Archivansicht.');
+        $page=filter_var($_GET['seite']??1,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>1000000]]);
+        if(!$page)fail(400,'Ungültige Seite.');
+        $offset=($page-1)*50;
+        $archiveExpr="NULLIF(JSON_UNQUOTE(JSON_EXTRACT(s.fragen,'$.archiviert_am')),'null')";
+        $filter=$archive==='1'?"$archiveExpr IS NOT NULL":"$archiveExpr IS NULL";
+        $order=$archive==='1'?"archiviert_am DESC,s.id DESC":"s.id DESC";
+        $rows=sql("SELECT s.id,s.token,s.titel,s.offen,s.erstellt_am,$archiveExpr AS archiviert_am, (SELECT COUNT(*) FROM idv_umfrage_antworten a WHERE a.umfrage_id=s.id) AS teilnahmen FROM idv_umfragen s WHERE COALESCE(JSON_UNQUOTE(JSON_EXTRACT(s.fragen,'$.art')),'umfrage')=? AND $filter ORDER BY $order LIMIT 51 OFFSET ".$offset,[$kind]);
+        respond(200,['bereit'=>true,'umfragen'=>array_slice($rows,0,50),'mehr'=>count($rows)>50]);
     }
     if($method==='POST'&&$uri==='/api/umfragen'){
         $b=body();$title=surveyText($b['titel']??null,200);$desc=surveyText($b['beschreibung']??'',8000,false);$qs=surveyQuestions($b['fragen']??null);
@@ -176,13 +197,13 @@ function surveyDispatch(array $u,string $method,string $uri): never {
         $id=(int)db()->lastInsertId();auditAction($u,($kind==='bewerbung'?'Stellenausschreibung':'Umfrage').' erstellt: '.$title,'add');
         respond(201,['id'=>$id,'link'=>surveyLink($kind,$token)]);
     }
-    if(!preg_match('#^/api/umfragen/([1-9][0-9]*)(?:/(status|freitext|teilnahmen|bewerbungsstatus|beschreibung))?$#D',$uri,$m))fail(404,'Nicht gefunden.');
+    if(!preg_match('#^/api/umfragen/([1-9][0-9]*)(?:/(status|freitext|teilnahmen|bewerbungsstatus|beschreibung|archiv))?$#D',$uri,$m))fail(404,'Nicht gefunden.');
     $id=cleanId($m[1]);$action=$m[2]??'';
     $rows=sql('SELECT * FROM idv_umfragen WHERE id=?',[$id]);if(!$rows)fail(404,'Umfrage nicht gefunden.');
-    $s=$rows[0];$config=surveyConfig(surveyDecode($s['fragen']));$qs=$config['fragen'];
+    $s=$rows[0];$raw=surveyDecode($s['fragen']);$config=surveyConfig($raw);$qs=$config['fragen'];$archived=surveyArchivedAt($raw);
     if($method==='GET'&&$action===''){
         $stats=sql('SELECT COUNT(*) AS n,COALESCE(MAX(id),0) AS max_id FROM idv_umfrage_antworten WHERE umfrage_id=?',[$id])[0];
-        respond(200,['id'=>$id,'titel'=>$s['titel'],'beschreibung'=>$s['beschreibung'],'fragen'=>$qs,'namensmodus'=>$config['namensmodus'],'art'=>$config['art'],'offen'=>(bool)$s['offen'],'link'=>surveyLink($config['art'],$s['token']),'teilnahmen'=>(int)$stats['n'],'ergebnisse'=>surveySummary($qs,surveyRows($id,(int)$stats['max_id']))]);
+        respond(200,['id'=>$id,'titel'=>$s['titel'],'beschreibung'=>$s['beschreibung'],'fragen'=>$qs,'namensmodus'=>$config['namensmodus'],'art'=>$config['art'],'offen'=>(bool)$s['offen']&&$archived===null,'archiviert_am'=>$archived,'link'=>surveyLink($config['art'],$s['token']),'teilnahmen'=>(int)$stats['n'],'ergebnisse'=>surveySummary($qs,surveyRows($id,(int)$stats['max_id']))]);
     }
     if($method==='GET'&&$action==='teilnahmen'){
         if($config['namensmodus']==='anonymous')fail(403,'Diese Umfrage ist anonym.');
@@ -242,10 +263,28 @@ function surveyDispatch(array $u,string $method,string $uri): never {
             ORDER BY id LIMIT 31 OFFSET ".$offset,[$path,$id,$path]);
         respond(200,['texte'=>array_column(array_slice($rows,0,30),'text'),'mehr'=>count($rows)>30]);
     }
-    if($method==='POST'&&$action==='status'){
-        $b=body();if(!is_bool($b['offen']??null))fail(400,'Ungültiger Status.');
-        sql('UPDATE idv_umfragen SET offen=? WHERE id=?',[$b['offen']?1:0,$id]);auditAction($u,'Umfrage #'.$id.($b['offen']?' geöffnet':' geschlossen'));
-        respond(200,['ok'=>true]);
+    if($method==='POST'&&in_array($action,['status','archiv'],true)){
+        $b=body();$key=$action==='archiv'?'archiviert':'offen';
+        if(!is_bool($b[$key]??null))fail(400,'Ungültiger Status.');
+        $pdo=db();$pdo->beginTransaction();
+        try{
+            $locked=sql('SELECT fragen,offen FROM idv_umfragen WHERE id=? FOR UPDATE',[$id]);
+            if(!$locked){$pdo->rollBack();fail(404,'Formular nicht gefunden.');}
+            $raw=surveyDecode($locked[0]['fragen']);
+            $label=surveyConfig($raw)['art']==='bewerbung'?'Stellenausschreibung':'Umfrage';
+            if($action==='archiv'){
+                $next=surveyArchiveTransition($raw,(bool)$locked[0]['offen'],$b[$key],gmdate('Y-m-d H:i:s'),(int)$u['id']);
+                if($next!==$raw){
+                    sql('UPDATE idv_umfragen SET fragen=?,offen=0 WHERE id=?',[surveyJson($next),$id]);
+                    auditAction($u,$label.' #'.$id.($b[$key]?' archiviert':' aus Archiv wiederhergestellt'),'edit');
+                }
+            }else{
+                if(surveyArchivedAt($raw)!==null){$pdo->rollBack();fail(409,'Bitte zuerst aus dem Archiv wiederherstellen.');}
+                sql('UPDATE idv_umfragen SET offen=? WHERE id=?',[$b[$key]?1:0,$id]);
+                auditAction($u,$label.' #'.$id.($b[$key]?' geöffnet':' geschlossen'),'edit');
+            }
+            $pdo->commit();respond(200,['ok'=>true]);
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
     fail(405,'Nicht erlaubt.');
 }
