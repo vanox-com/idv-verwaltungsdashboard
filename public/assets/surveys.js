@@ -5,26 +5,28 @@ const field=(parent,label,input)=>{const l=el('label',label);l.style.display='bl
 const input=(placeholder='',type='text')=>{const x=el('input');x.type=type;x.placeholder=placeholder;return x};
 const card=title=>{const x=el('section',undefined,'box');x.append(el('h3',title));return x};
 async function api(path='',data){const r=await fetch('/api/umfragen'+path,{credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},...(data===undefined?{}:{method:'POST',body:JSON.stringify(data)})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'HTTP '+r.status);return j}
-function open(host){
- const mount=el('div');host.replaceChildren(mount);const note=el('p','','mut');note.setAttribute('role','status');const main=el('div');mount.append(el('h1','Umfragen'),el('p','Öffentliche Befragungen erstellen und intern auswerten. Kein Login für Teilnehmer erforderlich.','mut'),note,main);
+function open(host,kind='umfrage'){
+ const jobs=kind==='bewerbung',plural=jobs?'Stellenausschreibungen':'Umfragen',single=jobs?'Stellenausschreibung':'Umfrage';
+ const states={neu:'Neu',in_pruefung:'In Prüfung',gespraech:'Gespräch geplant',angenommen:'Angenommen',abgelehnt:'Abgelehnt'};
+ const mount=el('div');host.replaceChildren(mount);const note=el('p','','mut');note.setAttribute('role','status');const main=el('div');mount.append(el('h1',jobs?'Internes Bewerberportal':'Umfragen'),el('p',jobs?'Interne Positionen ausschreiben, Bewerbungslinks im Discord teilen und Bewerbungen vertraulich bearbeiten.':'Öffentliche Befragungen erstellen und intern auswerten. Kein Login für Teilnehmer erforderlich.','mut'),note,main);
  let busy=false;
  function message(t,bad=false){note.textContent=t;note.className=bad?'fehler':'mut'}
  async function run(fn){if(busy)return;busy=true;message('');try{await fn()}catch(e){message(e.message,true)}finally{busy=false}}
  function link(parent,path){const x=input();x.value=location.origin+path;x.readOnly=true;field(parent,'Öffentlicher Teilnahmelink',x);parent.append(button('Link kopieren',async()=>{try{await navigator.clipboard.writeText(x.value);message('Link kopiert.')}catch{x.select();message('Bitte den markierten Link kopieren.')}}));const a=el('a','Teilnehmeransicht öffnen');a.href=x.value;a.target='_blank';a.rel='noopener noreferrer';a.style.marginLeft='12px';parent.append(a)}
  async function load(){
-  const data=await api();if(!mount.isConnected)return;main.replaceChildren();
+  const data=await api('?art='+kind);if(!mount.isConnected)return;main.replaceChildren();
   if(!data.bereit){const b=card('Einrichtung erforderlich');b.append(el('p','Vor der einmaligen, additiven Datenbankerweiterung bitte unter Administration → Backup-Übersicht eine aktuelle Sicherung erstellen. Bestehende Daten bleiben unverändert.'));if(data.admin)b.append(button('Nach Backup einrichten',()=>run(async()=>{if(!confirm('Aktuelles Datenbankbackup erstellt?'))return;await api('/setup',{bestaetigung:'BACKUP_UMFRAGEN'});await load()}),'p'));main.append(b);return}
   if(data.setupOnly){const b=card('Umfragen eingerichtet');b.append(el('p','Die Erstellung und Auswertung ist ausschließlich dem Leitungsdienst vorbehalten.'));main.append(b);return;}
-  main.append(button('+ Neue Umfrage',create,'p'),button('Aktualisieren',()=>run(load)));
-  const list=card('Alle Umfragen');main.append(list);
-  if(!data.umfragen.length)list.append(el('p','Noch keine Umfragen vorhanden.','mut'));
-  for(const s of data.umfragen){const row=el('div',undefined,'dashboard-line');const left=el('div');left.append(el('strong',s.titel),el('p',(Number(s.offen)?'Offen':'Geschlossen')+' · '+s.teilnahmen+' Teilnahmen','mut'));row.append(left,button('Öffnen / Auswerten',()=>run(()=>detail(s.id))));list.append(row)}
+  main.append(button('+ Neue '+single,create,'p'),button('Aktualisieren',()=>run(load)));
+  const list=card('Alle '+plural);main.append(list);
+  if(!data.umfragen.length)list.append(el('p','Noch keine '+plural+' vorhanden.','mut'));
+  for(const s of data.umfragen){const row=el('div',undefined,'dashboard-line');const left=el('div');left.append(el('strong',s.titel),el('p',(Number(s.offen)?'Offen':'Geschlossen')+' · '+s.teilnahmen+(jobs?' Bewerbungen':' Teilnahmen'),'mut'));row.append(left,button(jobs?'Bewerbungen verwalten':'Öffnen / Auswerten',()=>run(()=>detail(s.id))));list.append(row)}
  }
  function create(){
   main.replaceChildren(button('← Zurück',()=>{if(confirm('Entwurf verwerfen?'))run(load)}));
-  const form=card('Neue Umfrage');main.append(form);const title=field(form,'Titel',input('z. B. Feedback zur Dienststruktur'));title.maxLength=200;
-  const desc=field(form,'Beschreibung (optional)',el('textarea'));desc.rows=3;desc.maxLength=2000;
-  const mode=el('select');for(const [v,label] of [['required','Name ist Pflicht (Standard)'],['optional','Name freiwillig'],['anonymous','Anonym – keine Namensabfrage']]){const opt=el('option',label);opt.value=v;mode.append(opt)}field(form,'Namensabfrage',mode);
+  const form=card('Neue '+single);main.append(form);const title=field(form,jobs?'Ausgeschriebene Position':'Titel',input(jobs?'z. B. Stellvertretende Ausbildungsleitung':'z. B. Feedback zur Dienststruktur'));title.maxLength=200;
+  const desc=field(form,jobs?'Aufgaben, Anforderungen und ggf. Bewerbungsfrist':'Beschreibung (optional)',el('textarea'));desc.rows=3;desc.maxLength=2000;
+  const mode=el('select');for(const [v,label] of [['required','Name ist Pflicht (Standard)'],['optional','Name freiwillig'],['anonymous','Anonym – keine Namensabfrage']]){const opt=el('option',label);opt.value=v;mode.append(opt)}if(!jobs)field(form,'Namensabfrage',mode);else form.append(el('p','IC-Name ist bei Bewerbungen verpflichtend. Bitte nur intern relevante Angaben abfragen.','mut'));
   form.append(el('p','Bei namentlichen Umfragen kann der Leitungsdienst die Antworten einzelnen angegebenen Namen zuordnen. Namen werden nicht verifiziert.','mut'));
   const area=el('div');form.append(area);const qs=[];
   function render(){area.replaceChildren();qs.forEach((q,i)=>{
@@ -35,23 +37,24 @@ function open(host){
    b.append(button('Frage entfernen',()=>{if(qs.length>1){qs.splice(i,1);render()}}));
   })}
   function add(){if(qs.length>=40)return;qs.push({titel:'',typ:'single',pflicht:true,optionen:''});render()}
-  add();form.append(button('+ Frage hinzufügen',add),button('Umfrage veröffentlichen',()=>run(async()=>{
+  if(jobs){for(const titel of ['Dienstnummer','Aktueller Dienstgrad','Warum bewirbst du dich auf diese Position?','Welche Erfahrungen und Qualifikationen bringst du mit?'])qs.push({titel,typ:'text',pflicht:true,optionen:''});render()}else add();form.append(button('+ Frage hinzufügen',add),button(single+' veröffentlichen',()=>run(async()=>{
    if(!title.value.trim())throw Error('Titel fehlt.');
-   const payload={titel:title.value,beschreibung:desc.value,namensmodus:mode.value,fragen:qs.map(q=>({titel:q.titel,typ:q.typ,pflicht:q.pflicht,optionen:q.typ==='text'?[]:q.optionen.split('\n').map(x=>x.trim()).filter(Boolean)}))};
-   const result=await api('',payload);await detail(result.id);message('Umfrage veröffentlicht.');
+   const payload={titel:title.value,beschreibung:desc.value,art:kind,namensmodus:jobs?'required':mode.value,fragen:qs.map(q=>({titel:q.titel,typ:q.typ,pflicht:q.pflicht,optionen:q.typ==='text'?[]:q.optionen.split('\n').map(x=>x.trim()).filter(Boolean)}))};
+   const result=await api('',payload);await detail(result.id);message(single+' veröffentlicht.');
   }),'p'));
  }
  async function detail(id){
-  const s=await api('/'+id);if(!mount.isConnected)return;main.replaceChildren(button('← Alle Umfragen',()=>run(load)),button('Auswertung aktualisieren',()=>run(()=>detail(id))));
-  const b=card(s.titel);b.append(el('p',s.beschreibung||''),el('strong',s.teilnahmen+' Teilnahmen · '+(s.offen?'Offen':'Geschlossen')));b.append(el('p',s.namensmodus==='required'?'Namentlich · Name erforderlich':s.namensmodus==='optional'?'Namensangabe freiwillig':'Anonyme Teilnahme','mut'));link(b,s.link);b.append(button(s.offen?'Umfrage schließen':'Wieder öffnen',()=>run(async()=>{if(s.offen&&!confirm('Keine weiteren Antworten zulassen?'))return;await api('/'+id+'/status',{offen:!s.offen});await detail(id)})));main.append(b);
+  const s=await api('/'+id);if(!mount.isConnected)return;main.replaceChildren(button('← Alle '+plural,()=>run(load)),button(jobs?'Bewerbungen aktualisieren':'Auswertung aktualisieren',()=>run(()=>detail(id))));
+  const b=card(s.titel);b.append(el('p',s.beschreibung||''),el('strong',s.teilnahmen+(jobs?' Bewerbungen · ':' Teilnahmen · ')+(s.offen?'Offen':'Geschlossen')));b.append(el('p',s.namensmodus==='required'?'Namentlich · Name erforderlich':s.namensmodus==='optional'?'Namensangabe freiwillig':'Anonyme Teilnahme','mut'));link(b,s.link);b.append(button(s.offen?single+' schließen':'Wieder öffnen',()=>run(async()=>{if(s.offen&&!confirm('Keine weiteren Antworten zulassen?'))return;await api('/'+id+'/status',{offen:!s.offen});await detail(id)})));main.append(b);
   if(s.namensmodus!=='anonymous'){
-   const participants=card('Einzelantworten nach Teilnehmer');const list=el('div'),paging=el('div');participants.append(el('p','Selbst angegebene Namen, nicht verifiziert.','mut'),list,paging);main.append(participants);
+   const participants=card(jobs?'Eingegangene Bewerbungen':'Einzelantworten nach Teilnehmer');const list=el('div'),paging=el('div');participants.append(el('p','Selbst angegebene Namen, nicht verifiziert.','mut'),list,paging);main.append(participants);
    let page=1;async function loadParticipants(n){const data=await api('/'+id+'/teilnahmen?seite='+n);if(!mount.isConnected||!participants.isConnected)return;page=n;list.replaceChildren();paging.replaceChildren();
-    if(!data.teilnahmen.length)list.append(el('p','Noch keine Teilnahmen.','mut'));
-    for(const entry of data.teilnahmen){const d=el('details');d.style.margin='10px 0';d.append(el('summary',entry.name||'Ohne Namensangabe'));s.fragen.forEach((q,i)=>{const a=entry.antworten[i];const line=el('p');line.append(el('strong',q.titel+': '),document.createTextNode(q.typ==='text'?(a||'Keine Antwort'):(Array.isArray(a)&&a.length?a.map(v=>q.optionen[v]).join(', '):'Keine Antwort')));line.style.whiteSpace='pre-wrap';d.append(line)});list.append(d)}
-    if(page>1)paging.append(button('← Zurück',()=>run(()=>loadParticipants(page-1))));if(data.mehr)paging.append(button('Weitere Teilnahmen →',()=>run(()=>loadParticipants(page+1))));
+    if(!data.teilnahmen.length)list.append(el('p',jobs?'Noch keine Bewerbungen.':'Noch keine Teilnahmen.','mut'));
+    for(const entry of data.teilnahmen){const d=el('details');d.style.margin='10px 0';d.append(el('summary',(entry.name||'Ohne Namensangabe')+(jobs?' · '+(states[entry.status]||'Neu'):'')));s.fragen.forEach((q,i)=>{const a=entry.antworten[i];const line=el('p');line.append(el('strong',q.titel+': '),document.createTextNode(q.typ==='text'?(a||'Keine Antwort'):(Array.isArray(a)&&a.length?a.map(v=>q.optionen[v]).join(', '):'Keine Antwort')));line.style.whiteSpace='pre-wrap';d.append(line)});if(jobs){d.append(el('p','Eingegangen: '+entry.erstellt_am,'mut'));const sel=el('select');for(const [v,label] of Object.entries(states)){const o=el('option',label);o.value=v;sel.append(o)}sel.value=entry.status||'neu';field(d,'Bewerbungsstatus',sel);const note=field(d,'Interner Bearbeitungsvermerk',el('textarea'));note.value=entry.notiz||'';note.maxLength=1000;d.append(button('Status und Vermerk speichern',()=>run(async()=>{await api('/'+id+'/bewerbungsstatus',{id:entry.id,revision:entry.revision,status:sel.value,notiz:note.value});await loadParticipants(page);message('Bewerbung aktualisiert.')}),'p'));}list.append(d)}
+    if(page>1)paging.append(button('← Zurück',()=>run(()=>loadParticipants(page-1))));if(data.mehr)paging.append(button(jobs?'Weitere Bewerbungen →':'Weitere Teilnahmen →',()=>run(()=>loadParticipants(page+1))));
    }await loadParticipants(1);
   }
+  if(jobs)return;
   s.fragen.forEach((q,i)=>{const r=s.ergebnisse[i];const box=card((i+1)+'. '+q.titel);box.append(el('p',r.beantwortet+' beantwortet · '+(s.teilnahmen-r.beantwortet)+' übersprungen','mut'));
    if(q.typ==='text'){const texts=el('div');let page=1;const paging=el('div');box.append(texts,paging);
     function draw(list,more){texts.replaceChildren();if(!list.length)texts.append(el('p','Keine Freitextantworten.','mut'));for(const t of list){const p=el('p',t);p.style.whiteSpace='pre-wrap';texts.append(p)}paging.replaceChildren();if(page>1)paging.append(button('← Zurück',()=>run(()=>go(page-1))));if(more)paging.append(button('Weitere Antworten →',()=>run(()=>go(page+1))));if(page>1||more)paging.append(el('small',' Seite '+page,'mut'))}

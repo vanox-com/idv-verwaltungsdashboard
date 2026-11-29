@@ -3,7 +3,7 @@ const MODS = [
   ['dash','Dashboard','📊'],['pers','Personal','👥'],['assessment','Assessment Center','📝'],['bef','Beförderungen','⭐'],
   ['ausbildung','Übersicht','🎓'],['ausbildung-pma','PMA-Monitor','📋'],['ausbildung-pka','PKA-/KKA-Monitor','📋'],['ausbildung-ausbilder','Ausbilderverwaltung','👥'],['ausbildung-materialien','Ausbildungsunterlagen','📚'],['ausbildung-unterricht','Unterrichtsräume','📽️'],['ausbildung-pruefungen','Prüfungszentrum','📝'],['ausbildung-statistik','Ausbildungsstatistiken','📊'],['sonder','Sonderfunktionen','🎖️'],['praktika','Praktika','🎓'],['kue','Kündigungen','📤'],
   ['dis','Disziplinarmanagement','⚖️'],['rout','Routine','🗓️'],['abm','Abmeldungen','📅'],
-  ['chk','Checklisten','✅'],['texte','Textbausteine','📝'],['rl','Richtlinie','📜'],['org','Organigramm','🏛️'],['umfragen','Umfragen','📊'],
+  ['chk','Checklisten','✅'],['texte','Textbausteine','📝'],['rl','Richtlinie','📜'],['org','Organigramm','🏛️'],['umfragen','Umfragen','📊'],['bewerberportal','Bewerberportal','📋'],
   ['sperr','Sperrfristen','⏱️'],['geb','Geburtstage','🎂'],['jub','Dienstjubiläen','🏅'],['bl','Blacklist','⛔'],
   ['rechtesimulator','Berechtigungs-Simulator','🛡️'],['design','Designverwaltung','🎨'],['backup','Backup-Übersicht','🗄️'],['users','Benutzer & Rollen','🔐'],['befricht','Beförderungsrichtlinien','📋'],['system','Systemverwaltung','⚙️'],['botcfg','Bot-Konfiguration','🤖'],['meldungen','Mitteilungen verwalten','📣'],['benachrichtigungen','Benachrichtigungen','🔔'],['statistik','Personalstatistiken','📈'],['log','Protokoll','🧾'],['papierkorb','Papierkorb','🗑️']
 ];
@@ -12,7 +12,7 @@ const MODS = [
 const NAV_GRUPPEN = [
   {id:'uebersicht',titel:'Übersicht',module:['dash']},
   {id:'personal',titel:'Personal & Dienst',module:['pers','assessment','bef','sonder','praktika','rout','abm','geb','jub' ,'statistik']},
-  {id:'organisation',titel:'Organisation & Vorlagen',module:['org','chk','texte','umfragen']},
+  {id:'organisation',titel:'Organisation & Vorlagen',module:['org','chk','texte','umfragen','bewerberportal']},
   {id:'vorgaenge',titel:'Vorgänge & Regelwerk',module:['kue','dis','rl','sperr','bl']},
   {id:'ausbildung',titel:'Ausbildung',module:['ausbildung','ausbildung-pma','ausbildung-pka','ausbildung-ausbilder','ausbildung-materialien','ausbildung-unterricht','ausbildung-pruefungen','ausbildung-statistik']},
   {id:'verwaltung',titel:'Administration',module:['users','befricht','system','botcfg','meldungen','benachrichtigungen','rechtesimulator','design','backup','log','papierkorb']}
@@ -22,6 +22,7 @@ const AUSB_NAV={
 };
 function panelCan(user,m,l=1){
   if(!user)return false;
+  if(m==='bewerberportal')return user.rolle==='Leitungsdienst'&&l<=2;
   if(m==='umfragen')return (user.rolle==='Leitungsdienst'&&l<=2)||(user.rolle==='Administrator'&&l<=1);
   if(m==='assessment')return l<=2&&['Polizeirat','Leitungsdienst','Administrator'].includes(user.rolle);
   if(m==='rechtesimulator'||m==='users')return user.rolle==='Administrator';
@@ -44,6 +45,8 @@ function navIcon(id) {
     'ausbildung-ausbilder':'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 7a3 3 0 0 1 0 6M17 15a5 5 0 0 1 4 5"/>',
     'ausbildung-materialien':'<path d="M4 4h6a3 3 0 0 1 2 2 3 3 0 0 1 2-2h6v15h-6a3 3 0 0 0-2 2-3-2H4zM12 6v15"/>',
     'ausbildung-unterricht':'<rect x="3" y="3" width="18" height="13" rx="2"/><path d="m12 16-5 5m5-5 5 5M10 7l5 3-5 3z"/>',
+    umfragen:'<path d="M4 19V5M4 19h16M8 16v-4m4 4V8m4 8V10"/>',
+    bewerberportal:'<rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V4h6v3M4 12h16M10 12v2h4v-2"/>',
     assessment:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v4H9zM8 11h8m-7 4 2 2 4-4"/>',
     'ausbildung-statistik':'<path d="M4 19V5M4 19h16M8 16v-4m4 4V8m4 8V5m4 11V10"/>',
     'ausbildung-pruefungen':'<rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M8 10h8M8 14h4m1 3 2 2 3-4"/>',

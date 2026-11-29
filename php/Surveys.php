@@ -59,8 +59,25 @@ function surveyNameMode($mode): string {
     return $mode;
 }
 function surveyConfig(array $raw): array {
-    if(array_is_list($raw))return ['fragen'=>$raw,'namensmodus'=>'anonymous'];
-    return ['fragen'=>$raw['fragen'],'namensmodus'=>surveyNameMode($raw['namensmodus']??null)];
+    if(array_is_list($raw))return ['fragen'=>$raw,'namensmodus'=>'anonymous','art'=>'umfrage'];
+    return ['fragen'=>$raw['fragen'],'namensmodus'=>surveyNameMode($raw['namensmodus']??null),'art'=>surveyKind($raw['art']??'umfrage')];
+}
+function surveyKind($kind): string {
+    if(!in_array($kind,['umfrage','bewerbung'],true))fail(400,'Ungültige Formularart.');
+    return $kind;
+}
+function surveyLink(string $kind,string $token): string {
+    return ($kind==='bewerbung'?'/bewerbung.html#':'/umfrage.html#').$token;
+}
+function surveyApplicationStatus($status): string {
+    if(!in_array($status,['neu','in_pruefung','gespraech','angenommen','abgelehnt'],true))fail(400,'Ungültiger Bewerbungsstatus.');
+    return $status;
+}
+function surveyApplicationMeta(array $values,int $count): array {
+    $meta=$values[$count+1]??[];
+    return ['status'=>is_array($meta)?surveyApplicationStatus($meta['status']??'neu'):'neu',
+        'notiz'=>is_array($meta)?(string)($meta['notiz']??''):'',
+        'revision'=>is_array($meta)?(int)($meta['revision']??0):0];
 }
 function surveyParticipantName(string $mode,$name): string {
     if($mode==='anonymous')return '';
@@ -135,7 +152,7 @@ function surveyGuest(string $method,string $uri): never {
             sql('INSERT INTO idv_umfrage_antworten(umfrage_id,teilnehmer_hash,antworten) VALUES(?,?,?)',[$id,$hash,surveyJson($answers)]);
             db()->commit();respond(201,['ok'=>true,'abgegeben'=>true]);
         }
-        respond(200,['titel'=>$s['titel'],'beschreibung'=>$s['beschreibung'],'fragen'=>$qs,'namensmodus'=>$config['namensmodus'],'offen'=>(bool)$s['offen'],'abgegeben'=>$done]);
+        respond(200,['titel'=>$s['titel'],'beschreibung'=>$s['beschreibung'],'fragen'=>$qs,'namensmodus'=>$config['namensmodus'],'art'=>$config['art'],'offen'=>(bool)$s['offen'],'abgegeben'=>$done]);
     }catch(\Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
 }
 function surveyDispatch(array $u,string $method,string $uri): never {
@@ -148,37 +165,60 @@ function surveyDispatch(array $u,string $method,string $uri): never {
         fail(503,'Umfragen noch nicht eingerichtet.');
     }
     if($method==='GET'&&$uri==='/api/umfragen'){
-        $rows=sql('SELECT s.id,s.token,s.titel,s.offen,s.erstellt_am, (SELECT COUNT(*) FROM idv_umfrage_antworten a WHERE a.umfrage_id=s.id) AS teilnahmen FROM idv_umfragen s ORDER BY s.id DESC LIMIT 200');
+        $kind=surveyKind($_GET['art']??'umfrage');
+        $rows=sql("SELECT s.id,s.token,s.titel,s.offen,s.erstellt_am, (SELECT COUNT(*) FROM idv_umfrage_antworten a WHERE a.umfrage_id=s.id) AS teilnahmen FROM idv_umfragen s WHERE COALESCE(JSON_UNQUOTE(JSON_EXTRACT(s.fragen,'$.art')),'umfrage')=? ORDER BY s.id DESC LIMIT 200",[$kind]);
         respond(200,['bereit'=>true,'umfragen'=>$rows]);
     }
     if($method==='POST'&&$uri==='/api/umfragen'){
         $b=body();$title=surveyText($b['titel']??null,200);$desc=surveyText($b['beschreibung']??'',8000,false);$qs=surveyQuestions($b['fragen']??null);
-        $mode=surveyNameMode($b['namensmodus']??'required');
+        $kind=surveyKind($b['art']??'umfrage');
+        $mode=$kind==='bewerbung'?'required':surveyNameMode($b['namensmodus']??'required');
         $token=bin2hex(random_bytes(32));
-        sql('INSERT INTO idv_umfragen(token,titel,beschreibung,fragen,erstellt_von) VALUES(?,?,?,?,?)',[$token,$title,$desc,surveyJson(['fragen'=>$qs,'namensmodus'=>$mode]),$u['id']]);
-        $id=(int)db()->lastInsertId();auditAction($u,'Umfrage erstellt: '.$title,'add');
-        respond(201,['id'=>$id,'link'=>'/umfrage.html#'.$token]);
+        sql('INSERT INTO idv_umfragen(token,titel,beschreibung,fragen,erstellt_von) VALUES(?,?,?,?,?)',[$token,$title,$desc,surveyJson(['fragen'=>$qs,'namensmodus'=>$mode,'art'=>$kind]),$u['id']]);
+        $id=(int)db()->lastInsertId();auditAction($u,($kind==='bewerbung'?'Stellenausschreibung':'Umfrage').' erstellt: '.$title,'add');
+        respond(201,['id'=>$id,'link'=>surveyLink($kind,$token)]);
     }
-    if(!preg_match('#^/api/umfragen/([1-9][0-9]*)(?:/(status|freitext|teilnahmen))?$#D',$uri,$m))fail(404,'Nicht gefunden.');
+    if(!preg_match('#^/api/umfragen/([1-9][0-9]*)(?:/(status|freitext|teilnahmen|bewerbungsstatus))?$#D',$uri,$m))fail(404,'Nicht gefunden.');
     $id=cleanId($m[1]);$action=$m[2]??'';
     $rows=sql('SELECT * FROM idv_umfragen WHERE id=?',[$id]);if(!$rows)fail(404,'Umfrage nicht gefunden.');
     $s=$rows[0];$config=surveyConfig(surveyDecode($s['fragen']));$qs=$config['fragen'];
     if($method==='GET'&&$action===''){
         $stats=sql('SELECT COUNT(*) AS n,COALESCE(MAX(id),0) AS max_id FROM idv_umfrage_antworten WHERE umfrage_id=?',[$id])[0];
-        respond(200,['id'=>$id,'titel'=>$s['titel'],'beschreibung'=>$s['beschreibung'],'fragen'=>$qs,'namensmodus'=>$config['namensmodus'],'offen'=>(bool)$s['offen'],'link'=>'/umfrage.html#'.$s['token'],'teilnahmen'=>(int)$stats['n'],'ergebnisse'=>surveySummary($qs,surveyRows($id,(int)$stats['max_id']))]);
+        respond(200,['id'=>$id,'titel'=>$s['titel'],'beschreibung'=>$s['beschreibung'],'fragen'=>$qs,'namensmodus'=>$config['namensmodus'],'art'=>$config['art'],'offen'=>(bool)$s['offen'],'link'=>surveyLink($config['art'],$s['token']),'teilnahmen'=>(int)$stats['n'],'ergebnisse'=>surveySummary($qs,surveyRows($id,(int)$stats['max_id']))]);
     }
     if($method==='GET'&&$action==='teilnahmen'){
         if($config['namensmodus']==='anonymous')fail(403,'Diese Umfrage ist anonym.');
         $page=filter_var($_GET['seite']??1,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>334]]);
         if(!$page)fail(400,'Ungültige Seite.');
         $offset=($page-1)*30;
-        $rows=sql('SELECT antworten,erstellt_am FROM idv_umfrage_antworten WHERE umfrage_id=? ORDER BY id LIMIT 31 OFFSET '.$offset,[$id]);
+        $rows=sql('SELECT id,antworten,erstellt_am FROM idv_umfrage_antworten WHERE umfrage_id=? ORDER BY id LIMIT 31 OFFSET '.$offset,[$id]);
         $out=[];
         foreach(array_slice($rows,0,30) as $row){
             $values=surveyDecode($row['antworten']);
-            $out[]=['name'=>(string)($values[count($qs)]??''),'antworten'=>array_slice($values,0,count($qs)),'erstellt_am'=>$row['erstellt_am']];
+            $entry=['name'=>(string)($values[count($qs)]??''),'antworten'=>array_slice($values,0,count($qs)),'erstellt_am'=>$row['erstellt_am']];
+            if($config['art']==='bewerbung')$entry+=['id'=>(int)$row['id']]+surveyApplicationMeta($values,count($qs));
+            $out[]=$entry;
         }
         respond(200,['teilnahmen'=>$out,'mehr'=>count($rows)>30]);
+    }
+    if($method==='POST'&&$action==='bewerbungsstatus'){
+        if($config['art']!=='bewerbung')fail(400,'Keine Stellenausschreibung.');
+        $b=body();$application=filter_var($b['id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        $revision=$b['revision']??null;
+        if(!$application||!is_int($revision)||$revision<0)fail(400,'Ungültige Bewerbung oder Revision.');
+        $status=surveyApplicationStatus($b['status']??null);$note=surveyText($b['notiz']??'',4000,false);
+        db()->beginTransaction();
+        try{
+            $found=sql('SELECT antworten FROM idv_umfrage_antworten WHERE id=? AND umfrage_id=? FOR UPDATE',[$application,$id]);
+            if(!$found){db()->rollBack();fail(404,'Bewerbung nicht gefunden.');}
+            $values=surveyDecode($found[0]['antworten']);$count=count($qs);
+            $meta=surveyApplicationMeta($values,$count);
+            if($meta['revision']!==$revision){db()->rollBack();fail(409,'Bewerbung wurde inzwischen bearbeitet. Bitte aktualisieren.');}
+            $values[$count+1]=['status'=>$status,'notiz'=>$note,'revision'=>$revision+1];
+            sql('UPDATE idv_umfrage_antworten SET antworten=? WHERE id=? AND umfrage_id=?',[surveyJson($values),$application,$id]);
+            auditAction($u,'Bewerbungsstatus #'.$application.' in Ausschreibung #'.$id.' geändert: '.$status);
+            db()->commit();respond(200,['ok'=>true]);
+        }catch(\Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
     }
     if($method==='GET'&&$action==='freitext'){
         $i=filter_var($_GET['frage']??null,FILTER_VALIDATE_INT);

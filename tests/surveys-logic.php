@@ -30,3 +30,13 @@ check(surveyParticipantName('anonymous','Dorian Black')==='','anonymous ignores 
 try{surveyParticipantName('required',' ');throw new \LogicException('missing name accepted');}catch(\RuntimeException $e){check($e->getCode()===400,'name required');}
 $named=[...$a,'Dorian Black'];
 check(surveySummary($qs,[$named])===surveySummary($qs,[$a]),'name does not affect aggregation');
+
+check(surveyConfig($qs)['art']==='umfrage','legacy kind');
+check(surveyConfig(['fragen'=>$qs,'namensmodus'=>'required','art'=>'bewerbung'])['art']==='bewerbung','application kind');
+check(surveyLink('bewerbung','abc')==='/bewerbung.html#abc','application link');
+check(surveyLink('umfrage','abc')==='/umfrage.html#abc','survey link');
+check(surveyApplicationMeta($named,count($qs))['status']==='neu','default application status');
+$application=[...$named,['status'=>'gespraech','notiz'=>'intern','revision'=>2]];
+check(surveyApplicationMeta($application,count($qs))['revision']===2,'stored revision');
+check(surveySummary($qs,[$application])===surveySummary($qs,[$a]),'metadata excluded from results');
+try{surveyApplicationStatus('invalid');throw new \LogicException('invalid status accepted');}catch(\RuntimeException $e){check($e->getCode()===400,'invalid status rejected');}
