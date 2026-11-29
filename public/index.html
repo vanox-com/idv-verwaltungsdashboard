@@ -2799,7 +2799,7 @@ function personalKuendigungButton(p){
     '">↗ '+label+'</button>';
 }
 
-function personalIstNebenberuf(nr){return Number(nr)>=51&&Number(nr)<=60;}
+function personalIstNebenberuf(nr){return Number(nr)>=50&&Number(nr)<=60;}
 function personalArt(nr){return personalIstNebenberuf(nr)?'Nebenberuf':'Hauptberuf';}
 function personalNummerAbgleichen(){
  const f=document.getElementById('p_nr'),art=document.getElementById('p_beschaeftigungsart');if(!f||!art)return;
@@ -2813,7 +2813,7 @@ async function personalFreieNummernLaden(){
   const gruppe=(title,nums)=>'<div class="dienstnummer-gruppe"><strong>'+title+'</strong><div class="dienstnummer-chips">'+
    (nums.length?nums.map(n=>'<button type="button" class="dienstnummer-chip" data-freie-dienstnummer="'+n+'">'+n+'</button>').join(''):'<span class="mut">Keine freie Nummer</span>')+'</div></div>';
   box.innerHTML='<p class="mut">Frei sind Dienstnummern ohne Status Aktiv, Abgemeldet, Inaktiv oder Suspendiert. Bei Gekündigt wird die Nummer nach Übernahme in die Kündigungsverwaltung wieder frei.</p>'+
-   gruppe('Hauptberuf · 1–50',data.hauptberuf||[])+gruppe('Nebenberuf · 51–60',data.nebenberuf||[])+
+   gruppe('Hauptberuf · 1–49',data.hauptberuf||[])+gruppe('Nebenberuf · 50–60',data.nebenberuf||[])+
    '<small class="mut">Ab 61: Hauptberuf, Nummer oben manuell eingeben. Vorherige Aktenstände werden bei einer Wiederbesetzung historisch gesichert.</small>';
   const frei=[...(data.hauptberuf||[]),...(data.nebenberuf||[])];
   if(frei.length&&!frei.includes(Number(input.value)))input.value=frei[0];
@@ -2858,7 +2858,7 @@ function vPers() {
       '<td>' + status + '</td><td class="pers-action-cell">' + bearbeitung + ausbilderZugang + nummernAntrag + entfernen + personalKuendigungButton(p) + '</td></tr>';
   }).join('');
   const auswahl = (werte) => '<option value="">Alle</option>' + werte.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
-  return '<h1>Personalverwaltung</h1><p class="mut">Dienstnummern <span class="dienstnummer-pill haupt">1–50</span> Hauptberuf · <span class="dienstnummer-pill neben">51–60</span> Nebenberuf · ab 61 wieder Hauptberuf.</p>' + '<section id="personalRangantraege" class="box"><h3>Offene Rangänderungen – POR-Freigabe</h3><p class="mut">Lade …</p></section>' +
+  return '<h1>Personalverwaltung</h1><p class="mut">Dienstnummern <span class="dienstnummer-pill haupt">1–49</span> Hauptberuf · <span class="dienstnummer-pill neben">50–60</span> Nebenberuf · ab 61 wieder Hauptberuf.</p>' + '<section id="personalRangantraege" class="box"><h3>Offene Rangänderungen – POR-Freigabe</h3><p class="mut">Lade …</p></section>' +
     '<section id="dnAntraegeBereich" class="box"><h3>Dienstnummern-Anträge · POR</h3><p class="mut">Lade …</p></section>' +
     '<div class="pers-bar">' +
     '<input id="persSuche" aria-label="Personal durchsuchen" placeholder="Name, Dienstgrad oder Nummer suchen …" oninput="personalFiltern()">' +
@@ -2927,7 +2927,7 @@ function dienstnummerAntragOeffnen(nr){
  if(!dlg){dlg=document.createElement('dialog');dlg.id='dnAntragDialog';document.body.appendChild(dlg);}
  const vorwahl=nr?Number(nr):'';
  dlg.innerHTML='<h2>Dienstnummernwechsel beim POR beantragen</h2>'+
-  '<p class="mut">Noch keine Änderung: Nach dem Antrag entscheidet der POR. Eine belegte Nummer darf ausschließlich beim nachgewiesenen Wechsel des eigenen Panel-Zugangs verwendet werden.</p>'+
+  '<p class="mut">Nach dem Antrag entscheidet der POR. Für einen Beschäftigungswechsel wähle eine freie Dienstnummer; eine bestehende fremde Akte wird niemals überschrieben.</p>'+
   '<form id="dnAntragForm">'+
   '<label for="dnAlt">Bisherige Dienstnummer</label>'+
   '<input id="dnAlt" type="number" min="1" max="999999" required value="'+esc(vorwahl)+'">'+
@@ -2935,10 +2935,10 @@ function dienstnummerAntragOeffnen(nr){
   '<label for="dnZiel">Neue Dienstnummer</label><input id="dnZiel" type="number" min="1" max="999999" required>'+
   '<label for="dnArt">Was soll geändert werden?</label>'+
   '<select id="dnArt">'+
-  '<option value="zugang">Panel-Zugang auf bestehende Akte derselben Person übernehmen</option>'+
-  '<option value="personal">Personalakte auf freie Nummer umnummerieren (bisherigen Login beenden)</option>'+ 
+  '<option value="personal" selected>Personalakte umnummerieren / Haupt- oder Nebenberuf wechseln</option>'+
+  '<option value="zugang">Nur Panel-Zugang auf bestehende Akte derselben Person übertragen</option>'+
   '</select>'+
-  '<p class="mut" id="dnArtInfo">Bei einer bereits vorhandenen Personalakte derselben Person bleibt die Zielakte bestehen. Die doppelte alte Personalakte wird bei Genehmigung archiviert. Der Dienstgrad und die Benutzerrolle ändern sich dadurch nicht.</p>'+
+  '<p class="mut" id="dnArtInfo"></p>'+
   '<label for="dnBegruendung">Begründung</label><textarea id="dnBegruendung" maxlength="1000" rows="3" required placeholder="Warum wird die Dienstnummer gewechselt?"></textarea>'+
   '<p id="dnFormFehler" class="fehler" role="alert"></p>'+
   '<div class="actions"><button type="button" id="dnAbbrechen">Abbrechen</button>'+
@@ -2947,15 +2947,18 @@ function dienstnummerAntragOeffnen(nr){
  dlg.querySelector('#dnAbbrechen').onclick=()=>dlg.close();
  const type=dlg.querySelector('#dnArt'),newNr=dlg.querySelector('#dnZiel');
  const help=()=>{
-  const occupied=(D.personal||[]).some(x=>Number(x.personalnummer)===Number(newNr.value));
-  if(occupied)type.value='zugang';
-  else if(newNr.value)type.value='personal';
+  const target=Number(newNr.value);
+  const targetRow=(D.personal||[]).find(x=>Number(x.personalnummer)===target);
+  const occupied=targetRow&&!targetRow.administrativ_geloescht_am&&['Aktiv','Abgemeldet','Inaktiv','Suspendiert'].includes(targetRow.status);
+  const employment=target>0?' Neue Beschäftigungsart: '+personalArt(target)+'.':' Zielnummer 1–49 für Hauptberuf, 50–60 für Nebenberuf.';
   dlg.querySelector('#dnArtInfo').textContent=type.value==='zugang'?
-   'Beide Personalakten müssen nachweislich derselben Person gehören. Nur der Login wechselt; die alte doppelte Personalakte wird archiviert. Rang und Benutzerrolle bleiben unverändert.':
-   'Die Zielnummer darf noch keine aktive Personalakte enthalten. Die aktuelle Personalakte und aktive Verknüpfungen wechseln; alte Dokumentations-/Anwesenheitsstände behalten ihre historische Nummer. Ein bisheriger Panel-Zugang wird beim Rücktritt gesperrt und seine Sitzungen werden beendet.';
+   'Nur für zwei vorhandene Akten derselben Person und einen berechtigten Quell-Login. '+(!occupied&&target?'Die Zielakte fehlt oder ist nicht aktuell. Für eine freie Nummer bitte Personalakte umnummerieren.':'Rang und Benutzerrolle bleiben unverändert.'):
+   'Die Personalakte wechselt auf eine freie oder administrativ gelöschte Nummer. Kein Login erforderlich. Ein vorhandener numerischer Panel-Zugang wird nach Genehmigung wie bisher gesperrt.'+employment+(occupied?' Achtung: Zielnummer ist bereits belegt. Bitte eine andere wählen.':'');
  };
+ newNr.addEventListener('input',help);
  newNr.addEventListener('change',help);
  type.addEventListener('change',help);
+ help();
  dlg.querySelector('#dnAntragForm').onsubmit=async event=>{
   event.preventDefault();
   const data={alt_nr:Number(dlg.querySelector('#dnAlt').value),ziel_nr:Number(newNr.value),
@@ -3349,7 +3352,7 @@ function personalBearbeiten(nr) {
     '<button id="persSpeichern" class="p" type="submit">Speichern</button></div></form>';
   dialog.dataset.revision=neu?'':String(p._revision||'');
   dialog.showModal();
-  const artFeld=$('#p_beschaeftigungsart');if(artFeld){artFeld.disabled=true;artFeld.title='51–60 = Nebenberuf, sonst Hauptberuf';}
+  const artFeld=$('#p_beschaeftigungsart');if(artFeld){artFeld.disabled=true;artFeld.title='50–60 = Nebenberuf, sonst Hauptberuf';}
   if(neu)void personalFreieNummernLaden();
   if(!neu&&p.status!=='Gekündigt'){
     const wechselAktualisieren=()=>{

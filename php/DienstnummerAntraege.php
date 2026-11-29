@@ -27,9 +27,10 @@ function dnReqCheck(int $from,int $to,string $kind,bool $lock=false): array {
         if((int)$a['dienstnummer']===$from)$account=$a;
     }
     if($kind==='zugang'){
-        if(!dnReqCurrent($target)||!$account||
-            !in_array($account['rolle'],['Polizeirat','Leitungsdienst','Administrator'],true))
-            fail(409,'Zugangswechsel benötigt zwei aktuelle Personalakten und einen Quell-Login');
+        if(!dnReqCurrent($target))
+            fail(409,'Für eine freie Dienstnummer bitte „Personalakte umnummerieren / Haupt- oder Nebenberuf wechseln“ wählen. Ein reiner Zugangswechsel benötigt eine bestehende Zielakte.');
+        if(!$account||!in_array($account['rolle'],['Polizeirat','Leitungsdienst','Administrator'],true))
+            fail(409,'Kein berechtigter Quell-Login für einen reinen Zugangswechsel. Für einen Beschäftigungswechsel bitte die Personalakte auf eine freie Nummer umnummerieren.');
         foreach(['vorname','nachname'] as $k)
             if(strtolower(trim((string)$old[$k]))!==strtolower(trim((string)$target[$k])))
                 fail(409,'Ziel-Personalakte gehört nicht eindeutig derselben Person');
