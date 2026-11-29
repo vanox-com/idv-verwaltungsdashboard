@@ -221,7 +221,7 @@ function assessmentFokusMerge(array $f,array $events,int $questionCount): array 
         if(!in_array($kind,['verlassen','zurueck','reload','vollbild_aus','paste','paste_versuch','copy','cut','frage_geoeffnet'],true))continue;
         if($id!==null&&(!is_string($id)||!preg_match('/^[a-zA-Z0-9_-]{8,80}$/D',$id)))continue;
         if($id!==null&&isset($seen[$id]))continue;
-        if(count($f['events'])>=1000){$f['limit']=true;break;}
+        if(count($f['events'])>=1000){$f['limit']=true;$q=$entry['frage']??null;if($kind==='frage_geoeffnet'&&is_int($q)&&$q>=1&&$q<=$questionCount)$f['aktuelleFrage']=$q;continue;}
         if($kind==='verlassen'&&($f['offen']??false))continue;
         if($kind==='zurueck'&&!($f['offen']??false))continue;
         if($kind==='verlassen'){$f['wechsel']++;$f['offen']=true;}
@@ -393,6 +393,7 @@ function dispatchAssessment(array $u,string $method,string $uri): bool {
         unset($p['token_hash'],$p['zweit']);$p+=assessmentArchivInfo($p);
         foreach(['fragen','antworten','bewertung','protokoll','fokus'] as $k)$p[$k]=assessmentRead($p[$k]);
         if(in_array($p['status'],['bereit','laufend'],true)){
+            $p['hilfeFragen']=assessmentPublicFragen($p['fragen']);
             unset($p['fragen'],$p['antworten'],$p['bewertung']);
         }else $p['automatisch']=array_map(fn($q,$i)=>assessmentAuto($q,$p['antworten'][$i]??null),$p['fragen'],array_keys($p['fragen']));
         require_once __DIR__.'/PruefungenKIConfig.php';

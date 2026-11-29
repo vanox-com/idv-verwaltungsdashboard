@@ -1,0 +1,55 @@
+(()=>{'use strict';
+const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
+const button=(text,fn,cls='')=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b};
+const field=(parent,label,input)=>{const l=el('label',label);l.style.display='block';l.append(input);input.style.cssText='display:block;width:100%;margin:5px 0 12px';parent.append(l);return input};
+const input=(placeholder='',type='text')=>{const x=el('input');x.type=type;x.placeholder=placeholder;return x};
+const card=title=>{const x=el('section',undefined,'box');x.append(el('h3',title));return x};
+async function api(path='',data){const r=await fetch('/api/umfragen'+path,{credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},...(data===undefined?{}:{method:'POST',body:JSON.stringify(data)})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'HTTP '+r.status);return j}
+function open(host){
+ const mount=el('div');host.replaceChildren(mount);const note=el('p','','mut');note.setAttribute('role','status');const main=el('div');mount.append(el('h1','Umfragen'),el('p','Öffentliche Befragungen erstellen und intern auswerten. Kein Login für Teilnehmer erforderlich.','mut'),note,main);
+ let busy=false;
+ function message(t,bad=false){note.textContent=t;note.className=bad?'fehler':'mut'}
+ async function run(fn){if(busy)return;busy=true;message('');try{await fn()}catch(e){message(e.message,true)}finally{busy=false}}
+ function link(parent,path){const x=input();x.value=location.origin+path;x.readOnly=true;field(parent,'Öffentlicher Teilnahmelink',x);parent.append(button('Link kopieren',async()=>{try{await navigator.clipboard.writeText(x.value);message('Link kopiert.')}catch{x.select();message('Bitte den markierten Link kopieren.')}}));const a=el('a','Teilnehmeransicht öffnen');a.href=x.value;a.target='_blank';a.rel='noopener noreferrer';a.style.marginLeft='12px';parent.append(a)}
+ async function load(){
+  const data=await api();if(!mount.isConnected)return;main.replaceChildren();
+  if(!data.bereit){const b=card('Einrichtung erforderlich');b.append(el('p','Vor der einmaligen, additiven Datenbankerweiterung bitte unter Administration → Backup-Übersicht eine aktuelle Sicherung erstellen. Bestehende Daten bleiben unverändert.'));if(data.admin)b.append(button('Nach Backup einrichten',()=>run(async()=>{if(!confirm('Aktuelles Datenbankbackup erstellt?'))return;await api('/setup',{bestaetigung:'BACKUP_UMFRAGEN'});await load()}),'p'));main.append(b);return}
+  main.append(button('+ Neue Umfrage',create,'p'),button('Aktualisieren',()=>run(load)));
+  const list=card('Alle Umfragen');main.append(list);
+  if(!data.umfragen.length)list.append(el('p','Noch keine Umfragen vorhanden.','mut'));
+  for(const s of data.umfragen){const row=el('div',undefined,'dashboard-line');const left=el('div');left.append(el('strong',s.titel),el('p',(Number(s.offen)?'Offen':'Geschlossen')+' · '+s.teilnahmen+' Teilnahmen','mut'));row.append(left,button('Öffnen / Auswerten',()=>run(()=>detail(s.id))));list.append(row)}
+ }
+ function create(){
+  main.replaceChildren(button('← Zurück',()=>{if(confirm('Entwurf verwerfen?'))run(load)}));
+  const form=card('Neue Umfrage');main.append(form);const title=field(form,'Titel',input('z. B. Feedback zur Dienststruktur'));title.maxLength=200;
+  const desc=field(form,'Beschreibung (optional)',el('textarea'));desc.rows=3;desc.maxLength=2000;
+  const area=el('div');form.append(area);const qs=[];
+  function render(){area.replaceChildren();qs.forEach((q,i)=>{
+   const b=card('Frage '+(i+1));area.append(b);const name=field(b,'Fragetext',input());name.value=q.titel;name.oninput=()=>q.titel=name.value;
+   const type=el('select');for(const [v,l] of [['single','Einfachauswahl'],['multi','Mehrfachauswahl'],['text','Freitext']]){const opt=el('option',l);opt.value=v;type.append(opt)}type.value=q.typ;field(b,'Antworttyp',type);type.onchange=()=>{q.typ=type.value;render()};
+   const required=input('','checkbox');required.checked=q.pflicht;required.style.width='auto';required.onchange=()=>q.pflicht=required.checked;const l=el('label',' Pflichtfrage');l.prepend(required);b.append(l);
+   if(q.typ!=='text'){const opts=field(b,'Antwortmöglichkeiten · eine pro Zeile',el('textarea'));opts.rows=3;opts.value=q.optionen;opts.oninput=()=>q.optionen=opts.value}
+   b.append(button('Frage entfernen',()=>{if(qs.length>1){qs.splice(i,1);render()}}));
+  })}
+  function add(){if(qs.length>=40)return;qs.push({titel:'',typ:'single',pflicht:true,optionen:''});render()}
+  add();form.append(button('+ Frage hinzufügen',add),button('Umfrage veröffentlichen',()=>run(async()=>{
+   if(!title.value.trim())throw Error('Titel fehlt.');
+   const payload={titel:title.value,beschreibung:desc.value,fragen:qs.map(q=>({titel:q.titel,typ:q.typ,pflicht:q.pflicht,optionen:q.typ==='text'?[]:q.optionen.split('\n').map(x=>x.trim()).filter(Boolean)}))};
+   const result=await api('',payload);await detail(result.id);message('Umfrage veröffentlicht.');
+  }),'p'));
+ }
+ async function detail(id){
+  const s=await api('/'+id);if(!mount.isConnected)return;main.replaceChildren(button('← Alle Umfragen',()=>run(load)),button('Auswertung aktualisieren',()=>run(()=>detail(id))));
+  const b=card(s.titel);b.append(el('p',s.beschreibung||''),el('strong',s.teilnahmen+' Teilnahmen · '+(s.offen?'Offen':'Geschlossen')));link(b,s.link);b.append(button(s.offen?'Umfrage schließen':'Wieder öffnen',()=>run(async()=>{if(s.offen&&!confirm('Keine weiteren Antworten zulassen?'))return;await api('/'+id+'/status',{offen:!s.offen});await detail(id)})));main.append(b);
+  s.fragen.forEach((q,i)=>{const r=s.ergebnisse[i];const box=card((i+1)+'. '+q.titel);box.append(el('p',r.beantwortet+' beantwortet · '+(s.teilnahmen-r.beantwortet)+' übersprungen','mut'));
+   if(q.typ==='text'){const texts=el('div');let page=1;const paging=el('div');box.append(texts,paging);
+    function draw(list,more){texts.replaceChildren();if(!list.length)texts.append(el('p','Keine Freitextantworten.','mut'));for(const t of list){const p=el('p',t);p.style.whiteSpace='pre-wrap';texts.append(p)}paging.replaceChildren();if(page>1)paging.append(button('← Zurück',()=>run(()=>go(page-1))));if(more)paging.append(button('Weitere Antworten →',()=>run(()=>go(page+1))));if(page>1||more)paging.append(el('small',' Seite '+page,'mut'))}
+    async function go(n){const result=await api('/'+id+'/freitext?frage='+i+'&seite='+n);page=n;draw(result.texte,result.mehr)}draw(r.texte,r.beantwortet>30);}
+   else q.optionen.forEach((o,j)=>{const n=r.anzahl[j]||0,pct=r.beantwortet?100*n/r.beantwortet:0;box.append(el('p',o+' · '+n+' ('+pct.toLocaleString('de-DE',{maximumFractionDigits:1})+' %)'));const meter=el('progress');meter.max=100;meter.value=pct;meter.style.width='100%';box.append(meter)});
+   main.append(box);
+  });
+ }
+ run(load);
+}
+window.IDVSurveys={open};
+})();

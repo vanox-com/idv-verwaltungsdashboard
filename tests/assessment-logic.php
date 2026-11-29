@@ -46,3 +46,10 @@ foreach(['Administrator','Leitungsdienst','Polizeirat','Ausbildungsleitung','Aus
 checkAssessment(!assessmentLoeschenDarf(['rolle'=>'Administrator'],['status'=>'annulliert','start_am'=>'2026-11-26'],$deleteNow),'started cancellation retained');
 checkAssessment(!assessmentLoeschenDarf(['rolle'=>'Administrator'],['status'=>'annulliert','abgabe_am'=>'2026-11-26'],$deleteNow),'submitted cancellation retained');
 checkAssessment(!assessmentLoeschenDarf(['rolle'=>'Administrator'],['status'=>'annulliert','art'=>'praxis'],$deleteNow),'practice retained');
+
+$public=assessmentPublicFragen([['typ'=>'single','titel'=>'Frage','punkte'=>1,'optionen'=>['A','B'],'kontext'=>'Kontext','bilder'=>[],'optionBilder'=>[],'richtig'=>[0],'muster'=>'Lösung','feedback'=>'intern']])[0];
+checkAssessment($public['titel']==='Frage'&&$public['optionen']===['A','B']&&!isset($public['richtig'],$public['muster'],$public['feedback']),'live support uses only public question data');
+$focus=['events'=>array_fill(0,1000,['ereignis'=>'copy']),'aktuelleFrage'=>1];
+$next=assessmentFokusMerge($focus,[['ereignis'=>'frage_geoeffnet','frage'=>3,'id'=>'test_event_1']],5);
+checkAssessment($next['aktuelleFrage']===3&&count($next['events'])===1000,'question position still updates at event limit');
+echo "Assessment live support OK\n";

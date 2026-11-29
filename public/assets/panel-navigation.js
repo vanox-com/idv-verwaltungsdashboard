@@ -3,7 +3,7 @@ const MODS = [
   ['dash','Dashboard','📊'],['pers','Personal','👥'],['assessment','Assessment Center','📝'],['bef','Beförderungen','⭐'],
   ['ausbildung','Übersicht','🎓'],['ausbildung-pma','PMA-Monitor','📋'],['ausbildung-pka','PKA-/KKA-Monitor','📋'],['ausbildung-ausbilder','Ausbilderverwaltung','👥'],['ausbildung-materialien','Ausbildungsunterlagen','📚'],['ausbildung-unterricht','Unterrichtsräume','📽️'],['ausbildung-pruefungen','Prüfungszentrum','📝'],['ausbildung-statistik','Ausbildungsstatistiken','📊'],['sonder','Sonderfunktionen','🎖️'],['praktika','Praktika','🎓'],['kue','Kündigungen','📤'],
   ['dis','Disziplinarmanagement','⚖️'],['rout','Routine','🗓️'],['abm','Abmeldungen','📅'],
-  ['chk','Checklisten','✅'],['texte','Textbausteine','📝'],['rl','Richtlinie','📜'],['org','Organigramm','🏛️'],
+  ['chk','Checklisten','✅'],['texte','Textbausteine','📝'],['rl','Richtlinie','📜'],['org','Organigramm','🏛️'],['umfragen','Umfragen','📊'],
   ['sperr','Sperrfristen','⏱️'],['geb','Geburtstage','🎂'],['jub','Dienstjubiläen','🏅'],['bl','Blacklist','⛔'],
   ['rechtesimulator','Berechtigungs-Simulator','🛡️'],['design','Designverwaltung','🎨'],['backup','Backup-Übersicht','🗄️'],['users','Benutzer & Rollen','🔐'],['befricht','Beförderungsrichtlinien','📋'],['system','Systemverwaltung','⚙️'],['botcfg','Bot-Konfiguration','🤖'],['meldungen','Mitteilungen verwalten','📣'],['benachrichtigungen','Benachrichtigungen','🔔'],['statistik','Personalstatistiken','📈'],['log','Protokoll','🧾'],['papierkorb','Papierkorb','🗑️']
 ];
@@ -12,7 +12,7 @@ const MODS = [
 const NAV_GRUPPEN = [
   {id:'uebersicht',titel:'Übersicht',module:['dash']},
   {id:'personal',titel:'Personal & Dienst',module:['pers','assessment','bef','sonder','praktika','rout','abm','geb','jub' ,'statistik']},
-  {id:'organisation',titel:'Organisation & Vorlagen',module:['org','chk','texte']},
+  {id:'organisation',titel:'Organisation & Vorlagen',module:['org','chk','texte','umfragen']},
   {id:'vorgaenge',titel:'Vorgänge & Regelwerk',module:['kue','dis','rl','sperr','bl']},
   {id:'ausbildung',titel:'Ausbildung',module:['ausbildung','ausbildung-pma','ausbildung-pka','ausbildung-ausbilder','ausbildung-materialien','ausbildung-unterricht','ausbildung-pruefungen','ausbildung-statistik']},
   {id:'verwaltung',titel:'Administration',module:['users','befricht','system','botcfg','meldungen','benachrichtigungen','rechtesimulator','design','backup','log','papierkorb']}
@@ -22,6 +22,7 @@ const AUSB_NAV={
 };
 function panelCan(user,m,l=1){
   if(!user)return false;
+  if(m==='umfragen')return l<=2&&['Polizeirat','Leitungsdienst','Administrator'].includes(user.rolle);
   if(m==='assessment')return l<=2&&['Polizeirat','Leitungsdienst','Administrator'].includes(user.rolle);
   if(m==='rechtesimulator'||m==='users')return user.rolle==='Administrator';
   if(m==='benachrichtigungen')return ['Administrator','Leitungsdienst','Polizeirat','Ausbildungsleitung'].includes(user.rolle)||(user.rolle==='Ausbilder'&&Number(user.rechte?.ausbildung||0)>=2);

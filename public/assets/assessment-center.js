@@ -102,7 +102,7 @@ function examImportReview(blockers,acknowledged){
 function open(host){
  const mount=node('div',undefined,'exam-center');host.replaceChildren(mount);
  const note=node('p','','exam-message');note.hidden=true;note.setAttribute('role','status');const main=node('div',undefined,'exam-body');mount.append(note,main);
- let data=null,busy=false,view='overview',detailId=null,templateDraft=null,lastList='overview',search='',kind='',dirty=false,refreshList=null;
+ let data=null,busy=false,view='overview',detailId=null,templateDraft=null,lastList='overview',search='',kind='',dirty=false,refreshList=null;const supportState=new Map();
  mount.id='idvExamMount';
  main.addEventListener('input',e=>{if(['create','practice-create','templates','practice-template','detail'].includes(view)&&e.target.matches('input,select,textarea'))dirty=true;});
  main.addEventListener('change',e=>{if(['create','practice-create','templates','practice-template','detail'].includes(view)&&e.target.matches('input,select,textarea'))dirty=true;});
@@ -181,9 +181,9 @@ function open(host){
   for(const p of rows){
    const tr=node('tr');const who=node('td');who.append(node('strong',p.kandidat),node('small',p.titel));tr.append(who);
    const status=node('td');const pill=node('span',p.art==='praxis'&&p.status==='abgegeben'?'In Bewertung':p.art==='praxis'&&p.status==='freigegeben'?'Abgeschlossen':states[p.status]||p.status,'exam-status');pill.dataset.status=p.status;status.append(pill);if(p.status==='freigegeben'&&!p.archiviert&&p.archivAb)status.append(node('small','Archiv ab '+new Date(p.archivAb).toLocaleString('de-DE')));tr.append(status);
-   const progress=node('td');if(p.art==='praxis')progress.textContent=p.status==='freigegeben'&&p.ergebnis!=null?Number(p.ergebnis).toLocaleString('de-DE',{maximumFractionDigits:2})+' %':p.status==='abgegeben'?'In Bewertung':'—';else{const total=Number(p.fragenGesamt)||0,done=Number(p.bearbeitet)||0,percent=total?Math.min(100,Math.max(0,done/total*100)):0;const meter=node('div',undefined,'exam-meter'),fill=node('i');fill.style.width=percent+'%';meter.append(fill);progress.append(node('span',done+' / '+total,'exam-progress-label'),meter);}tr.append(progress);
+   const progress=node('td');if(p.art==='praxis')progress.textContent=p.status==='freigegeben'&&p.ergebnis!=null?Number(p.ergebnis).toLocaleString('de-DE',{maximumFractionDigits:2})+' %':p.status==='abgegeben'?'In Bewertung':'—';else{const total=Number(p.fragenGesamt)||0,done=Number(p.bearbeitet)||0,percent=total?Math.min(100,Math.max(0,done/total*100)):0;const meter=node('div',undefined,'exam-meter'),fill=node('i');fill.style.width=percent+'%';meter.append(fill);progress.append(node('span',done+' / '+total,'exam-progress-label'),meter);if(p.status==='laufend')progress.append(node('small',p.aktuelleFrage?'Aktuell: Frage '+p.aktuelleFrage:'Aktuelle Frage noch nicht gemeldet'));}tr.append(progress);
    if(view!=='practice'){tr.append(node('td',date(p.ende_am)));const focus=node('td');const f=node('span',String(p.tabwechsel??0),'exam-focus-count');if(Number(p.tabwechsel)>0)f.classList.add('has-events');focus.append(f);tr.append(focus);}
-   const td=node('td');const openButton=btn('Öffnen',()=>run(async()=>{lastList=view;await details(p.id)}),'exam-open');openButton.append(examIcon('arrow'));td.append(openButton);if(p.status==='freigegeben'&&!p.archiviert){const archive=btn('Archivieren',()=>archiveExam(p),'exam-open');archive.prepend(examIcon('archive'));td.append(archive);}if(view==='archive'&&data.loeschenAdmin===true&&examCanDelete(p)){const remove=btn('Löschen',()=>deleteExam(p),'exam-open');remove.style.color='#fca5a5';remove.style.borderColor='#9b4e56';remove.style.marginLeft='6px';remove.title='Prüfung endgültig löschen (nur Administratoren)';td.append(remove);}tr.append(td);body.append(tr);
+   const td=node('td');const openButton=btn(p.status==='laufend'?'Live-Testübersicht':'Öffnen',()=>run(async()=>{lastList=view;await details(p.id)}),'exam-open');openButton.append(examIcon('arrow'));td.append(openButton);if(p.status==='freigegeben'&&!p.archiviert){const archive=btn('Archivieren',()=>archiveExam(p),'exam-open');archive.prepend(examIcon('archive'));td.append(archive);}if(view==='archive'&&data.loeschenAdmin===true&&examCanDelete(p)){const remove=btn('Löschen',()=>deleteExam(p),'exam-open');remove.style.color='#fca5a5';remove.style.borderColor='#9b4e56';remove.style.marginLeft='6px';remove.title='Prüfung endgültig löschen (nur Administratoren)';td.append(remove);}tr.append(td);body.append(tr);
   }
  }
  s.oninput=()=>{search=s.value;renderRows()};k.onchange=()=>{kind=k.value;renderRows()};renderRows();
@@ -406,7 +406,30 @@ function open(host){
  }
  l.append(line)}main.append(c,l);renderQuestions();
  }
+ function supportPanel(p){
+  const qs=p.hilfeFragen||[];if(!qs.length)return;
+  const state=supportState.get(String(p.id))||{follow:true,index:0};supportState.set(String(p.id),state);
+  const current=Number(p.fokus?.aktuelleFrage)||0;
+  if(state.follow&&current>=1&&current<=qs.length)state.index=current-1;
+  state.index=Math.max(0,Math.min(qs.length-1,state.index));
+  const box=card('Live-Testübersicht · Verständnisfragen');box.append(node('p','Nur Aufgabenstellung und Auswahlmöglichkeiten. Antworten und Musterlösungen bleiben bis zur Abgabe verborgen.','mut'));
+  const status=node('p',p.status==='bereit'?'Prüfung noch nicht begonnen.':current?'Bewerber bearbeitet aktuell Frage '+current+' / '+qs.length:'Noch keine Fragennummer gemeldet.','exam-progress-label');box.append(status);
+  const controls=node('div',undefined,'exam-heading-actions');const follow=btn(state.follow?'✓ Aktueller Frage folgen':'Aktueller Frage folgen',()=>{state.follow=true;if(current)state.index=current-1;draw();});controls.append(follow);box.append(controls);
+  const grid=node('div');grid.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin:12px 0';box.append(grid);
+  const content=node('div');box.append(content);
+  function draw(){
+   follow.textContent=state.follow?'✓ Aktueller Frage folgen':'Aktueller Frage folgen';grid.replaceChildren();
+   qs.forEach((q,i)=>{const b=btn(String(i+1)+(i+1===current?' •':''),()=>{state.follow=false;state.index=i;draw();},i===state.index?'p':'');b.setAttribute('aria-label','Frage '+(i+1)+(i+1===current?' · aktuell beim Bewerber':''));grid.append(b)});
+   const q=qs[state.index];content.replaceChildren(node('h3','Frage '+(state.index+1)+' · '+q.titel));
+   if(q.kontext)content.append(node('p',q.kontext));
+   (q.bilder||[]).forEach(img=>showImage(content,img));
+   (q.optionen||[]).forEach((opt,i)=>{const row=node('div');row.style.cssText='padding:8px 0;border-bottom:1px solid var(--border,#344454)';row.append(node('p',String.fromCharCode(65+i)+'. '+opt));if(q.optionBilder?.[i])showImage(row,q.optionBilder[i]);content.append(row)});
+   if(q.typ==='text')content.append(node('p','Freitextfrage','mut'));
+  }
+  draw();main.append(box);
+ }
  async function details(id){refreshList=null;if(data.pruefungen.some(p=>Number(p.id)===Number(id)&&p.praxisSchema==='pm-praxis-v1')||lastList==='practice'&&!data.pruefungen.some(p=>Number(p.id)===Number(id))){detailId=id;view='detail';dirty=false;main.replaceChildren(nav());const back=btn('← Zurück zur Prüfungsliste',()=>navigate(lastList),'exam-back');main.append(back);await window.IDVPractice.open(main,id,{api,run,message,dirty:()=>{dirty=true;},clean:()=>{dirty=false;},manager:data.verwaltung,archive:archiveExam,afterHandoff:async()=>{detailId=null;dirty=false;view='results';kind='';await load();message('Praxisprüfung abgeschlossen. Das Ergebnis bleibt bis zur Archivierung abrufbar.');},reload:async id=>{data=await api();await details(id);}});return;}const result=await api('/'+id);if(!connected())return;detailId=id;view='detail';dirty=false;main.replaceChildren(nav());const back=btn('Zurück zur Prüfungsliste',()=>navigate(lastList),'exam-back');back.prepend(examIcon('back'));main.append(back);
+ if(['bereit','laufend'].includes(result.pruefung.status))supportPanel(result.pruefung);
  window.IDVAssessmentReview.render(main,result,{api,run,message,states,reviewers:data.pruefer||[],archive:archiveExam,afterHandoff:async()=>{detailId=null;dirty=false;view='overview';await load();},configure:data.kiAdmin?()=>navigate('ki'):null,dirty:()=>{dirty=true;},clean:()=>{dirty=false;},link:linkBox,reload:async id=>{data=await api();await details(id);}});
  }
 
@@ -426,7 +449,7 @@ function open(host){
    data.pruefungen=next;
    if(view==='detail'){
     if(!current){detailId=null;view='overview';render();message('Die Prüfung wurde archiviert oder ist nicht mehr deiner aktuellen Korrektur zugeteilt.');return;}
-    if(old&&(old.status!==current.status||old.archiviert!==current.archiviert||String(old.revision)!==String(current.revision)||(['bereit','laufend'].includes(current.status)&&old.ereignisse!==current.ereignisse)))await details(detailId);
+    if(old&&(old.status!==current.status||old.archiviert!==current.archiviert||String(old.revision)!==String(current.revision)||(['bereit','laufend'].includes(current.status)&&(old.ereignisse!==current.ereignisse||old.aktuelleFrage!==current.aktuelleFrage))))await details(detailId);
     else{const command=main.querySelector('.exam-command');if(command)command.replaceWith(nav());}
    }else if(refreshList)refreshList();else render();
    if(changes.submitted.length)message(changes.submitted.length===1?changes.submitted[0].kandidat+' hat die Prüfung abgegeben. Die Korrektur ist jetzt verfügbar.':changes.submitted.length+' Prüfungen wurden abgegeben. Die Listen sind aktualisiert.');

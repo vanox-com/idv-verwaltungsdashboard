@@ -304,6 +304,10 @@ function run(): void {
             if(dispatchUnterrichtGast($method,$uri))return;
             fail(404,'Unterrichts-Endpunkt unbekannt');
         }
+        if(str_starts_with($uri,'/api/umfrage-gast/')){
+            require_once __DIR__.'/Surveys.php';
+            surveyGuest($method,$uri);
+        }
         if(str_starts_with($uri,'/api/assessment-gast/')){
             require_once __DIR__.'/Assessment.php';
             if(assessmentGuest($method,$uri))return;
@@ -363,6 +367,10 @@ function run(): void {
         require_once __DIR__.'/Settings.php';
         require_once __DIR__.'/DatabaseBackup.php';
         if(dispatchDatabaseBackup($u,$method,$uri))return;
+        if($uri==='/api/umfragen'||str_starts_with($uri,'/api/umfragen/')){
+            require_once __DIR__.'/Surveys.php';
+            surveyDispatch($u,$method,$uri);
+        }
         if($uri==='/api/assessment'||str_starts_with($uri,'/api/assessment/')){
             require_once __DIR__.'/Assessment.php';
             if(dispatchAssessment($u,$method,$uri))return;
