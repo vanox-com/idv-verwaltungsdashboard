@@ -77,10 +77,10 @@ function open(host,kind='umfrage'){
     await detail(s.id);message('Beschreibung aktualisiert. Der öffentliche Link bleibt unverändert.');
   }),'p'));
  }
- async function jobDetail(s,initialTab='bewerbungen'){
-  const id=s.id;let active=initialTab,filter='',page=1,unsaved=false;
+ async function jobDetail(s,initialTab='bewerbungen',restore={}){
+  const id=s.id;let active=initialTab,filter=restore.filter||'',page=restore.page||1;const dirtyEntries=new Set();
   const counts=s.bewerbungsstatistik||{};
-  const canLeave=()=>!unsaved||confirm('Ungespeicherte Bewerbungsvermerke verwerfen?');
+  const canLeave=()=>!dirtyEntries.size||confirm('Ungespeicherte Bewerbungsvermerke verwerfen?');
   const top=el('div',undefined,'forms-job-top');const back=button(archive?'← Zurück zum Archiv':'← Alle Stellenausschreibungen',()=>{if(canLeave())run(load)});back.classList.add('forms-back');top.append(back);
   const head=el('section',undefined,'forms-job-head'),heading=el('div',undefined,'forms-job-heading'),mark=el('div',undefined,'forms-item-icon');mark.append(icon('brief'));
   const title=el('div');title.append(el('div','INTERNE STELLENAUSSCHREIBUNG','forms-kicker'),el('h1',s.titel),badge(s));heading.append(mark,title);
@@ -102,19 +102,52 @@ function open(host,kind='umfrage'){
   const lifecycle=el('section',undefined,'forms-job-setting');lifecycle.append(el('h3','Status der Ausschreibung'),el('p',s.archiviert_am?'Archiviert am '+dateLabel(s.archiviert_am)+'. Bewerbungen bleiben erhalten.':s.offen?'Neue Bewerbungen werden entgegengenommen.':'Die Bewerbungsphase ist geschlossen.','mut'));
   const lifeActions=el('div',undefined,'forms-actions');if(!s.archiviert_am)lifeActions.append(button(s.offen?'Stellenausschreibung schließen':'Wieder öffnen',()=>{if(!canLeave())return;run(async()=>{if(s.offen&&!confirm('Keine weiteren Bewerbungen zulassen?'))return;await api('/'+id+'/status',{offen:!s.offen});await jobDetail(await api('/'+id),'verwaltung')})}));if(s.archiviert_am||!s.offen){const a=archiveButton(s);const handler=a.onclick;a.onclick=()=>{if(canLeave())handler()};lifeActions.append(a)}lifecycle.append(lifeActions);settings.append(lifecycle);
   const applicants=panels.bewerbungen,appHead=el('div',undefined,'forms-job-section-head'),intro=el('div');intro.append(el('h2','Eingegangene Bewerbungen'),el('p','Bewerbungen öffnen, Antworten lesen und den Bearbeitungsstatus pflegen.','mut'));appHead.append(intro);
-  const select=el('select');select.setAttribute('aria-label','Nach Bewerbungsstatus filtern');for(const [v,label] of [['','Alle Status'],...Object.entries(states)]){const o=el('option',label+(v?' ('+Number(counts[v]||0)+')':''));o.value=v;select.append(o)}appHead.append(select);applicants.append(appHead);
+  const select=el('select');select.setAttribute('aria-label','Nach Bewerbungsstatus filtern');for(const [v,label] of [['','Alle Status'],...Object.entries(states)]){const o=el('option',label+(v?' ('+Number(counts[v]||0)+')':''));o.value=v;select.append(o)}select.value=filter;appHead.append(select);applicants.append(appHead);
   const list=el('div',undefined,'forms-applicant-list'),paging=el('div',undefined,'forms-pagination');applicants.append(list,paging);
   function answer(q,a){return q.typ==='text'?(a||'Keine Antwort'):(Array.isArray(a)&&a.length?a.map(v=>q.optionen[v]).join(', '):'Keine Antwort')}
-  async function loadParticipants(n){const data=await api('/'+id+'/teilnahmen?seite='+n+(filter?'&status='+encodeURIComponent(filter):''));if(!mount.isConnected||!list.isConnected)return;page=n;unsaved=false;list.replaceChildren();paging.replaceChildren();
+  async function loadParticipants(n){const data=await api('/'+id+'/teilnahmen?seite='+n+(filter?'&status='+encodeURIComponent(filter):''));if(!mount.isConnected||!list.isConnected)return;page=n;dirtyEntries.clear();list.replaceChildren();paging.replaceChildren();
    if(!data.teilnahmen.length){const empty=el('div',undefined,'forms-empty'),ic=el('span',undefined,'forms-metric-icon neutral');ic.append(icon('users'));empty.append(ic,el('strong',filter?'Keine Bewerbungen mit diesem Status':'Noch keine Bewerbungen eingegangen'),el('p',filter?'Wähle einen anderen Status.':'Sobald eine Bewerbung eingeht, erscheint sie hier.','mut'));list.append(empty)}
-   for(const entry of data.teilnahmen){const d=el('details',undefined,'forms-applicant'),summary=el('summary'),avatar=el('span',undefined,'forms-item-icon');avatar.append(icon('users'));const name=el('div',undefined,'forms-applicant-name');name.append(el('strong',entry.name||'Ohne Namensangabe'),el('small','Eingegangen '+dateLabel(entry.erstellt_am)+' · Name nicht verifiziert','mut'));const state=el('span',states[entry.status]||'Neu','forms-app-status '+(Object.hasOwn(states,entry.status)?entry.status:'neu'));summary.append(avatar,name,state,icon('arrow'));d.append(summary);
-    const body=el('div',undefined,'forms-applicant-body'),answers=el('div',undefined,'forms-applicant-answers');answers.append(el('h3','Angaben zur Bewerbung'));s.fragen.forEach((q,i)=>{const block=el('div',undefined,'forms-answer');block.append(el('div',q.titel,'forms-answer-label'),el('p',answer(q,entry.antworten[i])));answers.append(block)});
-    const edit=el('div',undefined,'forms-applicant-edit');edit.append(el('h3','Bearbeitung'));const sel=el('select');for(const [v,label] of Object.entries(states)){const o=el('option',label);o.value=v;sel.append(o)}sel.value=entry.status||'neu';field(edit,'Bewerbungsstatus',sel);const note=field(edit,'Interner Bearbeitungsvermerk',el('textarea'));note.value=entry.notiz||'';note.maxLength=1000;note.rows=5;note.placeholder='Interne Notizen zur Bewerbung …';sel.onchange=note.oninput=()=>{unsaved=true};edit.append(button('Status und Vermerk speichern',()=>run(async()=>{await api('/'+id+'/bewerbungsstatus',{id:entry.id,revision:entry.revision,status:sel.value,notiz:note.value});unsaved=false;await jobDetail(await api('/'+id),'bewerbungen');message('Bewerbung aktualisiert.')}),'p'));body.append(answers,edit);d.append(body);list.append(d);
+   for(const entry of data.teilnahmen){
+    const d=el('details',undefined,'forms-applicant');d.open=String(restore.openId??'')===String(entry.id);
+    const summary=el('summary'),avatar=el('span',undefined,'forms-applicant-avatar');
+    const displayName=entry.name||'Ohne Namensangabe';avatar.textContent=entry.name?entry.name.trim().split(/\s+/).slice(0,2).map(x=>Array.from(x)[0]||'').join('').toLocaleUpperCase('de-DE'):'?';
+    const name=el('div',undefined,'forms-applicant-name');name.append(el('strong',displayName));
+    const facts=[],profileIndices=new Set();
+    s.fragen.forEach((q,i)=>{
+     if(q.typ!=='text')return;
+     const key=String(q.titel||'').trim().toLocaleLowerCase('de-DE').replace(/[\s:?.!]+$/,'');
+     const label=/^(?:(?:deine?|ihre|aktuelle|derzeitige)\s+)?(?:dienstnummer|personalnummer)$/.test(key)?'Dienstnummer':/^(?:(?:dein|ihr|aktueller|derzeitiger)\s+)?(?:dienstgrad|rang)$/.test(key)?'Dienstgrad':null;
+     const value=entry.antworten[i];if(!label||typeof value!=='string'||!value.trim()||value.length>100||/[\r\n]/.test(value)||facts.some(x=>x.label===label))return;
+     facts.push({label,value:value.trim()});profileIndices.add(i);
+    });
+    const mini=el('div',undefined,'forms-applicant-mini');for(const fact of facts)mini.append(el('span',fact.label==='Dienstnummer'?'DN '+fact.value:fact.value));mini.append(el('span','Eingegangen '+dateLabel(entry.erstellt_am)));name.append(mini);
+    const state=el('span',states[entry.status]||'Neu','forms-app-status '+(Object.hasOwn(states,entry.status)?entry.status:'neu'));summary.append(avatar,name,state,icon('arrow'));d.append(summary);
+    const body=el('div',undefined,'forms-applicant-body'),answers=el('div',undefined,'forms-applicant-answers');
+    const profile=el('section',undefined,'forms-profile-card'),profileHead=el('div',undefined,'forms-profile-head');profileHead.append(el('h3','Bewerberprofil'),el('span','Selbst angegebene Daten','forms-profile-unverified'));profile.append(profileHead);
+    const factsGrid=el('div',undefined,'forms-profile-facts');for(const fact of [...facts,{label:'Eingangsdatum',value:dateLabel(entry.erstellt_am)}]){const item=el('div',undefined,'forms-profile-fact');item.append(el('span',fact.label),el('strong',fact.value));factsGrid.append(item)}profile.append(factsGrid);answers.append(profile);
+    const responseHead=el('div',undefined,'forms-response-heading');responseHead.append(el('h3','Bewerbungsantworten'),el('span',(s.fragen.length-profileIndices.size)+' weitere Angaben','mut'));answers.append(responseHead);
+    const responseCards=el('div',undefined,'forms-response-cards');
+    s.fragen.forEach((q,i)=>{if(profileIndices.has(i))return;const block=el('section',undefined,'forms-response-card'),head=el('div',undefined,'forms-response-card-head'),num=el('span',String(i+1).padStart(2,'0'),'forms-response-num');const title=el('div');title.append(el('span','FRAGE '+(i+1),'forms-kicker'),el('h4',q.titel));head.append(num,title);block.append(head);const content=el('div',undefined,'forms-response-text'),value=answer(q,entry.antworten[i]);
+     if(q.typ!=='text'&&Array.isArray(entry.antworten[i])&&entry.antworten[i].length){const chosen=el('div',undefined,'forms-response-choices');entry.antworten[i].forEach(v=>{const option=el('span',q.optionen[v]??'Unbekannte Auswahl','forms-response-choice');option.prepend(icon('check'));chosen.append(option)});content.append(chosen)}
+     else{const paragraphs=String(value).replace(/\r\n?/g,'\n').split(/\n[ \t]*\n+/);for(const para of paragraphs)content.append(el('p',para));}
+     block.append(content);responseCards.append(block);
+    });if(!responseCards.childNodes.length)responseCards.append(el('p','Keine weiteren Angaben.','mut'));answers.append(responseCards);
+    const edit=el('aside',undefined,'forms-applicant-edit'),editHead=el('div',undefined,'forms-edit-head');editHead.append(el('span','INTERNE VERWALTUNG','forms-kicker'),el('h3','Bewerbung bearbeiten'),el('p','Nur für Leitungsdienst und Administratoren sichtbar.','mut'));edit.append(editHead);
+    const sel=el('select');for(const [v,label] of Object.entries(states)){const o=el('option',label);o.value=v;sel.append(o)}const savedStatus=entry.status||'neu',savedNote=entry.notiz||'';sel.value=savedStatus;field(edit,'Bewerbungsstatus',sel);
+    const note=field(edit,'Interner Bearbeitungsvermerk',el('textarea'));note.value=savedNote;note.maxLength=1000;note.rows=6;note.placeholder='Interne Notizen zur Bewerbung …';
+    const draftLine=el('div',undefined,'forms-edit-footer'),draftStatus=el('small','Keine ungespeicherten Änderungen','mut'),counter=el('small',String(note.value.length)+' / 1000','mut');draftLine.append(draftStatus,counter);edit.append(draftLine);
+    const save=button('Status und Vermerk speichern',()=>run(async()=>{
+      if(dirtyEntries.size>1&&!confirm('Andere Bewerbungen enthalten ungespeicherte Änderungen. Diese beim Speichern verwerfen?'))return;
+      await api('/'+id+'/bewerbungsstatus',{id:entry.id,revision:entry.revision,status:sel.value,notiz:note.value});
+      dirtyEntries.clear();await jobDetail(await api('/'+id),'bewerbungen',{openId:entry.id,filter:filter&&filter!==sel.value?'':filter,page:filter&&filter!==sel.value?1:page});message('Bewerbung aktualisiert.');
+    }),'p');edit.append(save);
+    function dirty(){const changed=sel.value!==savedStatus||note.value!==savedNote;if(changed)dirtyEntries.add(entry.id);else dirtyEntries.delete(entry.id);draftStatus.textContent=changed?'Ungespeicherte Änderungen':'Keine ungespeicherten Änderungen';draftStatus.className=changed?'forms-edit-dirty':'mut';counter.textContent=note.value.length+' / 1000';save.disabled=!changed}
+    sel.onchange=note.oninput=dirty;dirty();body.append(answers,edit);d.append(body);list.append(d);
    }
    if(page>1)paging.append(button('← Zurück',()=>{if(canLeave())run(()=>loadParticipants(page-1))}));if(page>1||data.mehr)paging.append(el('span','Seite '+page,'mut'));if(data.mehr)paging.append(button('Weiter →',()=>{if(canLeave())run(()=>loadParticipants(page+1))}));paging.hidden=!paging.childNodes.length;
   }
   select.onchange=()=>{if(!canLeave()){select.value=filter;return}run(async()=>{filter=select.value;await loadParticipants(1)})};
-  switchTab(active);await loadParticipants(1);
+  switchTab(active);await loadParticipants(page);
  }
  async function detail(id){
   const s=await api('/'+id);if(!mount.isConnected)return;if(jobs){await jobDetail(s);return;}main.replaceChildren(button(archive?'← Archiv':'← Alle '+plural,()=>run(load)),button(jobs?'Bewerbungen aktualisieren':'Auswertung aktualisieren',()=>run(()=>detail(id))));
