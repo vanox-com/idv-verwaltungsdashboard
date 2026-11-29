@@ -280,7 +280,7 @@ function assessmentGuest(string $method,string $uri): bool {
 function assessmentListenZeilen(int $uid,bool $lead): array {
         if(!$lead||$uid<1)return [];
         $rows=sql("SELECT p.id,p.revision,p.kandidat,p.erst,p.status,p.start_am,p.ende_am,p.abgabe_am,p.ergebnis,p.fokus,p.antworten,p.protokoll,v.titel,v.art FROM assessment_pruefungen p JOIN assessment_pruefung_vorlagen v ON v.id=p.vorlage_id ORDER BY p.id DESC");
-        foreach($rows as &$r){$r+=assessmentArchivInfo($r);unset($r['protokoll']);$f=assessmentRead($r['fokus']);$r['tabwechsel']=$f['wechsel']??0;$r['ereignisse']=count($f['events']??[]);$r['aktuelleFrage']=$f['aktuelleFrage']??null;$a=assessmentRead($r['antworten']);$r['fragenGesamt']=count($a);$r['bearbeitet']=count(array_filter($a,fn($x)=>is_array($x)?count($x)>0:trim((string)$x)!==''));unset($r['fokus'],$r['antworten']);}unset($r);
+        foreach($rows as &$r){$r+=assessmentArchivInfo($r);unset($r['protokoll']);$f=assessmentRead($r['fokus']);$r['tabwechsel']=$f['wechsel']??0;$r['ereignisse']=count($f['events']??[]);$r['aktuelleFrage']=$f['aktuelleFrage']??null;$r['ende']=$r['ende_am']?strtotime($r['ende_am'].' UTC'):null;$a=assessmentRead($r['antworten']);$r['fragenGesamt']=count($a);$r['bearbeitet']=count(array_filter($a,fn($x)=>is_array($x)?count($x)>0:trim((string)$x)!==''));unset($r['fokus'],$r['antworten']);}unset($r);
     return $rows;
 }
 function dispatchAssessment(array $u,string $method,string $uri): bool {
@@ -308,11 +308,11 @@ function dispatchAssessment(array $u,string $method,string $uri): bool {
         fail(503,'Assessment-Datenbank noch nicht eingerichtet');
     }
     assessmentFinalizeExpired();
-    if($method==='GET'&&$uri===$root.'/live')respond(200,['pruefungen'=>assessmentListenZeilen($uid,$lead)]);
+    if($method==='GET'&&$uri===$root.'/live')respond(200,['pruefungen'=>assessmentListenZeilen($uid,$lead),'serverZeit'=>time()]);
     if($method==='GET'&&$uri===$root){
         $rows=assessmentListenZeilen($uid,$lead);
         $reviewers=[];foreach(sql("SELECT id,anzeigename,dienstnummer FROM users WHERE gesperrt=0 AND muss_passwort_aendern=0 ORDER BY anzeigename") as $r)if(assessmentReviewer((int)$r['id']))$reviewers[]=$r;
-        respond(200,['bereit'=>true,'leitung'=>$lead,'verwaltung'=>$verwaltung,'loeschenAdmin'=>($u['rolle']==='Administrator'),'vorlagenBearbeiten'=>$verwaltung,'importAdmin'=>$importAdmin,'user'=>$uid,'arten'=>ASSESSMENT_ARTEN,'vorlagen'=>($verwaltung?sql('SELECT v.id,v.art,v.titel,v.minuten,v.grenze,v.erstellt_am,NOT EXISTS (SELECT 1 FROM system_optionen o WHERE o.schluessel=CONCAT(\'assessment_template_inactive_\',v.id)) AS aktiv,(SELECT COUNT(*) FROM assessment_pruefungen p WHERE p.vorlage_id=v.id) AS verwendungen FROM assessment_pruefung_vorlagen v WHERE JSON_TYPE(v.fragen)=\'ARRAY\' ORDER BY v.id DESC'):[]),'pruefungsauswahl'=>($verwaltung?sql('SELECT v.id,v.art,v.titel FROM assessment_pruefung_vorlagen v WHERE v.art<>\'praxis\' AND NOT EXISTS (SELECT 1 FROM system_optionen o WHERE o.schluessel=CONCAT(\'assessment_template_inactive_\',v.id)) ORDER BY v.id DESC'):[]),'pruefungen'=>$rows,'pruefer'=>$reviewers,'kiAdmin'=>($u['rolle']==='Administrator')]);
+        respond(200,['bereit'=>true,'leitung'=>$lead,'verwaltung'=>$verwaltung,'loeschenAdmin'=>($u['rolle']==='Administrator'),'vorlagenBearbeiten'=>$verwaltung,'importAdmin'=>$importAdmin,'user'=>$uid,'arten'=>ASSESSMENT_ARTEN,'vorlagen'=>($verwaltung?sql('SELECT v.id,v.art,v.titel,v.minuten,v.grenze,v.erstellt_am,NOT EXISTS (SELECT 1 FROM system_optionen o WHERE o.schluessel=CONCAT(\'assessment_template_inactive_\',v.id)) AS aktiv,(SELECT COUNT(*) FROM assessment_pruefungen p WHERE p.vorlage_id=v.id) AS verwendungen FROM assessment_pruefung_vorlagen v WHERE JSON_TYPE(v.fragen)=\'ARRAY\' ORDER BY v.id DESC'):[]),'pruefungsauswahl'=>($verwaltung?sql('SELECT v.id,v.art,v.titel FROM assessment_pruefung_vorlagen v WHERE v.art<>\'praxis\' AND NOT EXISTS (SELECT 1 FROM system_optionen o WHERE o.schluessel=CONCAT(\'assessment_template_inactive_\',v.id)) ORDER BY v.id DESC'):[]),'pruefungen'=>$rows,'serverZeit'=>time(),'pruefer'=>$reviewers,'kiAdmin'=>($u['rolle']==='Administrator')]);
     }
     if($method==='POST'&&preg_match('#^/api/assessment/vorlagen/([1-9][0-9]*)/status$#D',$uri,$vMatch)){
         if(!assessmentVorlageStatusDarf($u))fail(403,'Nur Administratoren dürfen Vorlagen aktivieren oder deaktivieren.');
@@ -397,7 +397,8 @@ function dispatchAssessment(array $u,string $method,string $uri): bool {
             unset($p['fragen'],$p['antworten'],$p['bewertung']);
         }else $p['automatisch']=array_map(fn($q,$i)=>assessmentAuto($q,$p['antworten'][$i]??null),$p['fragen'],array_keys($p['fragen']));
         require_once __DIR__.'/PruefungenKIConfig.php';
-        respond(200,['pruefung'=>$p,'user'=>$uid,'leitung'=>$lead,'verwaltung'=>$verwaltung,'korrekturRechte'=>assessmentKorrekturRechte($p,$uid,$verwaltung),'erstBearbeiter'=>in_array($p['status'],['erstkorrigiert','zweitkorrigiert','freigegeben'],true)?assessmentErstBearbeiter($p):null,'kiBereit'=>examAiStatus()['bereit']]);
+        $p['ende']=$p['ende_am']?strtotime($p['ende_am'].' UTC'):null;
+        respond(200,['pruefung'=>$p,'serverZeit'=>time(),'user'=>$uid,'leitung'=>$lead,'verwaltung'=>$verwaltung,'korrekturRechte'=>assessmentKorrekturRechte($p,$uid,$verwaltung),'erstBearbeiter'=>in_array($p['status'],['erstkorrigiert','zweitkorrigiert','freigegeben'],true)?assessmentErstBearbeiter($p):null,'kiBereit'=>examAiStatus()['bereit']]);
     }
     if($method!=='POST'||$action==='')fail(405,'Nicht erlaubt');
     if($action==='loeschen'&&($u['rolle']??'')!=='Administrator')fail(403,'Nur Administratoren dürfen Prüfungen löschen.');

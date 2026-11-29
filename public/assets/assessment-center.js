@@ -21,7 +21,12 @@ function examIcon(key){
  const e=node('span',undefined,'exam-icon');e.setAttribute('aria-hidden','true');e.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(paths[key]||'')+'</svg>';return e;
 }
 const date=s=>s?new Date(s.replace(' ','T')+'Z').toLocaleString('de-DE'):'—';
-async function api(path='',data,signal){const r=await fetch(root+path,{credentials:'same-origin',cache:'no-store',signal,headers:{'Content-Type':'application/json','Accept':'application/json','X-Requested-With':'XMLHttpRequest'},...(data===undefined?{}:{method:'POST',body:JSON.stringify(data)})});const j=await r.json().catch(()=>null);if(!j)throw Error('Der Server lieferte keine JSON-Antwort (HTTP '+r.status+'). Bitte Serverprotokoll prüfen.');if(!r.ok){const e=Error((j.error||'HTTP '+r.status)+(j.referenz?' · Referenz '+j.referenz:''));e.status=r.status;throw e;}return j;}
+let examClock=null;
+function examRemaining(end,now){return Math.max(0,Math.ceil(end-now));}
+function examClockText(seconds){return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');}
+function examSync(serverTime){if(typeof serverTime==='number'&&Number.isFinite(serverTime)&&serverTime>0)examClock={time:serverTime,at:performance.now()};}
+function examNow(){return examClock?examClock.time+(performance.now()-examClock.at)/1000:null;}
+async function api(path='',data,signal){const r=await fetch(root+path,{credentials:'same-origin',cache:'no-store',signal,headers:{'Content-Type':'application/json','Accept':'application/json','X-Requested-With':'XMLHttpRequest'},...(data===undefined?{}:{method:'POST',body:JSON.stringify(data)})});const j=await r.json().catch(()=>null);if(!j)throw Error('Der Server lieferte keine JSON-Antwort (HTTP '+r.status+'). Bitte Serverprotokoll prüfen.');if(!r.ok){const e=Error((j.error||'HTTP '+r.status)+(j.referenz?' · Referenz '+j.referenz:''));e.status=r.status;throw e;}examSync(j.serverZeit);return j;}
 function examModelAnswer(explicit,feedback){
  const answer=String(explicit??'').trim(),original=String(feedback??'').trim();
  if(!answer)return original;
@@ -110,6 +115,19 @@ function open(host){
  function navigate(v){if(busy||v===view||!canLeave())return;dirty=false;templateDraft=null;detailId=null;view=v;message('');render();}
  function count(v){const rows=data?.pruefungen||[];return rows.filter(p=>examMatchesView(p,v)).length;}
  const connected=()=>mount.isConnected;
+ function tickCountdowns(){
+  const now=examNow();const stale=!examClock||performance.now()-examClock.at>15000;
+  for(const clock of main.querySelectorAll('[data-exam-end]')){
+   const end=Number(clock.dataset.examEnd);const seconds=now===null||!end?null:examRemaining(end,now);
+   const value=clock.querySelector('strong'),hint=clock.querySelector('small');
+   value.textContent=seconds===null?'—':examClockText(seconds);
+   clock.classList.toggle('urgent',seconds!==null&&seconds<=60);clock.classList.toggle('warning',seconds!==null&&seconds>60&&seconds<=300);
+   hint.textContent=seconds===null?'Synchronisierung ausstehend':seconds===0?'Zeit abgelaufen · Status wird geprüft':stale?'Verbindung verzögert · geschätzte Restzeit':'Verbleibende Zeit';
+  }
+ }
+ function countdown(p,large=false){
+  const box=node('div',undefined,'exam-countdown'+(large?' exam-countdown-large':''));box.dataset.examEnd=String(p.ende||0);box.setAttribute('role','timer');box.append(node('strong','—'),node('small','Synchronisierung ausstehend'));return box;
+ }
  function message(t,bad=false){if(connected()){note.textContent=t;note.hidden=!t;note.classList.toggle('is-error',bad);}}
  async function run(fn){if(busy)return;busy=true;try{await fn()}catch(e){message(e.message,true)}finally{busy=false}}
  async function load(){try{data=await api();if(connected()){message('');if(view==='detail'&&detailId!==null){await details(detailId);}else render();}}catch(e){if(connected()&&!data){main.replaceChildren();const b=card('Assessment Center konnte nicht geladen werden');b.append(node('p',e.message),node('p','Die übrigen Panel-Funktionen bleiben verfügbar. Prüfe die Meldung oder gib sie an die Administration weiter.','mut'),btn('Erneut versuchen',()=>run(load)));main.append(b);}throw e;}}
@@ -172,7 +190,7 @@ function open(host){
  const c=card(view==='overview'?'Prüfungsliste':selected[0]+' · Prüfungsliste');c.classList.add('exam-list');
  const toolbar=node('div',undefined,'exam-list-toolbar');const searchWrap=node('div',undefined,'exam-search');const s=text('Bewerber oder Prüfung suchen …');s.value=search;s.type='search';s.setAttribute('aria-label','Prüfungen suchen');searchWrap.append(examIcon('search'),s);
  const k=select(view==='practice'?[['praxis','PM-Praxisprüfung']]:[['','Alle Prüfungsarten'],...Object.entries(data.arten||{})]);k.value=view==='practice'?'praxis':kind;k.setAttribute('aria-label','Prüfungsart filtern');const counter=node('span','','exam-count-label');toolbar.append(searchWrap,k,counter);c.append(toolbar);
- const tableWrap=node('div',undefined,'exam-table-wrap');const table=node('table',undefined,'exam-table');const h=node('tr');for(const label of (view==='practice'?['Prüfling / Prüfung','Status','Bewertung','Aktion']:['Prüfling / Prüfung','Status','Fortschritt','Prüfungsende','Tabwechsel','Aktion']))h.append(node('th',label));const thead=node('thead');thead.append(h);table.append(thead);const body=node('tbody');table.append(body);tableWrap.append(table);const empty=node('div',undefined,'exam-empty');c.append(tableWrap,empty);main.append(c);
+ const tableWrap=node('div',undefined,'exam-table-wrap');const table=node('table',undefined,'exam-table');const h=node('tr');for(const label of (view==='practice'?['Prüfling / Prüfung','Status','Bewertung','Aktion']:['Prüfling / Prüfung','Status','Fortschritt','Restzeit / Prüfungsende','Tabwechsel','Aktion']))h.append(node('th',label));const thead=node('thead');thead.append(h);table.append(thead);const body=node('tbody');table.append(body);tableWrap.append(table);const empty=node('div',undefined,'exam-empty');c.append(tableWrap,empty);main.append(c);
  function renderRows(){
   const needle=search.trim().toLocaleLowerCase('de-DE');
   const rows=data.pruefungen.filter(p=>examMatchesView(p,view)&&(view==='practice'||!kind||p.art===kind)&&(!needle||[p.kandidat,p.titel,kinds[p.art]||''].join(' ').toLocaleLowerCase('de-DE').includes(needle)));
@@ -182,12 +200,12 @@ function open(host){
    const tr=node('tr');const who=node('td');who.append(node('strong',p.kandidat),node('small',p.titel));tr.append(who);
    const status=node('td');const pill=node('span',p.art==='praxis'&&p.status==='abgegeben'?'In Bewertung':p.art==='praxis'&&p.status==='freigegeben'?'Abgeschlossen':states[p.status]||p.status,'exam-status');pill.dataset.status=p.status;status.append(pill);if(p.status==='freigegeben'&&!p.archiviert&&p.archivAb)status.append(node('small','Archiv ab '+new Date(p.archivAb).toLocaleString('de-DE')));tr.append(status);
    const progress=node('td');if(p.art==='praxis')progress.textContent=p.status==='freigegeben'&&p.ergebnis!=null?Number(p.ergebnis).toLocaleString('de-DE',{maximumFractionDigits:2})+' %':p.status==='abgegeben'?'In Bewertung':'—';else{const total=Number(p.fragenGesamt)||0,done=Number(p.bearbeitet)||0,percent=total?Math.min(100,Math.max(0,done/total*100)):0;const meter=node('div',undefined,'exam-meter'),fill=node('i');fill.style.width=percent+'%';meter.append(fill);progress.append(node('span',done+' / '+total,'exam-progress-label'),meter);if(p.status==='laufend')progress.append(node('small',p.aktuelleFrage?'Aktuell: Frage '+p.aktuelleFrage:'Aktuelle Frage noch nicht gemeldet'));}tr.append(progress);
-   if(view!=='practice'){tr.append(node('td',date(p.ende_am)));const focus=node('td');const f=node('span',String(p.tabwechsel??0),'exam-focus-count');if(Number(p.tabwechsel)>0)f.classList.add('has-events');focus.append(f);tr.append(focus);}
+   if(view!=='practice'){const endCell=node('td');if(p.status==='laufend'&&p.art!=='praxis')endCell.append(countdown(p));else endCell.append(node('span',p.status==='bereit'?'Noch nicht gestartet':date(p.ende_am)));tr.append(endCell);const focus=node('td');const f=node('span',String(p.tabwechsel??0),'exam-focus-count');if(Number(p.tabwechsel)>0)f.classList.add('has-events');focus.append(f);tr.append(focus);}
    const td=node('td');const openButton=btn(p.status==='laufend'?'Live-Testübersicht':'Öffnen',()=>run(async()=>{lastList=view;await details(p.id)}),'exam-open');openButton.append(examIcon('arrow'));td.append(openButton);if(p.status==='freigegeben'&&!p.archiviert){const archive=btn('Archivieren',()=>archiveExam(p),'exam-open');archive.prepend(examIcon('archive'));td.append(archive);}if(view==='archive'&&data.loeschenAdmin===true&&examCanDelete(p)){const remove=btn('Löschen',()=>deleteExam(p),'exam-open');remove.style.color='#fca5a5';remove.style.borderColor='#9b4e56';remove.style.marginLeft='6px';remove.title='Prüfung endgültig löschen (nur Administratoren)';td.append(remove);}tr.append(td);body.append(tr);
   }
  }
- s.oninput=()=>{search=s.value;renderRows()};k.onchange=()=>{kind=k.value;renderRows()};renderRows();
- refreshList=()=>{const current=main.querySelector('.exam-command');if(current)current.replaceWith(nav());for(const item of main.querySelectorAll('[data-live-kpi]')){const v=item.dataset.liveKpi;const n=v==='running'?data.pruefungen.filter(p=>examMatchesView(p,v)&&p.status==='laufend').length:count(v);item.querySelector('strong').textContent=String(n);}renderRows();};
+ s.oninput=()=>{search=s.value;renderRows();tickCountdowns()};k.onchange=()=>{kind=k.value;renderRows();tickCountdowns()};renderRows();tickCountdowns();
+ refreshList=()=>{const current=main.querySelector('.exam-command');if(current)current.replaceWith(nav());for(const item of main.querySelectorAll('[data-live-kpi]')){const v=item.dataset.liveKpi;const n=v==='running'?data.pruefungen.filter(p=>examMatchesView(p,v)&&p.status==='laufend').length:count(v);item.querySelector('strong').textContent=String(n);}renderRows();tickCountdowns();};
  }
  async function kiSettings(){
  const c=card('KI-Verbindung · nur Administratoren');c.classList.add('exam-form');main.append(c);
@@ -429,6 +447,7 @@ function open(host){
   draw();main.append(box);
  }
  async function details(id){refreshList=null;if(data.pruefungen.some(p=>Number(p.id)===Number(id)&&p.praxisSchema==='pm-praxis-v1')||lastList==='practice'&&!data.pruefungen.some(p=>Number(p.id)===Number(id))){detailId=id;view='detail';dirty=false;main.replaceChildren(nav());const back=btn('← Zurück zur Prüfungsliste',()=>navigate(lastList),'exam-back');main.append(back);await window.IDVPractice.open(main,id,{api,run,message,dirty:()=>{dirty=true;},clean:()=>{dirty=false;},manager:data.verwaltung,archive:archiveExam,afterHandoff:async()=>{detailId=null;dirty=false;view='results';kind='';await load();message('Praxisprüfung abgeschlossen. Das Ergebnis bleibt bis zur Archivierung abrufbar.');},reload:async id=>{data=await api();await details(id);}});return;}const result=await api('/'+id);if(!connected())return;detailId=id;view='detail';dirty=false;main.replaceChildren(nav());const back=btn('Zurück zur Prüfungsliste',()=>navigate(lastList),'exam-back');back.prepend(examIcon('back'));main.append(back);
+ if(result.pruefung.status==='laufend'&&result.pruefung.art!=='praxis'){const timer=card('Verbleibende Prüfungszeit');timer.classList.add('exam-timer-card');timer.append(countdown(result.pruefung,true),node('p','Synchronisiert mit dem serverseitigen Prüfungsende des Bewerbers.','mut'));main.append(timer);tickCountdowns();}
  if(['bereit','laufend'].includes(result.pruefung.status))supportPanel(result.pruefung);
  window.IDVAssessmentReview.render(main,result,{api,run,message,states,reviewers:data.pruefer||[],archive:archiveExam,afterHandoff:async()=>{detailId=null;dirty=false;view='overview';await load();},configure:data.kiAdmin?()=>navigate('ki'):null,dirty:()=>{dirty=true;},clean:()=>{dirty=false;},link:linkBox,reload:async id=>{data=await api();await details(id);}});
  }
@@ -436,11 +455,11 @@ function open(host){
  main.append(node('h1','Assessment Center'),node('p','Prüfungen werden geladen …','mut'));run(load);
  const readonlyResult=()=>!data?.verwaltung&&view==='detail'&&data.pruefungen.some(p=>String(p.id)===String(detailId)&&p.status==='freigegeben');
  const poll=async()=>{
-  if(!connected()){clearInterval(interval);document.removeEventListener('visibilitychange',onVisible);return;}
+  if(!connected()){clearInterval(interval);clearInterval(clockInterval);document.removeEventListener('visibilitychange',onVisible);return;}
   if(!data?.bereit||busy||(dirty&&!readonlyResult())||document.visibilityState!=='visible'||!['overview','running','first','second','release','archive','practice','results','detail'].includes(view))return;
   busy=true;
   try{
-   const live=await api('/live');
+   const live=await api('/live');tickCountdowns();
    if(!connected()||(dirty&&!readonlyResult())||!Array.isArray(live.pruefungen))return;
    const previous=data.pruefungen||[],next=live.pruefungen;
    const changes=examLiveChanges(previous,next);
@@ -456,9 +475,10 @@ function open(host){
   }catch(e){if(connected()&&e.status===401)message('Sitzung abgelaufen. Bitte neu anmelden.',true);}
   finally{busy=false;}
  };
- const onVisible=()=>{if(document.visibilityState==='visible')void poll();};
+ const onVisible=()=>{if(document.visibilityState==='visible'){tickCountdowns();void poll();}};
  document.addEventListener('visibilitychange',onVisible);
  const interval=setInterval(()=>void poll(),5000);
+ const clockInterval=setInterval(()=>{if(!connected()){clearInterval(clockInterval);return;}tickCountdowns();},250);
 }
-window.IDVAssessment={open,convertGoogle,examQuestionIssues,examImportReview,examMatchesView,examLiveChanges,isMounted:()=>!!document.getElementById('idvExamMount')};
+window.IDVAssessment={open,convertGoogle,examQuestionIssues,examImportReview,examMatchesView,examLiveChanges,examRemaining,examClockText,isMounted:()=>!!document.getElementById('idvExamMount')};
 })();
