@@ -186,7 +186,8 @@ function surveyDispatch(array $u,string $method,string $uri): never {
         $filter=$archive==='1'?"$archiveExpr IS NOT NULL":"$archiveExpr IS NULL";
         $order=$archive==='1'?"archiviert_am DESC,s.id DESC":"s.id DESC";
         $rows=sql("SELECT s.id,s.token,s.titel,s.offen,s.erstellt_am,$archiveExpr AS archiviert_am, (SELECT COUNT(*) FROM idv_umfrage_antworten a WHERE a.umfrage_id=s.id) AS teilnahmen FROM idv_umfragen s WHERE COALESCE(JSON_UNQUOTE(JSON_EXTRACT(s.fragen,'$.art')),'umfrage')=? AND $filter ORDER BY $order LIMIT 51 OFFSET ".$offset,[$kind]);
-        respond(200,['bereit'=>true,'umfragen'=>array_slice($rows,0,50),'mehr'=>count($rows)>50]);
+        $stats=sql("SELECT COUNT(*) AS gesamt,COALESCE(SUM(CASE WHEN $archiveExpr IS NULL AND s.offen=1 THEN 1 ELSE 0 END),0) AS offen,COALESCE(SUM(CASE WHEN $archiveExpr IS NULL AND s.offen=0 THEN 1 ELSE 0 END),0) AS geschlossen,COALESCE(SUM(CASE WHEN $archiveExpr IS NOT NULL THEN 1 ELSE 0 END),0) AS archiv,COALESCE(SUM((SELECT COUNT(*) FROM idv_umfrage_antworten a WHERE a.umfrage_id=s.id)),0) AS teilnahmen FROM idv_umfragen s WHERE COALESCE(JSON_UNQUOTE(JSON_EXTRACT(s.fragen,'$.art')),'umfrage')=?",[$kind])[0];
+        respond(200,['bereit'=>true,'umfragen'=>array_slice($rows,0,50),'mehr'=>count($rows)>50,'statistik'=>array_map('intval',$stats)]);
     }
     if($method==='POST'&&$uri==='/api/umfragen'){
         $b=body();$title=surveyText($b['titel']??null,200);$desc=surveyText($b['beschreibung']??'',8000,false);$qs=surveyQuestions($b['fragen']??null);
