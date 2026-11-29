@@ -35,6 +35,7 @@ jobs:
         run: |
           php tests/assessment-logic.php
           php tests/surveys-logic.php
+          node tests/form-text.mjs
           node --check public/assets/surveys.js
           node --check public/assets/survey-guest.js
           node --check public/assets/assessment-center.js

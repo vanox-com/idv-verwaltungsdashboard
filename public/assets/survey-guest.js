@@ -9,7 +9,7 @@ function done(){root.replaceChildren(el('h2',jobs?'Bewerbung eingegangen!':'Viel
 async function start(){
  if(!/^[a-f0-9]{64}$/.test(token))throw Error('Ungültiger Umfragelink.');
  const s=await call('status');jobs=s.art==='bewerbung';document.title=jobs?'Interne Bewerbung · '+s.titel:'Umfrage · '+s.titel;document.getElementById('title').textContent=s.titel;root.replaceChildren();if(s.abgegeben){done();return}if(!s.offen){root.append(el('h2',jobs?'Diese Stellenausschreibung ist geschlossen.':'Diese Umfrage ist geschlossen.'));return}
- if(jobs)root.append(el('p','Interne Stellenausschreibung · ausschließlich für Mitglieder der Polizei. Bitte nur IC-Daten angeben.'));root.append(el('p',s.beschreibung));const form=el('form');root.append(form);const fields=[];let name=null;
+ if(jobs)root.append(el('p','Interne Stellenausschreibung · ausschließlich für Mitglieder der Polizei. Bitte nur IC-Daten angeben.'));const description=el('div');window.IDVFormText.render(description,s.beschreibung);root.append(description);const form=el('form');root.append(form);const fields=[];let name=null;
  if(s.namensmodus==='required'||s.namensmodus==='optional'){
   const b=el('fieldset');b.append(el('legend','Vor- und Nachname (IC)'+(s.namensmodus==='required'?' *':'')));
   name=el('input');name.type='text';name.maxLength=160;name.required=s.namensmodus==='required';name.autocomplete='off';name.placeholder='Vor- und Nachname';name.setAttribute('aria-label','Vor- und Nachname (IC)');name.style.cssText='width:100%;box-sizing:border-box;background:#101722;color:inherit;border:1px solid #566b83;border-radius:8px;padding:12px;font:inherit';b.append(name,el('p','Dein angegebener Name und deine Antworten sind für den Leitungsdienst und Administratoren sichtbar.'));form.append(b);

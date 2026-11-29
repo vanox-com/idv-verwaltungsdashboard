@@ -176,7 +176,7 @@ function surveyDispatch(array $u,string $method,string $uri): never {
         $id=(int)db()->lastInsertId();auditAction($u,($kind==='bewerbung'?'Stellenausschreibung':'Umfrage').' erstellt: '.$title,'add');
         respond(201,['id'=>$id,'link'=>surveyLink($kind,$token)]);
     }
-    if(!preg_match('#^/api/umfragen/([1-9][0-9]*)(?:/(status|freitext|teilnahmen|bewerbungsstatus))?$#D',$uri,$m))fail(404,'Nicht gefunden.');
+    if(!preg_match('#^/api/umfragen/([1-9][0-9]*)(?:/(status|freitext|teilnahmen|bewerbungsstatus|beschreibung))?$#D',$uri,$m))fail(404,'Nicht gefunden.');
     $id=cleanId($m[1]);$action=$m[2]??'';
     $rows=sql('SELECT * FROM idv_umfragen WHERE id=?',[$id]);if(!$rows)fail(404,'Umfrage nicht gefunden.');
     $s=$rows[0];$config=surveyConfig(surveyDecode($s['fragen']));$qs=$config['fragen'];
@@ -198,6 +198,20 @@ function surveyDispatch(array $u,string $method,string $uri): never {
             $out[]=$entry;
         }
         respond(200,['teilnahmen'=>$out,'mehr'=>count($rows)>30]);
+    }
+    if($method==='POST'&&$action==='beschreibung'){
+        $b=body();$desc=surveyText($b['beschreibung']??null,8000,false);
+        $previous=$b['bisher']??null;
+        if(!is_string($previous)||strlen($previous)>8000)fail(400,'Bisheriger Beschreibungstext fehlt.');
+        db()->beginTransaction();
+        try{
+            $locked=sql('SELECT beschreibung FROM idv_umfragen WHERE id=? FOR UPDATE',[$id]);
+            if(!$locked){db()->rollBack();fail(404,'Formular nicht gefunden.');}
+            if($locked[0]['beschreibung']!==$previous){db()->rollBack();fail(409,'Beschreibung wurde inzwischen geändert. Bitte neu öffnen.');}
+            sql('UPDATE idv_umfragen SET beschreibung=? WHERE id=?',[$desc,$id]);
+            auditAction($u,'Beschreibung des Formulars #'.$id.' bearbeitet','edit');
+            db()->commit();respond(200,['ok'=>true]);
+        }catch(\Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
     }
     if($method==='POST'&&$action==='bewerbungsstatus'){
         if($config['art']!=='bewerbung')fail(400,'Keine Stellenausschreibung.');

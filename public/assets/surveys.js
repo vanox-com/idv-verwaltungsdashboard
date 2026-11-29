@@ -24,7 +24,7 @@ function open(host,kind='umfrage'){
  function create(){
   main.replaceChildren(button('← Zurück',()=>{if(confirm('Entwurf verwerfen?'))run(load)}));
   const form=card('Neue '+single);main.append(form);const title=field(form,jobs?'Ausgeschriebene Position':'Titel',input(jobs?'z. B. Stellvertretende Ausbildungsleitung':'z. B. Feedback zur Dienststruktur'));title.maxLength=200;
-  const desc=field(form,jobs?'Aufgaben, Anforderungen und ggf. Bewerbungsfrist':'Beschreibung (optional)',el('textarea'));desc.rows=3;desc.maxLength=2000;
+  const desc=window.IDVFormText.create(form,jobs?'Aufgaben, Anforderungen und ggf. Bewerbungsfrist':'Beschreibung (optional)');
   const mode=el('select');for(const [v,label] of [['required','Name ist Pflicht (Standard)'],['optional','Name freiwillig'],['anonymous','Anonym – keine Namensabfrage']]){const opt=el('option',label);opt.value=v;mode.append(opt)}if(!jobs)field(form,'Namensabfrage',mode);else form.append(el('p','IC-Name ist bei Bewerbungen verpflichtend. Bitte nur intern relevante Angaben abfragen.','mut'));
   form.append(el('p','Bei namentlichen Umfragen können Leitungsdienst und Administratoren die Antworten einzelnen angegebenen Namen zuordnen. Namen werden nicht verifiziert.','mut'));
   const area=el('div');form.append(area);const qs=[];
@@ -42,9 +42,18 @@ function open(host,kind='umfrage'){
    const result=await api('',payload);await detail(result.id);message(single+' veröffentlicht.');
   }),'p'));
  }
+ function editDescription(s){
+  main.replaceChildren(button('← Zurück',()=>{if(confirm('Ungespeicherte Änderungen verwerfen?'))run(()=>detail(s.id))}));
+  const box=card('Beschreibung bearbeiten');main.append(box);
+  const desc=window.IDVFormText.create(box,'Beschreibung',s.beschreibung||'');
+  box.append(button('Änderungen speichern',()=>run(async()=>{
+    await api('/'+s.id+'/beschreibung',{beschreibung:desc.value,bisher:s.beschreibung||''});
+    await detail(s.id);message('Beschreibung aktualisiert. Der öffentliche Link bleibt unverändert.');
+  }),'p'));
+ }
  async function detail(id){
   const s=await api('/'+id);if(!mount.isConnected)return;main.replaceChildren(button('← Alle '+plural,()=>run(load)),button(jobs?'Bewerbungen aktualisieren':'Auswertung aktualisieren',()=>run(()=>detail(id))));
-  const b=card(s.titel);b.append(el('p',s.beschreibung||''),el('strong',s.teilnahmen+(jobs?' Bewerbungen · ':' Teilnahmen · ')+(s.offen?'Offen':'Geschlossen')));b.append(el('p',s.namensmodus==='required'?'Namentlich · Name erforderlich':s.namensmodus==='optional'?'Namensangabe freiwillig':'Anonyme Teilnahme','mut'));link(b,s.link);b.append(button(s.offen?single+' schließen':'Wieder öffnen',()=>run(async()=>{if(s.offen&&!confirm('Keine weiteren Antworten zulassen?'))return;await api('/'+id+'/status',{offen:!s.offen});await detail(id)})));main.append(b);
+  const b=card(s.titel);const rich=el('div');window.IDVFormText.render(rich,s.beschreibung);b.append(rich,el('strong',s.teilnahmen+(jobs?' Bewerbungen · ':' Teilnahmen · ')+(s.offen?'Offen':'Geschlossen')));b.append(el('p',s.namensmodus==='required'?'Namentlich · Name erforderlich':s.namensmodus==='optional'?'Namensangabe freiwillig':'Anonyme Teilnahme','mut'));link(b,s.link);b.append(button('Beschreibung bearbeiten',()=>editDescription(s)));b.append(button(s.offen?single+' schließen':'Wieder öffnen',()=>run(async()=>{if(s.offen&&!confirm('Keine weiteren Antworten zulassen?'))return;await api('/'+id+'/status',{offen:!s.offen});await detail(id)})));main.append(b);
   if(s.namensmodus!=='anonymous'){
    const participants=card(jobs?'Eingegangene Bewerbungen':'Einzelantworten nach Teilnehmer');const list=el('div'),paging=el('div');participants.append(el('p','Selbst angegebene Namen, nicht verifiziert.','mut'),list,paging);main.append(participants);
    let page=1;async function loadParticipants(n){const data=await api('/'+id+'/teilnahmen?seite='+n);if(!mount.isConnected||!participants.isConnected)return;page=n;list.replaceChildren();paging.replaceChildren();
