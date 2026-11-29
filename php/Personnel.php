@@ -28,8 +28,49 @@ function dnReuseBlock(?array $person,array $loginRoles,bool $terminationConfirme
     if($loginRoles&&(!$terminationConfirmed||in_array('Administrator',$loginRoles,true)))return 'login';
     return null;
 }
+/** A deleted case still documents a departure. Match the original holder
+ * and original capture time, never the later trash timestamp. */
+function dnTrashTerminationMatches(array $person,array $record,?string $lastReallocation): bool {
+    if((int)($record['personalnummer']??0)!==(int)$person['personalnummer'])return false;
+    $snapshot=$record['personal_snapshot']??null;
+    if(is_string($snapshot)){
+        $snapshot=json_decode($snapshot,true);
+        if(json_last_error()!==JSON_ERROR_NONE)return false;
+    }
+    if(is_array($snapshot)&&isset($snapshot['ruecknahme']))return false;
+    $fold=static fn($value)=>function_exists('mb_strtolower')?mb_strtolower(trim((string)$value),'UTF-8'):strtolower(trim((string)$value));
+    foreach(['vorname','nachname'] as $name){
+        if($fold($record[$name]??'')!==$fold($person[$name]??''))return false;
+    }
+    $captured=(string)($record['erfasst_am']??'');
+    if(!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/D',$captured))return false;
+    if($lastReallocation!==null&&$captured<$lastReallocation)return false;
+    $entry=$person['eintrittsdatum']??null;
+    $recordEntry=$record['eintritt']??null;
+    if($recordEntry!==$entry&&!($recordEntry===null&&$entry!==null&&$captured>=$entry))return false;
+    // A snapshot, when present, is additional identity evidence.
+    $original=is_array($snapshot)?($snapshot['personal']??null):null;
+    if(is_array($original)){
+        foreach(['vorname','nachname'] as $name)
+            if(isset($original[$name])&&$fold($original[$name])!==$fold($person[$name]??''))return false;
+        if(isset($original['eintrittsdatum'])&&$original['eintrittsdatum']!==$entry)return false;
+        if(isset($original['geburtsdatum'],$person['geburtsdatum'])&&$original['geburtsdatum']!==$person['geburtsdatum'])return false;
+    }
+    return true;
+}
 function dnTerminationConfirmed(?array $person): bool {
-    return $person&&strtolower(trim((string)$person['status']))==='gekündigt'&&count(termMatches($person))>0;
+    if(!$person||strtolower(trim((string)$person['status']))!=='gekündigt')return false;
+    if(termMatches($person))return true;
+    $nr=(int)$person['personalnummer'];
+    $last=sql('SELECT MAX(zeit) AS zeit FROM personalnummer_neubelegungen WHERE personalnummer=?',[$nr]);
+    $latest=$last[0]['zeit']??null;
+    foreach(sql("SELECT datensatz FROM idv_papierkorb
+        WHERE bereich='kuendigungen' AND wiederhergestellt_am IS NULL
+          AND JSON_UNQUOTE(JSON_EXTRACT(datensatz,'$.personalnummer'))=?",[(string)$nr]) as $row){
+        $record=json_decode((string)$row['datensatz'],true);
+        if(is_array($record)&&dnTrashTerminationMatches($person,$record,$latest))return true;
+    }
+    return false;
 }
 /* Historische Beförderungen bleiben auch nach einer DN-Neubelegung der
    ursprünglichen Person zugeordnet (Snapshots statt aktueller Nummer). */
@@ -214,18 +255,26 @@ function archivePreviousNumber(int $nr,array $old,int $actor): void {
 function dispatchPersonnel(array $u,string $method,string $uri): bool {
     if($method==='GET'&&$uri==='/api/personal/freie-nummern'){
         needRight($u,'pers',2);
-        $people=[];foreach(sql('SELECT personalnummer,status,administrativ_geloescht_am,vorname,nachname,eintrittsdatum FROM personal WHERE personalnummer BETWEEN 1 AND 60') as $r)
+        $people=[];foreach(sql('SELECT personalnummer,status,administrativ_geloescht_am,vorname,nachname,eintrittsdatum,geburtsdatum FROM personal WHERE personalnummer BETWEEN 1 AND 60') as $r)
             $people[(int)$r['personalnummer']]=$r;
         $logins=[];foreach(sql("SELECT CAST(dienstnummer AS UNSIGNED) AS nr,rolle FROM users WHERE dienstnummer REGEXP '^[0-9]{1,8}$' AND CAST(dienstnummer AS UNSIGNED) BETWEEN 1 AND 60") as $r)
             $logins[(int)$r['nr']][]=$r['rolle'];
-        $main=[];$side=[];
+        $main=[];$side=[];$blocked=[];
         for($n=1;$n<=60;$n++){
             $person=$people[$n]??null;
-            if(dnReuseBlock($person,$logins[$n]??[],dnTerminationConfirmed($person))===null){
+            $block=dnReuseBlock($person,$logins[$n]??[],dnTerminationConfirmed($person));
+            if($block===null){
                 if($n<50)$main[]=$n;else $side[]=$n;
+            }else{
+                $blocked[$n]=match($block){
+                    'aktiv'=>'Personalstatus: '.($person['status']??'belegt'),
+                    'kuendigung'=>'Kein eindeutiger Kündigungsnachweis zur aktuellen Akte (auch im Papierkorb geprüft).',
+                    'login'=>'Ein bestehender Panel-Zugang blockiert die Nummer.',
+                    default=>'Personalstatus erlaubt keine sichere Neubelegung.'
+                };
             }
         }
-        respond(200,['hauptberuf'=>$main,'nebenberuf'=>$side]);
+        respond(200,['hauptberuf'=>$main,'nebenberuf'=>$side,'gesperrt'=>(object)$blocked]);
     }
     if($method==='GET'&&$uri==='/api/personalstatistik'){
         needRight($u,'pers');
@@ -277,10 +326,10 @@ function dispatchPersonnel(array $u,string $method,string $uri): bool {
             if($previous){
                 $p=$previous[0];
                 if($p['administrativ_geloescht_am']===null&&dnOccupied((string)$p['status']))fail(409,'Diese Dienstnummer ist durch ihren Personalstatus belegt.');
-                if($p['administrativ_geloescht_am']===null&&strtolower(trim((string)$p['status']))==='gekündigt'&&!termMatches($p))
+                if($p['administrativ_geloescht_am']===null&&strtolower(trim((string)$p['status']))==='gekündigt'&&!dnTerminationConfirmed($p))
                     fail(409,'Die Kündigung muss zuerst in die Kündigungsverwaltung übernommen werden.');
             }
-            if($previous&&strtolower(trim((string)$previous[0]['status']))==='gekündigt'&&termMatches($previous[0]))
+            if($previous&&strtolower(trim((string)$previous[0]['status']))==='gekündigt'&&dnTerminationConfirmed($previous[0]))
                 archiveTerminatedLogin($n,$u);
             if(sql("SELECT 1 FROM users WHERE dienstnummer REGEXP '^[0-9]{1,8}$' AND CAST(dienstnummer AS UNSIGNED)=? LIMIT 1",[$n]))
                 fail(409,'Zu dieser Dienstnummer existiert bereits ein Benutzerzugang.');

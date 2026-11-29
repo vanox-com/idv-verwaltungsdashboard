@@ -27,6 +27,8 @@ jobs:
           php tests/dashboard-figur.php
           node --check public/assets/dashboard-figur.js
           node tests/dashboard-figur-ui.mjs
+      - name: Test free DN and archived termination rules
+        run: php tests/mysql8-personal-status.php
       - name: Test training master-personnel rank mapping
         run: php tests/mysql8-ausbildung-personal.php
       - name: Check Ausbildung and Unterricht browser JavaScript
