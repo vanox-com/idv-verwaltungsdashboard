@@ -157,7 +157,7 @@ function surveyGuest(string $method,string $uri): never {
 }
 function surveyDispatch(array $u,string $method,string $uri): never {
     if($method==='POST'&&$uri==='/api/umfragen/setup')surveyInstall($u);
-    if(!surveyAllowed($u))fail(403,'Umfragen und Bewerberportal nur für Leitungsdienst und Administratoren.');
+    if(!surveyAllowed($u))fail(403,'Umfragen und interne Stellenausschreibungen nur für Leitungsdienst und Administratoren.');
     if(!surveySchema()){
         if($method==='GET'&&$uri==='/api/umfragen')respond(200,['bereit'=>false,'admin'=>$u['rolle']==='Administrator']);
         fail(503,'Umfragen noch nicht eingerichtet.');

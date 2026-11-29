@@ -8,7 +8,7 @@ async function api(path='',data){const r=await fetch('/api/umfragen'+path,{crede
 function open(host,kind='umfrage'){
  const jobs=kind==='bewerbung',plural=jobs?'Stellenausschreibungen':'Umfragen',single=jobs?'Stellenausschreibung':'Umfrage';
  const states={neu:'Neu',in_pruefung:'In Prüfung',gespraech:'Gespräch geplant',angenommen:'Angenommen',abgelehnt:'Abgelehnt'};
- const mount=el('div');host.replaceChildren(mount);const note=el('p','','mut');note.setAttribute('role','status');const main=el('div');mount.append(el('h1',jobs?'Internes Bewerberportal':'Umfragen'),el('p',jobs?'Interne Positionen ausschreiben, Bewerbungslinks im Discord teilen und Bewerbungen vertraulich bearbeiten.':'Öffentliche Befragungen erstellen und intern auswerten. Kein Login für Teilnehmer erforderlich.','mut'),note,main);
+ const mount=el('div');host.replaceChildren(mount);const note=el('p','','mut');note.setAttribute('role','status');const main=el('div');mount.append(el('h1',jobs?'Interne Stellenausschreibungen':'Umfragen'),el('p',jobs?'Interne Positionen ausschreiben, Bewerbungslinks im Discord teilen und Bewerbungen vertraulich bearbeiten.':'Öffentliche Befragungen erstellen und intern auswerten. Kein Login für Teilnehmer erforderlich.','mut'),note,main);
  let busy=false;
  function message(t,bad=false){note.textContent=t;note.className=bad?'fehler':'mut'}
  async function run(fn){if(busy)return;busy=true;message('');try{await fn()}catch(e){message(e.message,true)}finally{busy=false}}
