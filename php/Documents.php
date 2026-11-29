@@ -4,8 +4,22 @@ namespace IDV;
 
 /* Personal Google OAuth, the original nine templates, and secure document history. */
 function permittedDocument(array $rights,string $type,int $level=2): bool {
+    if($type==='arbeitsvertrag_alt')return $level===1&&($rights['pers']??0)>=1;
     $template=IDV_GOOGLE_TEMPLATES[$type]??null;
     return $template&&($rights[$template['recht']]??0)>=$level;
+}
+function documentIsEmploymentContract(string $type): bool {
+    return in_array($type,['hauptvertrag','pmavertrag','nebenvertrag'],true);
+}
+function documentContractStamp(array $p): string {
+    $values=[];
+    foreach(['personalnummer','vorname','nachname','geburtsdatum','eintrittsdatum','dienstgrad','arbeitsvertrag','arbeitsvertrag_url','administrativ_geloescht_am'] as $key)
+        $values[$key]=(string)($p[$key]??'');
+    return hash('sha256',json_encode($values,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+}
+function documentContractType(array $p): string {
+    return dnEmployment((int)$p['personalnummer'])==='Nebenberuf'?'nebenvertrag':
+        (($p['dienstgrad']??'')==='Polizeimeisteranwärter'?'pmavertrag':'hauptvertrag');
 }
 function documentStatus(array $u): array {
     $google=googleCredentials();$name=trim(userName($u));
@@ -21,6 +35,15 @@ function documentStatus(array $u): array {
 function dispatchDocuments(array $u,string $method,string $uri): bool {
     if($method==='GET'&&$uri==='/api/dokumentgenerator/status')
         respond(200,documentStatus($u));
+    if($method==='GET'&&$uri==='/api/dokumentgenerator/vertrag-status'){
+        needRight($u,'pers',2);
+        $nr=filter_var($_GET['nr']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        if(!$nr)fail(400,'Ungültige Personalnummer');
+        $rows=sql('SELECT personalnummer,vorname,nachname,geburtsdatum,eintrittsdatum,dienstgrad,arbeitsvertrag,arbeitsvertrag_url,administrativ_geloescht_am FROM personal WHERE personalnummer=? AND administrativ_geloescht_am IS NULL',[$nr]);
+        if(!$rows)fail(404,'Personalakte nicht gefunden');
+        respond(200,['vorhanden'=>trim((string)$rows[0]['arbeitsvertrag_url'])!=='',
+            'typ'=>documentContractType($rows[0]),'stand'=>documentContractStamp($rows[0])]);
+    }
     if($method==='GET'&&$uri==='/api/dokumentgenerator/archiv'){
         $rights=rights($u);
         $nr=filter_var($_GET['nr']??0,FILTER_VALIDATE_INT);
@@ -70,8 +93,8 @@ function dispatchDocuments(array $u,string $method,string $uri): bool {
         if(!$nr&&!$pract)fail(400,'Bitte Personalakte auswählen');
         if(in_array($type,['fristgerecht','fristlos'],true)&&!$context)
             fail(400,'Kündigungsvorgang auswählen');
-        $person=$nr?sql('SELECT personalnummer,vorname,nachname,geburtsdatum,eintrittsdatum,dienstgrad
-                            FROM personal WHERE personalnummer=?',[$nr]):[];
+        $person=$nr?sql('SELECT personalnummer,vorname,nachname,geburtsdatum,eintrittsdatum,dienstgrad,arbeitsvertrag,arbeitsvertrag_url,administrativ_geloescht_am
+                            FROM personal WHERE personalnummer=? AND administrativ_geloescht_am IS NULL',[$nr]):[];
         if($nr&&!$person)fail(404,'Personalakte nicht gefunden');
         if(!$person){
             $outside=$b['extern']??[];
@@ -95,13 +118,26 @@ function dispatchDocuments(array $u,string $method,string $uri): bool {
                 fail(403,'Für archivierte Kündigungen fehlt das Bearbeitungsrecht');
             if((int)$case[0]['personalnummer']!==$nr)fail(409,'Kündigung gehört zu anderer Personalakte');
         }
+        $contract=documentIsEmploymentContract($type);
+        $expectedContract=null;$replaceContract=($b['vertrag_ersetzen']??false)===true;
+        if($contract){
+            if(documentContractType($p)!==$type)fail(409,'Die Beschäftigungsart oder Vertragsvorlage hat sich geändert. Bitte Personalakte neu öffnen.');
+            $expectedContract=documentContractStamp($person[0]);
+            if(($replaceContract||isset($b['vertrag_stand']))&&(!is_string($b['vertrag_stand']??null)||!hash_equals($expectedContract,$b['vertrag_stand'])))
+                fail(409,'Die Vertragsdaten haben sich geändert. Bitte die Personalakte neu öffnen.');
+            if(trim((string)$p['arbeitsvertrag_url'])!==''&&!$replaceContract)
+                fail(409,'Es ist bereits ein Arbeitsvertrag hinterlegt. Bitte das Ersetzen des bisherigen Vertrags bestätigen; er bleibt im Archiv.');
+        }
         $title=$tpl['titel'].' – '.$p['vorname'].' '.$p['nachname'];
-        $token=null;$fileId=null;$saved=false;
+        $token=null;$fileId=null;$saved=false;$phase='google';
         try{
             $token=googleCodeForSession($code,$origin,$oauth);
+            $phase='vorlage';
             $word=idvTemplateBytes($type);
             $docx=docxRewrite($word,fn($xml)=>documentFillXml($xml,$type,$p,$f));
+            $phase='google';
             $fileId=googleUploadDocx($token,$title,$docx);
+            $phase='akte';
             $link='https://docs.google.com/document/d/'.$fileId.'/edit';
             db()->beginTransaction();
             try{
@@ -129,12 +165,22 @@ function dispatchDocuments(array $u,string $method,string $uri): bool {
                     sql('UPDATE kuendigungen SET kuendigung=? WHERE id=?',
                         [json_encode(['t'=>$title,'u'=>$link],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$context]);
                 }
-                if(str_contains($type,'vertrag')&&!$pract){
-                    $stmt=db()->prepare('UPDATE personal SET arbeitsvertrag=?,arbeitsvertrag_url=?
-                         WHERE personalnummer=? AND COALESCE(arbeitsvertrag_url,\'\')=\'\'');
-                    $stmt->execute([$title,$link,$nr]);
-                    if($stmt->rowCount()!==1)
-                        throw new \RuntimeException('Arbeitsvertrag ist inzwischen verknüpft oder Person nicht mehr vorhanden');
+                if($contract){
+                    $locked=sql('SELECT personalnummer,vorname,nachname,geburtsdatum,eintrittsdatum,dienstgrad,arbeitsvertrag,arbeitsvertrag_url,administrativ_geloescht_am
+                        FROM personal WHERE personalnummer=? AND administrativ_geloescht_am IS NULL FOR UPDATE',[$nr]);
+                    if(!$locked||!hash_equals($expectedContract,documentContractStamp($locked[0])))
+                        throw new \RuntimeException('Vertragsstand geändert',409);
+                    $oldUrl=trim((string)$locked[0]['arbeitsvertrag_url']);
+                    if($oldUrl!==''){
+                        if(!$replaceContract)throw new \RuntimeException('Vertragsersatz nicht bestätigt',409);
+                        // Preserve the old link even if it had been entered manually rather than generated.
+                        if(!sql('SELECT id FROM generierte_dokumente WHERE personalnummer=? AND url=? LIMIT 1',[$nr,$oldUrl])){
+                            $oldTitle=trim((string)$locked[0]['arbeitsvertrag'])?:'Bisheriger Arbeitsvertrag';
+                            sql('INSERT INTO generierte_dokumente(personalnummer,person_name,typ,titel,url,erstellt_von) VALUES(?,?,?,?,?,?)',
+                                [$nr,$p['vorname'].' '.$p['nachname'],'arbeitsvertrag_alt',$oldTitle,$oldUrl,$u['id']]);
+                        }
+                    }
+                    sql('UPDATE personal SET arbeitsvertrag=?,arbeitsvertrag_url=? WHERE personalnummer=?',[$title,$link,$nr]);
                 }
                 sql('INSERT INTO generierte_dokumente(personalnummer,person_name,typ,titel,url,kontext_id,erstellt_von)
                       VALUES(?,?,?,?,?,?,?)',[
@@ -146,8 +192,12 @@ function dispatchDocuments(array $u,string $method,string $uri): bool {
         }catch(\Throwable $e){
             if($fileId&&$token&&!$saved)googleDeleteCreated($token,$fileId);
             error_log('IDV Dokumentgenerator: externes Dokument nicht vollständig erstellt: '.get_class($e));
-            fail(422,'Dokumenterstellung fehlgeschlagen: '.($e->getCode()===0?
-                'Vorlage oder Datensatz wurde zwischenzeitlich geändert. Bitte erneut prüfen.':'Bitte Google-Konto und Vorlagenberechtigung prüfen.'));
+            if($e->getCode()===409)fail(409,'Die Personalakte oder der bisherige Arbeitsvertrag wurde während der Erstellung geändert. Bitte Personalakte neu öffnen.');
+            fail(422,match($phase){
+                'vorlage'=>'Dokumentvorlage konnte nicht verarbeitet werden. Bitte die hinterlegte Vorlage prüfen.',
+                'google'=>'Google-Dokument konnte nicht erstellt werden. Bitte Google-Anmeldung oder Verbindung prüfen.',
+                default=>'Dokument konnte nicht in der Personalakte gespeichert werden. Bitte bestehende Verknüpfungen prüfen.'
+            });
         }
         respond(200,['ok'=>true,'titel'=>$title,'url'=>$link]);
     }

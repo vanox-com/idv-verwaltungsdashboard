@@ -164,7 +164,7 @@ async function dgShow(typ,nr=0,kontext=0){
  // Die Nummer führt die Vertragskategorie, auch bei älteren Akten.
  if(person&&['hauptvertrag','nebenvertrag','pmavertrag'].includes(typ)){
   const n=Number(person.personalnummer);
-  typ=n>=51&&n<=60?'nebenvertrag':person.dienstgrad==='Polizeimeisteranwärter'?'pmavertrag':'hauptvertrag';
+  typ=n>=50&&n<=60?'nebenvertrag':person.dienstgrad==='Polizeimeisteranwärter'?'pmavertrag':'hauptvertrag';
  }
  const name=person?[person.vorname,person.nachname].join(' '):'Externe Person';
  const defaults={datum:dgNow(),beginn:person?.eintrittsdatum?String(person.eintrittsdatum).slice(0,10):dgNow(),
@@ -172,6 +172,8 @@ async function dgShow(typ,nr=0,kontext=0){
   arbeitgeber:person?.nebenjob||''};
  let dlg=document.getElementById('dgDialog');
  if(!dlg){dlg=document.createElement('dialog');dlg.id='dgDialog';document.body.appendChild(dlg);}
+ const contract=['hauptvertrag','pmavertrag','nebenvertrag'].includes(typ);
+ let contractStatus=null;
  const fields=['datum','unterzeichner','rang',...DG_TYPES[typ][1]];
  const external=!person&&['praktikum','praktikumsbestaetigung'].includes(typ);
  const own=external?'<fieldset><legend>Praktikant (noch keine Personalakte)</legend>'+
@@ -187,6 +189,7 @@ async function dgShow(typ,nr=0,kontext=0){
   '<p class="mut">Die Personaldaten werden automatisch aus der Akte eingesetzt. Freitextfelder kannst du bearbeiten. Die Originalvorlage bleibt unverändert. Google darf ausschließlich das fertige Dokument in deinem eigenen Drive erstellen. Die Originalvorlage wird privat auf dem Server bereitgestellt.</p>'+
   '<form id="dg_form">'+own+'<div class="dg-grid">'+
    fields.map(k=>dgField(k,defaults)).join('')+'</div>'+snippets+
+  (contract?'<div id="dg_contract_notice" class="mut" style="margin-top:12px">Vertragsstand wird geprüft …</div><label id="dg_replace_label" style="display:none;margin:10px 0;align-items:center;gap:8px"><input type="checkbox" id="dg_replace_contract" style="width:auto"> Bisherigen Arbeitsvertrag durch den neuen ersetzen (alter Vertrag bleibt im Archiv).</label>':'')+
   '<div class="dg-bottom"><span class="fehler" id="dg_error" role="alert"></span><button type="submit" class="p" id="dg_submit">Mit Google Drive erstellen</button></div></form>';
  dlg.showModal();document.getElementById('dg_close').onclick=()=>dlg.close();
  // Name ist ausschließlich aus der Benutzeridentität zu übernehmen.
@@ -197,7 +200,16 @@ async function dgShow(typ,nr=0,kontext=0){
  }
  const createButton=document.getElementById('dg_submit');
  createButton.disabled=true;createButton.textContent='Google-Anmeldung wird geladen …';
- void dgPrepareAuth().then(()=>{
+ const prepareContract=async()=>{
+  if(!contract)return;
+  contractStatus=await api('/dokumentgenerator/vertrag-status?nr='+Number(nr));
+  if(contractStatus.typ!==typ)throw Error('Die Vertragsart hat sich geändert. Bitte die Personalakte neu öffnen.');
+  if(!createButton.isConnected)return;
+  document.getElementById('dg_contract_notice').textContent=contractStatus.vorhanden?
+   'Es ist bereits ein Arbeitsvertrag hinterlegt. Du kannst einen neuen erstellen; der bisherige bleibt im Dokumentenarchiv.':'Noch kein Arbeitsvertrag hinterlegt.';
+  document.getElementById('dg_replace_label').style.display=contractStatus.vorhanden?'flex':'none';
+ };
+ void Promise.all([dgPrepareAuth(),prepareContract()]).then(()=>{
   if(createButton.isConnected){createButton.disabled=false;createButton.textContent='Mit Google Drive erstellen';}
  }).catch(err=>{
   if(!createButton.isConnected)return;
@@ -234,7 +246,13 @@ async function dgShow(typ,nr=0,kontext=0){
    nachname:document.getElementById('dg_ext_nachname').value.trim(),
    geburtsdatum:document.getElementById('dg_ext_geburtsdatum').value
   }:null;
-  const request={typ,nr:Number(nr)||0,kontext:Number(kontext)||0,felder:data,extern};
+  const replace=Boolean(document.getElementById('dg_replace_contract')?.checked);
+  if(contract&&(!contractStatus||(contractStatus.vorhanden&&!replace))){
+   document.getElementById('dg_error').textContent='Bitte bestätige, dass der bisherige Vertrag ersetzt werden soll.';return;
+  }
+  document.getElementById('dg_error').textContent='';
+  const request={typ,nr:Number(nr)||0,kontext:Number(kontext)||0,felder:data,extern,
+   ...(contract?{vertrag_ersetzen:replace,vertrag_stand:contractStatus.stand}:{})};
   const btn=document.getElementById('dg_submit');btn.disabled=true;
   btn.textContent='Google-Anmeldung …';
   if(!dgCodeClient){
