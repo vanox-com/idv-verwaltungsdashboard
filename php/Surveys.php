@@ -204,14 +204,27 @@ function surveyDispatch(array $u,string $method,string $uri): never {
     $s=$rows[0];$raw=surveyDecode($s['fragen']);$config=surveyConfig($raw);$qs=$config['fragen'];$archived=surveyArchivedAt($raw);
     if($method==='GET'&&$action===''){
         $stats=sql('SELECT COUNT(*) AS n,COALESCE(MAX(id),0) AS max_id FROM idv_umfrage_antworten WHERE umfrage_id=?',[$id])[0];
-        respond(200,['id'=>$id,'titel'=>$s['titel'],'beschreibung'=>$s['beschreibung'],'fragen'=>$qs,'namensmodus'=>$config['namensmodus'],'art'=>$config['art'],'offen'=>(bool)$s['offen']&&$archived===null,'archiviert_am'=>$archived,'link'=>surveyLink($config['art'],$s['token']),'teilnahmen'=>(int)$stats['n'],'ergebnisse'=>surveySummary($qs,surveyRows($id,(int)$stats['max_id']))]);
+        $applicationCounts=[];
+        if($config['art']==='bewerbung'){
+            $path='$['.(count($qs)+1).'].status';
+            foreach(sql("SELECT COALESCE(JSON_UNQUOTE(JSON_EXTRACT(antworten,?)),'neu') AS status,COUNT(*) AS n FROM idv_umfrage_antworten WHERE umfrage_id=? GROUP BY status",[$path,$id]) as $r)$applicationCounts[$r['status']]=(int)$r['n'];
+        }
+        respond(200,['bewerbungsstatistik'=>$applicationCounts,'id'=>$id,'titel'=>$s['titel'],'beschreibung'=>$s['beschreibung'],'fragen'=>$qs,'namensmodus'=>$config['namensmodus'],'art'=>$config['art'],'offen'=>(bool)$s['offen']&&$archived===null,'archiviert_am'=>$archived,'link'=>surveyLink($config['art'],$s['token']),'teilnahmen'=>(int)$stats['n'],'ergebnisse'=>surveySummary($qs,surveyRows($id,(int)$stats['max_id']))]);
     }
     if($method==='GET'&&$action==='teilnahmen'){
         if($config['namensmodus']==='anonymous')fail(403,'Diese Umfrage ist anonym.');
         $page=filter_var($_GET['seite']??1,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>334]]);
         if(!$page)fail(400,'Ungültige Seite.');
         $offset=($page-1)*30;
-        $rows=sql('SELECT id,antworten,erstellt_am FROM idv_umfrage_antworten WHERE umfrage_id=? ORDER BY id LIMIT 31 OFFSET '.$offset,[$id]);
+        $statusFilter=$_GET['status']??'';
+        $where='umfrage_id=?';$args=[$id];
+        if($statusFilter!==''){
+            if($config['art']!=='bewerbung')fail(400,'Statusfilter nur für Bewerbungen.');
+            $statusFilter=surveyApplicationStatus($statusFilter);
+            $where.=" AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(antworten,?)),'neu')=?";
+            $args[]='$['.(count($qs)+1).'].status';$args[]=$statusFilter;
+        }
+        $rows=sql('SELECT id,antworten,erstellt_am FROM idv_umfrage_antworten WHERE '.$where.' ORDER BY id DESC LIMIT 31 OFFSET '.$offset,$args);
         $out=[];
         foreach(array_slice($rows,0,30) as $row){
             $values=surveyDecode($row['antworten']);
