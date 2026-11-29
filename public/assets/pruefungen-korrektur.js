@@ -40,6 +40,7 @@ function render(host,r,ctx){
  const header=box(p.kandidat+' · '+p.titel,'review-head');const stage=el('div',ctx.states[p.status]||p.status,'review-stage');header.prepend(stage);
  const reviewer=n=>ctx.reviewers.find(x=>Number(x.id)===Number(n))?.anzeigename||'#'+n;
  const meta=el('div',undefined,'review-meta');for(const [k,v] of [['Erstprüfer (zugeteilt)',reviewer(p.erst)],...(r.erstBearbeiter?[['Erstkorrektur durchgeführt von',reviewer(r.erstBearbeiter)]]:[]),['Zweitprüfer (zugeteilt)',reviewer(p.zweit)],['Beginn',date(p.start_am)],['Abgabe',date(p.abgabe_am)],['Bearbeitungsdauer',duration(p.start_am,p.abgabe_am)],['Zeitlimit',p.minuten+' min']]){const item=el('div');item.append(el('small',k),el('strong',v));meta.append(item)}header.append(meta);host.append(header);
+ if(window.IDVExamRisk)host.append(window.IDVExamRisk.render(p));
  const summary=el('section',undefined,'review-summary');const totals=el('div',undefined,'review-total-grid');
  const kpis={};for(const [k,label] of [['points','Punkte aktuell'],['percent','Prozent'],['status','Voraussichtliches Ergebnis'],['open','Offene Bewertungen']]){const b=el('div',undefined,'review-kpi');const v=el('strong','—');kpis[k]=v;b.append(el('small',label),v);totals.append(b)}
  summary.append(totals);const threshold=el('p','Bestehensgrenze: '+fmt(p.grenze)+' % · Vorschau, bis die Korrektur verbindlich abgeschlossen wurde.','mut');summary.append(threshold);if(q.length)host.append(summary);
