@@ -14,6 +14,7 @@ function open(host){
  async function load(){
   const data=await api();if(!mount.isConnected)return;main.replaceChildren();
   if(!data.bereit){const b=card('Einrichtung erforderlich');b.append(el('p','Vor der einmaligen, additiven Datenbankerweiterung bitte unter Administration → Backup-Übersicht eine aktuelle Sicherung erstellen. Bestehende Daten bleiben unverändert.'));if(data.admin)b.append(button('Nach Backup einrichten',()=>run(async()=>{if(!confirm('Aktuelles Datenbankbackup erstellt?'))return;await api('/setup',{bestaetigung:'BACKUP_UMFRAGEN'});await load()}),'p'));main.append(b);return}
+  if(data.setupOnly){const b=card('Umfragen eingerichtet');b.append(el('p','Die Erstellung und Auswertung ist ausschließlich dem Leitungsdienst vorbehalten.'));main.append(b);return;}
   main.append(button('+ Neue Umfrage',create,'p'),button('Aktualisieren',()=>run(load)));
   const list=card('Alle Umfragen');main.append(list);
   if(!data.umfragen.length)list.append(el('p','Noch keine Umfragen vorhanden.','mut'));
@@ -23,6 +24,8 @@ function open(host){
   main.replaceChildren(button('← Zurück',()=>{if(confirm('Entwurf verwerfen?'))run(load)}));
   const form=card('Neue Umfrage');main.append(form);const title=field(form,'Titel',input('z. B. Feedback zur Dienststruktur'));title.maxLength=200;
   const desc=field(form,'Beschreibung (optional)',el('textarea'));desc.rows=3;desc.maxLength=2000;
+  const mode=el('select');for(const [v,label] of [['required','Name ist Pflicht (Standard)'],['optional','Name freiwillig'],['anonymous','Anonym – keine Namensabfrage']]){const opt=el('option',label);opt.value=v;mode.append(opt)}field(form,'Namensabfrage',mode);
+  form.append(el('p','Bei namentlichen Umfragen kann der Leitungsdienst die Antworten einzelnen angegebenen Namen zuordnen. Namen werden nicht verifiziert.','mut'));
   const area=el('div');form.append(area);const qs=[];
   function render(){area.replaceChildren();qs.forEach((q,i)=>{
    const b=card('Frage '+(i+1));area.append(b);const name=field(b,'Fragetext',input());name.value=q.titel;name.oninput=()=>q.titel=name.value;
@@ -34,13 +37,21 @@ function open(host){
   function add(){if(qs.length>=40)return;qs.push({titel:'',typ:'single',pflicht:true,optionen:''});render()}
   add();form.append(button('+ Frage hinzufügen',add),button('Umfrage veröffentlichen',()=>run(async()=>{
    if(!title.value.trim())throw Error('Titel fehlt.');
-   const payload={titel:title.value,beschreibung:desc.value,fragen:qs.map(q=>({titel:q.titel,typ:q.typ,pflicht:q.pflicht,optionen:q.typ==='text'?[]:q.optionen.split('\n').map(x=>x.trim()).filter(Boolean)}))};
+   const payload={titel:title.value,beschreibung:desc.value,namensmodus:mode.value,fragen:qs.map(q=>({titel:q.titel,typ:q.typ,pflicht:q.pflicht,optionen:q.typ==='text'?[]:q.optionen.split('\n').map(x=>x.trim()).filter(Boolean)}))};
    const result=await api('',payload);await detail(result.id);message('Umfrage veröffentlicht.');
   }),'p'));
  }
  async function detail(id){
   const s=await api('/'+id);if(!mount.isConnected)return;main.replaceChildren(button('← Alle Umfragen',()=>run(load)),button('Auswertung aktualisieren',()=>run(()=>detail(id))));
-  const b=card(s.titel);b.append(el('p',s.beschreibung||''),el('strong',s.teilnahmen+' Teilnahmen · '+(s.offen?'Offen':'Geschlossen')));link(b,s.link);b.append(button(s.offen?'Umfrage schließen':'Wieder öffnen',()=>run(async()=>{if(s.offen&&!confirm('Keine weiteren Antworten zulassen?'))return;await api('/'+id+'/status',{offen:!s.offen});await detail(id)})));main.append(b);
+  const b=card(s.titel);b.append(el('p',s.beschreibung||''),el('strong',s.teilnahmen+' Teilnahmen · '+(s.offen?'Offen':'Geschlossen')));b.append(el('p',s.namensmodus==='required'?'Namentlich · Name erforderlich':s.namensmodus==='optional'?'Namensangabe freiwillig':'Anonyme Teilnahme','mut'));link(b,s.link);b.append(button(s.offen?'Umfrage schließen':'Wieder öffnen',()=>run(async()=>{if(s.offen&&!confirm('Keine weiteren Antworten zulassen?'))return;await api('/'+id+'/status',{offen:!s.offen});await detail(id)})));main.append(b);
+  if(s.namensmodus!=='anonymous'){
+   const participants=card('Einzelantworten nach Teilnehmer');const list=el('div'),paging=el('div');participants.append(el('p','Selbst angegebene Namen, nicht verifiziert.','mut'),list,paging);main.append(participants);
+   let page=1;async function loadParticipants(n){const data=await api('/'+id+'/teilnahmen?seite='+n);if(!mount.isConnected||!participants.isConnected)return;page=n;list.replaceChildren();paging.replaceChildren();
+    if(!data.teilnahmen.length)list.append(el('p','Noch keine Teilnahmen.','mut'));
+    for(const entry of data.teilnahmen){const d=el('details');d.style.margin='10px 0';d.append(el('summary',entry.name||'Ohne Namensangabe'));s.fragen.forEach((q,i)=>{const a=entry.antworten[i];const line=el('p');line.append(el('strong',q.titel+': '),document.createTextNode(q.typ==='text'?(a||'Keine Antwort'):(Array.isArray(a)&&a.length?a.map(v=>q.optionen[v]).join(', '):'Keine Antwort')));line.style.whiteSpace='pre-wrap';d.append(line)});list.append(d)}
+    if(page>1)paging.append(button('← Zurück',()=>run(()=>loadParticipants(page-1))));if(data.mehr)paging.append(button('Weitere Teilnahmen →',()=>run(()=>loadParticipants(page+1))));
+   }await loadParticipants(1);
+  }
   s.fragen.forEach((q,i)=>{const r=s.ergebnisse[i];const box=card((i+1)+'. '+q.titel);box.append(el('p',r.beantwortet+' beantwortet · '+(s.teilnahmen-r.beantwortet)+' übersprungen','mut'));
    if(q.typ==='text'){const texts=el('div');let page=1;const paging=el('div');box.append(texts,paging);
     function draw(list,more){texts.replaceChildren();if(!list.length)texts.append(el('p','Keine Freitextantworten.','mut'));for(const t of list){const p=el('p',t);p.style.whiteSpace='pre-wrap';texts.append(p)}paging.replaceChildren();if(page>1)paging.append(button('← Zurück',()=>run(()=>go(page-1))));if(more)paging.append(button('Weitere Antworten →',()=>run(()=>go(page+1))));if(page>1||more)paging.append(el('small',' Seite '+page,'mut'))}

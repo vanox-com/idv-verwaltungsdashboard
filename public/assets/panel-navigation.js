@@ -22,7 +22,7 @@ const AUSB_NAV={
 };
 function panelCan(user,m,l=1){
   if(!user)return false;
-  if(m==='umfragen')return l<=2&&['Polizeirat','Leitungsdienst','Administrator'].includes(user.rolle);
+  if(m==='umfragen')return (user.rolle==='Leitungsdienst'&&l<=2)||(user.rolle==='Administrator'&&l<=1);
   if(m==='assessment')return l<=2&&['Polizeirat','Leitungsdienst','Administrator'].includes(user.rolle);
   if(m==='rechtesimulator'||m==='users')return user.rolle==='Administrator';
   if(m==='benachrichtigungen')return ['Administrator','Leitungsdienst','Polizeirat','Ausbildungsleitung'].includes(user.rolle)||(user.rolle==='Ausbilder'&&Number(user.rechte?.ausbildung||0)>=2);

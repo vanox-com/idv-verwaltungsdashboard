@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace IDV;
 
-function surveyAllowed(array $u): bool {return in_array($u['rolle']??'',['Administrator','Leitungsdienst','Polizeirat'],true);}
+function surveyAllowed(array $u): bool {return ($u['rolle']??'')==='Leitungsdienst';}
 function surveySchema(): bool {
     $r=sql("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('idv_umfragen','idv_umfrage_antworten')");
     return (int)($r[0]['n']??0)===2;
@@ -51,6 +51,22 @@ function surveyQuestions($input): array {
     }
     if(strlen(surveyJson($out))>65536)fail(400,'Umfrage insgesamt zu lang.');
     return $out;
+}
+// Store settings alongside questions in the existing JSON column.
+ // Legacy question arrays remain anonymous and unchanged.
+function surveyNameMode($mode): string {
+    if(!in_array($mode,['required','optional','anonymous'],true))fail(400,'Ungültige Namensabfrage.');
+    return $mode;
+}
+function surveyConfig(array $raw): array {
+    if(array_is_list($raw))return ['fragen'=>$raw,'namensmodus'=>'anonymous'];
+    return ['fragen'=>$raw['fragen'],'namensmodus'=>surveyNameMode($raw['namensmodus']??null)];
+}
+function surveyParticipantName(string $mode,$name): string {
+    if($mode==='anonymous')return '';
+    $name=surveyText($name??'',160,$mode==='required');
+    if($name!==''&&preg_match('/[\x00-\x1f\x7f]/u',$name))fail(400,'Ungültiger Name.');
+    return $name;
 }
 function surveyAnswers(array $qs,$input): array {
     if(!is_array($input)||!array_is_list($input)||count($input)!==count($qs))fail(400,'Antworten unvollständig.');
@@ -106,7 +122,7 @@ function surveyGuest(string $method,string $uri): never {
     try{
         $rows=sql('SELECT id,titel,beschreibung,fragen,offen FROM idv_umfragen WHERE token=?'.($submit?' FOR UPDATE':''),[$token]);
         if(!$rows)fail(404,'Umfrage nicht gefunden.');
-        $s=$rows[0];$qs=surveyDecode($s['fragen']);$id=(int)$s['id'];
+        $s=$rows[0];$config=surveyConfig(surveyDecode($s['fragen']));$qs=$config['fragen'];$id=(int)$s['id'];
         $done=(bool)sql('SELECT id FROM idv_umfrage_antworten WHERE umfrage_id=? AND teilnehmer_hash=?',[$id,$hash]);
         if($submit){
             if($done){db()->commit();respond(200,['ok'=>true,'abgegeben'=>true]);}
@@ -114,15 +130,19 @@ function surveyGuest(string $method,string $uri): never {
             $count=sql('SELECT COUNT(*) AS n FROM idv_umfrage_antworten WHERE umfrage_id=?',[$id]);
             if((int)$count[0]['n']>=10000)fail(409,'Teilnahmelimit erreicht.');
             $answers=surveyAnswers($qs,$b['antworten']??null);
+            $name=surveyParticipantName($config['namensmodus'],$b['name']??null);
+            if($config['namensmodus']!=='anonymous')$answers[]=$name;
             sql('INSERT INTO idv_umfrage_antworten(umfrage_id,teilnehmer_hash,antworten) VALUES(?,?,?)',[$id,$hash,surveyJson($answers)]);
             db()->commit();respond(201,['ok'=>true,'abgegeben'=>true]);
         }
-        respond(200,['titel'=>$s['titel'],'beschreibung'=>$s['beschreibung'],'fragen'=>$qs,'offen'=>(bool)$s['offen'],'abgegeben'=>$done]);
+        respond(200,['titel'=>$s['titel'],'beschreibung'=>$s['beschreibung'],'fragen'=>$qs,'namensmodus'=>$config['namensmodus'],'offen'=>(bool)$s['offen'],'abgegeben'=>$done]);
     }catch(\Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
 }
 function surveyDispatch(array $u,string $method,string $uri): never {
-    if(!surveyAllowed($u))fail(403,'Umfragen nur für Polizeirat, Leitungsdienst und Administratoren.');
     if($method==='POST'&&$uri==='/api/umfragen/setup')surveyInstall($u);
+    if(($u['rolle']??'')==='Administrator'&&$method==='GET'&&$uri==='/api/umfragen')
+        respond(200,['bereit'=>surveySchema(),'admin'=>true,'setupOnly'=>true]);
+    if(!surveyAllowed($u))fail(403,'Umfragenverwaltung ausschließlich für den Leitungsdienst.');
     if(!surveySchema()){
         if($method==='GET'&&$uri==='/api/umfragen')respond(200,['bereit'=>false,'admin'=>$u['rolle']==='Administrator']);
         fail(503,'Umfragen noch nicht eingerichtet.');
@@ -133,18 +153,32 @@ function surveyDispatch(array $u,string $method,string $uri): never {
     }
     if($method==='POST'&&$uri==='/api/umfragen'){
         $b=body();$title=surveyText($b['titel']??null,200);$desc=surveyText($b['beschreibung']??'',8000,false);$qs=surveyQuestions($b['fragen']??null);
+        $mode=surveyNameMode($b['namensmodus']??'required');
         $token=bin2hex(random_bytes(32));
-        sql('INSERT INTO idv_umfragen(token,titel,beschreibung,fragen,erstellt_von) VALUES(?,?,?,?,?)',[$token,$title,$desc,surveyJson($qs),$u['id']]);
+        sql('INSERT INTO idv_umfragen(token,titel,beschreibung,fragen,erstellt_von) VALUES(?,?,?,?,?)',[$token,$title,$desc,surveyJson(['fragen'=>$qs,'namensmodus'=>$mode]),$u['id']]);
         $id=(int)db()->lastInsertId();auditAction($u,'Umfrage erstellt: '.$title,'add');
         respond(201,['id'=>$id,'link'=>'/umfrage.html#'.$token]);
     }
-    if(!preg_match('#^/api/umfragen/([1-9][0-9]*)(?:/(status|freitext))?$#D',$uri,$m))fail(404,'Nicht gefunden.');
+    if(!preg_match('#^/api/umfragen/([1-9][0-9]*)(?:/(status|freitext|teilnahmen))?$#D',$uri,$m))fail(404,'Nicht gefunden.');
     $id=cleanId($m[1]);$action=$m[2]??'';
     $rows=sql('SELECT * FROM idv_umfragen WHERE id=?',[$id]);if(!$rows)fail(404,'Umfrage nicht gefunden.');
-    $s=$rows[0];$qs=surveyDecode($s['fragen']);
+    $s=$rows[0];$config=surveyConfig(surveyDecode($s['fragen']));$qs=$config['fragen'];
     if($method==='GET'&&$action===''){
         $stats=sql('SELECT COUNT(*) AS n,COALESCE(MAX(id),0) AS max_id FROM idv_umfrage_antworten WHERE umfrage_id=?',[$id])[0];
-        respond(200,['id'=>$id,'titel'=>$s['titel'],'beschreibung'=>$s['beschreibung'],'fragen'=>$qs,'offen'=>(bool)$s['offen'],'link'=>'/umfrage.html#'.$s['token'],'teilnahmen'=>(int)$stats['n'],'ergebnisse'=>surveySummary($qs,surveyRows($id,(int)$stats['max_id']))]);
+        respond(200,['id'=>$id,'titel'=>$s['titel'],'beschreibung'=>$s['beschreibung'],'fragen'=>$qs,'namensmodus'=>$config['namensmodus'],'offen'=>(bool)$s['offen'],'link'=>'/umfrage.html#'.$s['token'],'teilnahmen'=>(int)$stats['n'],'ergebnisse'=>surveySummary($qs,surveyRows($id,(int)$stats['max_id']))]);
+    }
+    if($method==='GET'&&$action==='teilnahmen'){
+        if($config['namensmodus']==='anonymous')fail(403,'Diese Umfrage ist anonym.');
+        $page=filter_var($_GET['seite']??1,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>334]]);
+        if(!$page)fail(400,'Ungültige Seite.');
+        $offset=($page-1)*30;
+        $rows=sql('SELECT antworten,erstellt_am FROM idv_umfrage_antworten WHERE umfrage_id=? ORDER BY id LIMIT 31 OFFSET '.$offset,[$id]);
+        $out=[];
+        foreach(array_slice($rows,0,30) as $row){
+            $values=surveyDecode($row['antworten']);
+            $out[]=['name'=>(string)($values[count($qs)]??''),'antworten'=>array_slice($values,0,count($qs)),'erstellt_am'=>$row['erstellt_am']];
+        }
+        respond(200,['teilnahmen'=>$out,'mehr'=>count($rows)>30]);
     }
     if($method==='GET'&&$action==='freitext'){
         $i=filter_var($_GET['frage']??null,FILTER_VALIDATE_INT);

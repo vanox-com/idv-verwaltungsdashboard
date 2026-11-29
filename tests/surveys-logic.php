@@ -4,8 +4,8 @@ namespace IDV;
 require_once __DIR__.'/../php/Surveys.php';
 function fail(int $code,string $message): never {throw new \RuntimeException($message,$code);}
 function check(bool $ok,string $label): void {if(!$ok)throw new \RuntimeException($label);}
-foreach(['Polizeirat','Leitungsdienst','Administrator'] as $r)check(surveyAllowed(['rolle'=>$r]),'allowed '.$r);
-foreach(['Ausbilder','Ausbildungsleitung','Mitarbeiter',''] as $r)check(!surveyAllowed(['rolle'=>$r]),'blocked '.$r);
+foreach(['Leitungsdienst'] as $r)check(surveyAllowed(['rolle'=>$r]),'allowed '.$r);
+foreach(['Polizeirat','Administrator','Ausbilder','Ausbildungsleitung','Mitarbeiter',''] as $r)check(!surveyAllowed(['rolle'=>$r]),'blocked '.$r);
 $qs=surveyQuestions([
  ['titel'=>'Einfach','typ'=>'single','optionen'=>['A','B'],'pflicht'=>true],
  ['titel'=>'Mehrfach','typ'=>'multi','optionen'=>['A','B','C'],'pflicht'=>false],
@@ -21,3 +21,12 @@ check($summary[0]['anzahl']===[1,2]&&$summary[1]['anzahl']===[1,1,1]&&$summary[1
 $many=surveySummary($qs,array_fill(0,50,$a));
 check($many[2]['beantwortet']===50&&count($many[2]['texte'])===30,'bounded preview');
 echo "Survey permissions, validation and aggregation OK\n";
+
+check(surveyConfig($qs)['namensmodus']==='anonymous','legacy remains anonymous');
+check(surveyConfig(['fragen'=>$qs,'namensmodus'=>'required'])['fragen']===$qs,'new config');
+check(surveyParticipantName('required',' Dorian Black ')==='Dorian Black','named submission');
+check(surveyParticipantName('optional','')==='','optional name');
+check(surveyParticipantName('anonymous','Dorian Black')==='','anonymous ignores names');
+try{surveyParticipantName('required',' ');throw new \LogicException('missing name accepted');}catch(\RuntimeException $e){check($e->getCode()===400,'name required');}
+$named=[...$a,'Dorian Black'];
+check(surveySummary($qs,[$named])===surveySummary($qs,[$a]),'name does not affect aggregation');

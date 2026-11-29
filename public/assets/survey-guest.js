@@ -8,14 +8,18 @@ function done(){root.replaceChildren(el('h2','Vielen Dank für deine Teilnahme!'
 async function start(){
  if(!/^[a-f0-9]{64}$/.test(token))throw Error('Ungültiger Umfragelink.');
  const s=await call('status');document.getElementById('title').textContent=s.titel;root.replaceChildren();if(s.abgegeben){done();return}if(!s.offen){root.append(el('h2','Diese Umfrage ist geschlossen.'));return}
- root.append(el('p',s.beschreibung));const form=el('form');root.append(form);const fields=[];
+ root.append(el('p',s.beschreibung));const form=el('form');root.append(form);const fields=[];let name=null;
+ if(s.namensmodus==='required'||s.namensmodus==='optional'){
+  const b=el('fieldset');b.append(el('legend','Vor- und Nachname (IC)'+(s.namensmodus==='required'?' *':'')));
+  name=el('input');name.type='text';name.maxLength=160;name.required=s.namensmodus==='required';name.autocomplete='off';name.placeholder='Vor- und Nachname';name.setAttribute('aria-label','Vor- und Nachname (IC)');name.style.cssText='width:100%;box-sizing:border-box;background:#101722;color:inherit;border:1px solid #566b83;border-radius:8px;padding:12px;font:inherit';b.append(name,el('p','Dein angegebener Name und deine Antworten sind für den Leitungsdienst sichtbar.'));form.append(b);
+ }
  s.fragen.forEach((q,i)=>{const b=el('fieldset');b.append(el('legend',(i+1)+'. '+q.titel+(q.pflicht?' *':'')));const controls=[];
  if(q.typ==='text'){const x=el('textarea');x.rows=4;x.maxLength=1000;x.required=q.pflicht;b.append(x);controls.push(x)}
  else q.optionen.forEach((o,j)=>{const l=el('label'),x=el('input');x.type=q.typ==='single'?'radio':'checkbox';x.name='q'+i;x.value=j;if(q.typ==='single')x.required=q.pflicht;l.append(x,document.createTextNode(' '+o));b.append(l);controls.push(x)});
  fields.push(controls);form.append(b)});
- const submit=el('button','Antworten absenden');submit.type='submit';form.append(el('p','* Pflichtfrage · Die Umfrage speichert keine Namen oder Konten. Mehrfachteilnahmen werden pro Browser erschwert, nicht vollständig verhindert.'),submit);
+ const submit=el('button','Antworten absenden');submit.type='submit';form.append(el('p','* Pflichtfrage · '+(name?'Kein Panel-Login erforderlich.':'Die Umfrage erhebt keinen Namen und kein Konto.')+' Mehrfachteilnahmen werden pro Browser erschwert, nicht vollständig verhindert.'),submit);
  form.onsubmit=async e=>{e.preventDefault();status.textContent='';const answers=s.fragen.map((q,i)=>q.typ==='text'?fields[i][0].value:fields[i].filter(x=>x.checked).map(x=>Number(x.value)));for(let i=0;i<s.fragen.length;i++){if(s.fragen[i].pflicht&&(!answers[i].length||typeof answers[i]==='string'&&!answers[i].trim())){status.textContent='Bitte Frage '+(i+1)+' beantworten.';return}}
- submit.disabled=true;try{await call('abgeben',{antworten:answers});done()}catch(e){status.textContent=e.message;submit.disabled=false}};
+ submit.disabled=true;try{await call('abgeben',{antworten:answers,name:name?.value.trim()||''});done()}catch(e){status.textContent=e.message;submit.disabled=false}};
  status.textContent='';
 }
 start().catch(e=>{status.textContent=e.message});
