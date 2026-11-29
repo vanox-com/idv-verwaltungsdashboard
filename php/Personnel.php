@@ -14,6 +14,23 @@ function personnelStatusAllowed(mixed $value,bool $creating=false): bool {
 function dnOccupied(string $s): bool {
     return in_array(strtolower(trim($s)),['aktiv','abgemeldet','inaktiv','suspendiert'],true);
 }
+/** Shared decision for the free-number picker and POR applications.
+ * A former employee's record is reusable only with a matching termination
+ * (or an administrative deletion). Never auto-archive an administrator login.
+ */
+function dnReuseBlock(?array $person,array $loginRoles,bool $terminationConfirmed): ?string {
+    if($person&&($person['administrativ_geloescht_am']??null)===null){
+        $status=strtolower(trim((string)$person['status']));
+        if(dnOccupied($status))return 'aktiv';
+        if($status==='gekündigt'&&!$terminationConfirmed)return 'kuendigung';
+        if(!in_array($status,['gekündigt','freihalten'],true))return 'status';
+    }
+    if($loginRoles&&(!$terminationConfirmed||in_array('Administrator',$loginRoles,true)))return 'login';
+    return null;
+}
+function dnTerminationConfirmed(?array $person): bool {
+    return $person&&strtolower(trim((string)$person['status']))==='gekündigt'&&count(termMatches($person))>0;
+}
 /* Historische Beförderungen bleiben auch nach einer DN-Neubelegung der
    ursprünglichen Person zugeordnet (Snapshots statt aktueller Nummer). */
 function personnelPromotionStats(): array {
@@ -197,24 +214,16 @@ function archivePreviousNumber(int $nr,array $old,int $actor): void {
 function dispatchPersonnel(array $u,string $method,string $uri): bool {
     if($method==='GET'&&$uri==='/api/personal/freie-nummern'){
         needRight($u,'pers',2);
-        $people=[];foreach(sql('SELECT personalnummer,status,administrativ_geloescht_am FROM personal WHERE personalnummer BETWEEN 1 AND 60') as $r)
+        $people=[];foreach(sql('SELECT personalnummer,status,administrativ_geloescht_am,vorname,nachname,eintrittsdatum FROM personal WHERE personalnummer BETWEEN 1 AND 60') as $r)
             $people[(int)$r['personalnummer']]=$r;
         $logins=[];foreach(sql("SELECT CAST(dienstnummer AS UNSIGNED) AS nr,rolle FROM users WHERE dienstnummer REGEXP '^[0-9]{1,8}$' AND CAST(dienstnummer AS UNSIGNED) BETWEEN 1 AND 60") as $r)
-            $logins[(int)$r['nr']]=$r['rolle'];
-        $terminations=[];foreach(sql("SELECT DISTINCT k.personalnummer FROM kuendigungen k WHERE k.personalnummer BETWEEN 1 AND 60
-          AND JSON_EXTRACT(k.personal_snapshot,'$.ruecknahme') IS NULL
-          AND (NOT EXISTS(SELECT 1 FROM personalnummer_neubelegungen a WHERE a.personalnummer=k.personalnummer)
-               OR k.erfasst_am>=(SELECT MAX(a.zeit) FROM personalnummer_neubelegungen a WHERE a.personalnummer=k.personalnummer))") as $r)
-            $terminations[(int)$r['personalnummer']]=true;
+            $logins[(int)$r['nr']][]=$r['rolle'];
         $main=[];$side=[];
         for($n=1;$n<=60;$n++){
-            $p=$people[$n]??null;
-            $terminated=$p&&strtolower(trim((string)$p['status']))==='gekündigt'&&isset($terminations[$n]);
-            if(isset($logins[$n])&&(!$terminated||$logins[$n]==='Administrator'))continue;
-            $free=!$p||$p['administrativ_geloescht_am']!==null||
-                (!dnOccupied((string)$p['status'])&&
-                 (strtolower(trim((string)$p['status']))!=='gekündigt'||isset($terminations[$n])));
-            if($free){if($n<50)$main[]=$n;else $side[]=$n;}
+            $person=$people[$n]??null;
+            if(dnReuseBlock($person,$logins[$n]??[],dnTerminationConfirmed($person))===null){
+                if($n<50)$main[]=$n;else $side[]=$n;
+            }
         }
         respond(200,['hauptberuf'=>$main,'nebenberuf'=>$side]);
     }

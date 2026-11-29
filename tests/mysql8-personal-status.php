@@ -29,3 +29,25 @@ $invalid['status']='Hauptberuf';
 if(IDV\routineRoster($plan,[$invalid])!==[])
     throw new RuntimeException('Invalid status was incorrectly interpreted as active');
 echo "PHP personnel status whitelist and auto routine participant DN48 OK\n";
+
+$former=['status'=>'Gekündigt','administrativ_geloescht_am'=>null];
+$reserved=['status'=>'freihalten','administrativ_geloescht_am'=>null];
+$deleted=['status'=>'Aktiv','administrativ_geloescht_am'=>'2026-11-29 12:00:00'];
+$cases=[
+ [null,[],false,null],
+ [$former,[],true,null],
+ [$former,[],false,'kuendigung'],
+ [$former,['Polizeirat'],true,null],
+ [$former,['Administrator'],true,'login'],
+ [$reserved,[],false,null],
+ [$reserved,['Polizeirat'],false,'login'],
+ [$deleted,[],false,null],
+ [null,['Polizeirat'],false,'login'],
+ [['status'=>'unklar','administrativ_geloescht_am'=>null],[],false,'status']
+];
+foreach(['Aktiv','Abgemeldet','Inaktiv','Suspendiert'] as $status)
+ $cases[]=[['status'=>$status,'administrativ_geloescht_am'=>null],[],true,'aktiv'];
+foreach($cases as [$person,$roles,$confirmed,$expected])
+ if(IDV\dnReuseBlock($person,$roles,$confirmed)!==$expected)
+    throw new RuntimeException('Unexpected free DN decision: '.json_encode([$person,$roles,$confirmed,$expected]));
+echo "Shared free DN decision cases OK\n";

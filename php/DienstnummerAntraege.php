@@ -19,14 +19,15 @@ function dnReqCheck(int $from,int $to,string $kind,bool $lock=false): array {
     $old=$p[$from]??null;$target=$p[$to]??null;
     if(!dnReqCurrent($old))fail(409,'Quell-Dienstnummer ist nicht mehr aktiv');
     $login=sql("SELECT id,dienstnummer,rolle FROM users
-         WHERE dienstnummer REGEXP '^[0-9]{1,6}$'
+         WHERE dienstnummer REGEXP '^[0-9]{1,8}$'
            AND CAST(dienstnummer AS UNSIGNED) IN (?,?) ORDER BY id".($lock?' FOR UPDATE':''),$ids);
-    $account=null;
+    $account=null;$targetAccounts=[];$terminated=false;
     foreach($login as $a){
-        if((int)$a['dienstnummer']===$to)fail(409,'Ziel-Dienstnummer hat bereits einen Panel-Zugang');
+        if((int)$a['dienstnummer']===$to)$targetAccounts[]=$a;
         if((int)$a['dienstnummer']===$from)$account=$a;
     }
     if($kind==='zugang'){
+        if($targetAccounts)fail(409,'Ziel-Dienstnummer hat bereits einen Panel-Zugang');
         if(!dnReqCurrent($target))
             fail(409,'Für eine freie Dienstnummer bitte „Personalakte umnummerieren / Haupt- oder Nebenberuf wechseln“ wählen. Ein reiner Zugangswechsel benötigt eine bestehende Zielakte.');
         if(!$account||!in_array($account['rolle'],['Polizeirat','Leitungsdienst','Administrator'],true))
@@ -38,15 +39,22 @@ function dnReqCheck(int $from,int $to,string $kind,bool $lock=false): array {
             if(($old[$k]??null)!==($target[$k]??null))
                 fail(409,'Ziel-Personalakte gehört nicht eindeutig derselben Person');
     }else if($kind==='personal'){
-        if($target&&$target['administrativ_geloescht_am']===null)
-            fail(409,'Die Zielnummer ist noch aktiv belegt. Nur freie oder administrativ gelöschte Nummern können umnummeriert werden');
+        $terminated=dnTerminationConfirmed($target);
+        $block=dnReuseBlock($target,array_column($targetAccounts,'rolle'),$terminated);
+        if($block!==null)fail(409,match($block){
+            'aktiv'=>'Die Zielnummer ist tatsächlich durch eine aktuelle Personalakte belegt. Bitte eine freie Nummer wählen.',
+            'kuendigung'=>'Die Zielnummer gehört zu einer Kündigung, die noch nicht eindeutig in der Kündigungsverwaltung übernommen wurde.',
+            'login'=>'Die Zielnummer hat noch einen nicht automatisch archivierbaren Panel-Zugang.',
+            default=>'Der Status der Zielakte erlaubt keine sichere Neubelegung.'
+        });
     }else fail(400,'Ungültige Art der Dienstnummernänderung');
-    return ['old'=>$old,'target'=>$target,'account'=>$account,
+    return ['old'=>$old,'target'=>$target,'account'=>$account,'targetAccounts'=>$targetAccounts,'targetTerminated'=>$terminated,
         'stamp'=>[
             'oldRevision'=>(string)$old['row_revision'],
             'targetRevision'=>$target?(string)$target['row_revision']:null,
             'accountId'=>$account['id']??null,
             'accountNumber'=>$account['dienstnummer']??null,
+            'targetLoginStamp'=>$targetAccounts?json_encode($targetAccounts,JSON_THROW_ON_ERROR):null,
             'oldName'=>dnReqName($old),'targetName'=>$target?dnReqName($target):null,
             'oldEntry'=>$old['eintrittsdatum']??null,
             'targetEntry'=>$target['eintrittsdatum']??null
@@ -72,6 +80,12 @@ function dnReqApply(array $req,array $context,array $u): void {
         foreach($refs as $fk)
             if(!in_array($fk['tablename'],$allowed,true)||$fk['fieldname']!=='personalnummer')
                 fail(409,'Unbekannte Personal-Fremdschlüsselreferenz. Änderung abgebrochen');
+        // Both rows and numeric logins are locked by dnReqCheck. Re-check the
+        // reusable status before replacing a former or reserved record.
+        if(dnReuseBlock($context['target'],array_column($context['targetAccounts'],'rolle'),
+                dnTerminationConfirmed($context['target']))!==null)
+            fail(409,'Zielnummer ist nicht mehr frei. Bitte Antrag erneut prüfen.');
+        if($context['targetAccounts'])archiveTerminatedLogin($to,$u);
         if($context['target'])archivePreviousNumber($to,$context['target'],(int)$u['id']);
         $columns=array_column(sql("SELECT column_name AS fieldname FROM information_schema.columns
             WHERE table_schema=DATABASE() AND table_name='personal' ORDER BY ordinal_position"),'fieldname');
@@ -83,8 +97,7 @@ function dnReqApply(array $req,array $context,array $u): void {
         if($context['target']){
             $assignments=implode(',',array_map(fn($c)=>'dest.'.$c.'=src.'.$c,$quoted));
             $stmt=db()->prepare('UPDATE personal dest JOIN personal src ON src.personalnummer=?
-                SET '.$assignments.' WHERE dest.personalnummer=?
-                AND dest.administrativ_geloescht_am IS NOT NULL');
+                SET '.$assignments.' WHERE dest.personalnummer=?');
             $stmt->execute([$from,$to]);
             if($stmt->rowCount()!==1)fail(409,'Archivierte Zielakte konnte nicht übernommen werden');
         }else{
@@ -178,7 +191,7 @@ function dispatchDNRequests(array $u,string $method,string $uri): bool {
                     fail(403,'Eigene Anträge dürfen nur durch einen anderen Berechtigten entschieden werden');
                 $ctx=dnReqCheck((int)$req['alt_nr'],(int)$req['ziel_nr'],$req['art'],true);
                 foreach(['oldRevision','targetRevision','accountId','accountNumber',
-                    'oldName','targetName','oldEntry','targetEntry'] as $f)
+                    'oldName','targetName','oldEntry','targetEntry','targetLoginStamp'] as $f)
                     if((string)($ctx['stamp'][$f]??'')!==(string)($req['pruefstand'][$f]??''))
                         fail(409,'Prüfstand geändert ('.$f.'). Bitte Antrag erneut prüfen.');
                 dnReqApply($req,$ctx,$u);

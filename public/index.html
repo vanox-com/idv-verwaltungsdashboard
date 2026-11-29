@@ -2933,6 +2933,7 @@ function dienstnummerAntragOeffnen(nr){
   '<input id="dnAlt" type="number" min="1" max="999999" required value="'+esc(vorwahl)+'">'+
   (p?'<p class="mut">'+esc([p.vorname,p.nachname].filter(Boolean).join(' '))+'</p>':'')+
   '<label for="dnZiel">Neue Dienstnummer</label><input id="dnZiel" type="number" min="1" max="999999" required>'+
+  '<div id="dnFreieNummern" class="mut" aria-live="polite"></div>'+
   '<label for="dnArt">Was soll geändert werden?</label>'+
   '<select id="dnArt">'+
   '<option value="personal" selected>Personalakte umnummerieren / Haupt- oder Nebenberuf wechseln</option>'+
@@ -2946,6 +2947,8 @@ function dienstnummerAntragOeffnen(nr){
  dlg.showModal();
  dlg.querySelector('#dnAbbrechen').onclick=()=>dlg.close();
  const type=dlg.querySelector('#dnArt'),newNr=dlg.querySelector('#dnZiel');
+ const freeBox=dlg.querySelector('#dnFreieNummern');
+ let freeNumbers=null;
  const help=()=>{
   const target=Number(newNr.value);
   const targetRow=(D.personal||[]).find(x=>Number(x.personalnummer)===target);
@@ -2953,12 +2956,25 @@ function dienstnummerAntragOeffnen(nr){
   const employment=target>0?' Neue Beschäftigungsart: '+personalArt(target)+'.':' Zielnummer 1–49 für Hauptberuf, 50–60 für Nebenberuf.';
   dlg.querySelector('#dnArtInfo').textContent=type.value==='zugang'?
    'Nur für zwei vorhandene Akten derselben Person und einen berechtigten Quell-Login. '+(!occupied&&target?'Die Zielakte fehlt oder ist nicht aktuell. Für eine freie Nummer bitte Personalakte umnummerieren.':'Rang und Benutzerrolle bleiben unverändert.'):
-   'Die Personalakte wechselt auf eine freie oder administrativ gelöschte Nummer. Kein Login erforderlich. Ein vorhandener numerischer Panel-Zugang wird nach Genehmigung wie bisher gesperrt.'+employment+(occupied?' Achtung: Zielnummer ist bereits belegt. Bitte eine andere wählen.':'');
+   'Die Personalakte wechselt auf eine freie, administrativ gelöschte oder ordnungsgemäß freigegebene Nummer. Kein Login erforderlich. Ein vorhandener numerischer Panel-Zugang der Quellakte wird nach Genehmigung wie bisher gesperrt.'+employment+(target>0&&target<=60&&freeNumbers?' '+(freeNumbers.includes(target)?'Zielnummer ist laut aktueller Freiliste verfügbar.':'Zielnummer ist nicht in der aktuellen Freiliste.'):(occupied?' Achtung: Zielnummer ist bereits belegt. Bitte eine andere wählen.':''));
+  if(freeBox)freeBox.hidden=type.value!=='personal';
  };
  newNr.addEventListener('input',help);
  newNr.addEventListener('change',help);
  type.addEventListener('change',help);
  help();
+ if(freeBox&&can('pers',2)){
+  freeBox.textContent='Freie Dienstnummern werden geladen …';
+  const form=dlg.querySelector('#dnAntragForm');
+  api('/personal/freie-nummern').then(data=>{
+   if(dlg.querySelector('#dnAntragForm')!==form)return;
+   freeNumbers=[...(data.hauptberuf||[]),...(data.nebenberuf||[])].map(Number);
+   const group=(title,nums)=>'<div class="dienstnummer-gruppe"><strong>'+title+'</strong><div class="dienstnummer-chips">'+(nums.length?nums.map(n=>'<button type="button" class="dienstnummer-chip" data-dn-free="'+Number(n)+'">'+Number(n)+'</button>').join(''):'Keine frei')+'</div></div>';
+   freeBox.innerHTML=group('Freie Hauptberufsnummern',data.hauptberuf||[])+group('Freie Nebenberufsnummern',data.nebenberuf||[]);
+   freeBox.onclick=e=>{const b=e.target.closest('[data-dn-free]');if(!b)return;newNr.value=b.dataset.dnFree;help();};
+   help();
+  }).catch(()=>{if(dlg.querySelector('#dnAntragForm')===form)freeBox.textContent='Freie Dienstnummern konnten nicht geladen werden. Die Prüfung erfolgt beim Antrag.';});
+ }
  dlg.querySelector('#dnAntragForm').onsubmit=async event=>{
   event.preventDefault();
   const data={alt_nr:Number(dlg.querySelector('#dnAlt').value),ziel_nr:Number(newNr.value),
