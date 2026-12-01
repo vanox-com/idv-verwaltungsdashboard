@@ -57,8 +57,10 @@ function formObj(f){return Object.fromEntries(new FormData(f).entries())}
 function allowedRoute(next){return !['ausbilder','materialien'].includes(next)||Boolean(data?.leitung);}
 function setTab(next,nextTrack){
  if(!allowedRoute(next)&&data)return;
- if(tab!==next||(nextTrack&&track!==nextTrack)){tab=next;if(nextTrack)track=nextTrack;selected=null;editing=null;}
+ const changed=tab!==next||(nextTrack&&track!==nextTrack);
+ if(changed){tab=next;if(nextTrack)track=nextTrack;selected=null;editing=null;}
  render();
+ if(changed)window.IDVMotion?.play(el('#root'),'tab');
 }
 async function load(){
  try{
