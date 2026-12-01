@@ -1,0 +1,8 @@
+/* Scoped to the authenticated workspace; no continuous or layout animations. */
+#panelMotionToggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-height:32px;padding:5px 9px;border-radius:8px;font-size:11px;white-space:nowrap;line-height:1.2;color:var(--txt);background:var(--panel);border:1px solid var(--line)}
+#panelMotionToggle svg{width:15px;height:15px;flex:none}
+#panelMotionToggle[aria-pressed="false"]{opacity:.7}
+html[data-panel-motion="on"] #app :is(button,a,input,select,textarea,summary){transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease,box-shadow 140ms ease}
+html[data-panel-motion="on"] #app :is(.forms-applicant,.forms-item,.forms-tabs button,.exam-countdown,.review-question-grid button){transition:background-color 150ms ease,border-color 150ms ease,color 150ms ease,box-shadow 150ms ease}
+@media(max-width:600px){#panelMotionToggle{margin-left:auto;padding:6px;min-width:32px}#panelMotionToggle span{display:none}}
+@media(prefers-reduced-motion:reduce){html[data-panel-motion="on"] #app :is(button,a,input,select,textarea,summary){transition:none!important}}

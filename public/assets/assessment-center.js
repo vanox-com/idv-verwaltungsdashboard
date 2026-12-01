@@ -112,7 +112,7 @@ function open(host){
  main.addEventListener('input',e=>{if(['create','practice-create','templates','practice-template','detail'].includes(view)&&e.target.matches('input,select,textarea'))dirty=true;});
  main.addEventListener('change',e=>{if(['create','practice-create','templates','practice-template','detail'].includes(view)&&e.target.matches('input,select,textarea'))dirty=true;});
  function canLeave(){return !dirty||confirm('Ungespeicherte Eingaben verwerfen?');}
- function navigate(v){if(busy||v===view||!canLeave())return;dirty=false;templateDraft=null;detailId=null;view=v;message('');render();}
+ function navigate(v){if(busy||v===view||!canLeave())return;dirty=false;templateDraft=null;detailId=null;view=v;message('');render();window.IDVMotion?.play(main,'tab');}
  function count(v){const rows=data?.pruefungen||[];return rows.filter(p=>examMatchesView(p,v)).length;}
  const connected=()=>mount.isConnected;
  function tickCountdowns(){
