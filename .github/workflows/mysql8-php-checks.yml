@@ -50,6 +50,8 @@ jobs:
           node --check public/assets/pruefungen-korrektur.js
           node tests/pruefungen-korrektur.mjs
           node tests/exam-risk.mjs
+          php tests/duty-times.php
+          node --check public/assets/duty-times.js
           php tests/pruefungen-ereignisse.php
           php tests/pruefungen-groq.php
           node --check public/assets/pruefungen-praxis.js

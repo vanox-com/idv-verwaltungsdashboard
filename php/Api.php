@@ -170,6 +170,7 @@ function rights(array $u,bool $nurRolle=false): array {
     // Never delegate the simulator via saved role permissions or overrides.
     $rights['rechtesimulator']=$u['rolle']==='Administrator'?2:0;
     $rights['assessment']=assessmentRoleLevel((string)$u['rolle']);
+    $rights['dienstzeiten']=in_array($u['rolle'],['Administrator','Leitungsdienst','Polizeirat'],true)?($u['rolle']==='Administrator'?2:1):0;
     $rights['umfragen']=$rights['bewerberportal']=in_array($u['rolle'],['Administrator','Leitungsdienst'],true)?2:0;
     return $rights;
 }
@@ -368,6 +369,10 @@ function run(): void {
         require_once __DIR__.'/Settings.php';
         require_once __DIR__.'/DatabaseBackup.php';
         if(dispatchDatabaseBackup($u,$method,$uri))return;
+        if(str_starts_with($uri,'/api/dienstzeiten/')){
+            require_once __DIR__.'/DutyTimes.php';
+            dutyDispatch($u,$method,$uri);
+        }
         if($uri==='/api/umfragen'||str_starts_with($uri,'/api/umfragen/')){
             require_once __DIR__.'/Surveys.php';
             surveyDispatch($u,$method,$uri);
