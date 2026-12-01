@@ -67,7 +67,7 @@ function ausbildungsZugangArchivieren(int $id,array $tables): void {
     sql('DELETE FROM sessions WHERE user_id=?',[$id]);
 }
 function notificationSettingsDefaults(): array {
-    return ['por_bef'=>true,'por_rang'=>true,'pma_warnung'=>true,'pma_stimmen'=>true,'pma_dringend'=>true];
+    return ['por_bef'=>true,'por_rang'=>true,'pma_warnung'=>true,'pma_stimmen'=>true,'pma_dringend'=>true,'abm_offen'=>true];
 }
 /** Preferences belong exclusively to the authenticated user; legacy global flags are ignored. */
 function notificationSettingsPrefix(array $u): string {
@@ -77,7 +77,7 @@ function notificationSettingsRead(array $u): array {
     $flags=notificationSettingsDefaults();
     $prefix=notificationSettingsPrefix($u);
     $keys=array_map(fn($k)=>$prefix.$k,array_keys($flags));
-    foreach(sql('SELECT schluessel,werte FROM system_optionen WHERE schluessel IN (?,?,?,?,?)',$keys) as $row){
+    foreach(sql('SELECT schluessel,werte FROM system_optionen WHERE schluessel IN ('.implode(',',array_fill(0,count($keys),'?')).')',$keys) as $row){
         $key=substr((string)$row['schluessel'],strlen($prefix));
         $value=json_decode((string)$row['werte'],true);
         if(array_key_exists($key,$flags)&&is_bool($value[0]??null))$flags[$key]=$value[0];

@@ -1931,6 +1931,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 <link rel="stylesheet" href="/assets/form-text.css?v=1">
 <link rel="stylesheet" href="/assets/forms-admin.css?v=3">
 <link rel="stylesheet" href="/assets/duty-times.css?v=2">
+<link rel="stylesheet" href="/assets/abm-hinweise.css?v=1">
 <link rel="stylesheet" href="/assets/panel-motion.css?v=3">
 <style>
 .exam-countdown{display:flex;flex-direction:column;align-items:flex-start;gap:3px;white-space:normal;min-width:100px}
@@ -1991,7 +1992,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 </div>
 <dialog id="personalDialog" aria-label="Personalakte"></dialog><dialog id="sfDialog" aria-label="Sonderfunktionen bearbeiten"></dialog><dialog id="porDialog" aria-label="POR-Freigabe"></dialog>
 
-<script src="/assets/panel-navigation.js?v=20261201-13"></script>
+<script src="/assets/panel-navigation.js?v=20261201-14"></script>
 <script src="/assets/panel-motion.js?v=3"></script>
 <script>
 const NAV_OFFEN = new Set(['uebersicht','personal','ausbildung']);
@@ -2289,6 +2290,7 @@ async function starten() {
     window.IDVDashboardFigur?.start();
     window.IDVNotificationSettings?.start();
     window.IDVPMA?.start();
+    window.IDVAbmHinweise?.start();
     // Isolierte Ausbildungsrollen dürfen keine Live-Personal-APIs abfragen.
     if(!['Ausbilder','Ausbildungsleitung'].includes(ME.rolle)){
       window.IDVLive?.synced();
@@ -2332,6 +2334,7 @@ function meldung(nachricht, istFehler) {
   console.log(nachricht);
 }
 function showLogin() {
+  window.IDVAbmHinweise?.stop();
   $('#app').classList.add('hide');
   $('#login').classList.remove('hide');
 }
@@ -6727,14 +6730,15 @@ document.addEventListener('click',async e=>{
 <script src="/dokumentUI.js?v=20261129-1"></script>
 <script src="/befRichtUI.js"></script>
 <script src="/liveUpdates.js?v=20261125-exam-oauth"></script>
-<script src="/notificationSettings.js?v=20261125-3"></script>
+<script src="/notificationSettings.js?v=20261201-4"></script>
 <script src="/assets/dashboard-figur.js?v=20261126-4"></script>
 <script src="/porHinweise.js?v=20261125-3"></script>
 <script src="/pmaHinweise.js?v=20261125-3"></script>
 <script src="/aktenFeatures.js"></script>
 <script src="/assets/aenderungsprotokoll.js?v=3"></script>
 <script src="/kuendigungsArchiv.js"></script>
-<script src="/abmeldungen.js"></script>
+<script src="/abmeldungen.js?v=20261201-2"></script>
+<script src="/abmHinweise.js?v=1"></script>
 <script src="/botKonfiguration.js"></script>
 <script src="/responsiveNav.js"></script>
 <script src="/assets/ausbildung-panel.js?v=20261127-25" defer></script>

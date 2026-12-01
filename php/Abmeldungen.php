@@ -61,6 +61,14 @@ function abmId(string $raw): string {
     return $id;
 }
 function dispatchAbmeldungen(array $u,string $method,string $uri): bool {
+    if($method==='GET'&&$uri==='/api/abmeldungen/hinweise'){
+        if(!in_array($u['rolle']??'',['Administrator','Leitungsdienst','Polizeirat'],true))fail(403,'Kein Abmeldungshinweis-Recht.');
+        needRight($u,'abm');
+        $r=abmBotRequest('GET','/abmeldungen?status=offen');
+        if($r['code']!==200||!is_array($r['data']['abmeldungen']??null))fail(502,'Offene Abmeldungen konnten nicht abgerufen werden.');
+        $ids=[];foreach($r['data']['abmeldungen'] as $x)if(is_array($x)&&($x['status']??null)==='offen'&&is_string($x['id']??null)&&preg_match('/^[a-z0-9_]{3,40}$/D',$x['id']))$ids[]=$x['id'];
+        respond(200,['offen'=>array_values(array_unique($ids))]);
+    }
     if($method==='GET'&&$uri==='/api/abmeldungen'){
         needRight($u,'abm');
         $status=(string)($_GET['status']??'');

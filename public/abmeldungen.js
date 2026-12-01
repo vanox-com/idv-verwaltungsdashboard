@@ -13,6 +13,7 @@
   if(!daten)$('#inhalt').innerHTML='<h1>Abmeldungen</h1><p class="mut">Lade Abmeldungen vom Polizei-Bot …</p>';
   try{
    const r=await api('/abmeldungen');
+   window.IDVAbmHinweise?.observe(r?.abmeldungen);
    if(!aktiv())return;
    daten=Array.isArray(r?.abmeldungen)?r.abmeldungen:[];
    zeichnen();
@@ -89,5 +90,5 @@
   suche=e.target.value;const pos=e.target.selectionStart;zeichnen();
   const el=$('#abmSuche');if(el){el.focus();try{el.setSelectionRange(pos,pos);}catch{}}
  });
- window.IDVAbmeldungen={laden};
+ window.IDVAbmeldungen={laden,offeneAnzeigen:()=>{filter='offen';suche='';meldung=''}};
 })();
