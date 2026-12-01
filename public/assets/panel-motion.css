@@ -7,6 +7,6 @@ html[data-panel-motion="on"] #app :is(.forms-applicant,.forms-item,.forms-tabs b
 @media(max-width:600px){#panelMotionToggle{margin-left:auto;padding:6px;min-width:32px}#panelMotionToggle span{display:none}}
 @media(prefers-reduced-motion:reduce){html[data-panel-motion="on"] #app :is(button,a,input,select,textarea,summary){transition:none!important}}
 
-html[data-panel-motion="on"] #app .forms-applicant[open] .forms-applicant-body{animation:idv-open-dossier 280ms cubic-bezier(.22,.61,.36,1)}
-@keyframes idv-open-dossier{from{opacity:.25;translate:0 6px}to{opacity:1;translate:0 0}}
+html[data-panel-motion="on"] #app .forms-applicant[open] .forms-applicant-body{animation:idv-open-dossier 450ms cubic-bezier(.28,.65,.3,1)}
+@keyframes idv-open-dossier{from{opacity:.06;translate:0 18px}to{opacity:1;translate:0 0}}
 @media(prefers-reduced-motion:reduce){html[data-panel-motion="on"] #app .forms-applicant[open] .forms-applicant-body{animation:none}}

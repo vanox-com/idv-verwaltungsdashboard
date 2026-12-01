@@ -17,8 +17,8 @@ function play(target,kind='page'){
  if(!effective()||!target?.isConnected||typeof target.animate!=='function')return;
  // Avoid overlapping animations of the same view or its parent/children.
  for(const [el,a] of running)if(!el.isConnected||el===target||el.contains(target)||target.contains(el)){a.cancel();running.delete(el)}
- const frames=kind==='tab'?[{opacity:.32,transform:'translateY(7px)'},{opacity:1,transform:'translateY(0)'}]:[{opacity:.22,transform:'translateY(11px)'},{opacity:1,transform:'translateY(0)'}];
- const a=target.animate(frames,{duration:kind==='tab'?280:340,easing:'cubic-bezier(.22,.61,.36,1)'});
+ const frames=kind==='tab'?[{opacity:.06,transform:'translateY(20px)'},{opacity:1,transform:'translateY(0)'}]:[{opacity:.03,transform:'translateY(32px)'},{opacity:1,transform:'translateY(0)'}];
+ const a=target.animate(frames,{duration:kind==='tab'?450:560,easing:'cubic-bezier(.28,.65,.3,1)'});
  running.set(target,a);const done=()=>{if(running.get(target)===a)running.delete(target)};
  a.onfinish=done;a.oncancel=done;
 }
