@@ -3647,7 +3647,7 @@ function vBef() {
     const next=akt&&(anwaerter||Number(akt.tage)>0)&&akt.naechster_rang?raenge.find(r=>r.name===akt.naechster_rang):null;
     const termin=next&&!anwaerter?befTermin(p,akt):null;
     const pruefung=anwaerter&&p.pruefung_bestanden===true;
-    const problem=!akt?'Dienstgrad fehlt im Rangverzeichnis':akt.naechster_rang&&!next?'Beförderungsregel oder Zielrang prüfen':(next&&!anwaerter&&!termin)||p.rangbeginn_pruefen?'Rangbeginn oder Beförderungsdatum prüfen':anwaerter&&!next?'Prüfungsziel fehlt':null;
+    const problem=!akt?'Dienstgrad fehlt im Rangverzeichnis':akt.naechster_rang&&!next?'Beförderungsregel oder Zielrang prüfen':(!anwaerter&&((next&&!termin)||p.rangbeginn_pruefen))?'Rangbeginn oder Beförderungsdatum prüfen':anwaerter&&!next?'Prüfungsziel fehlt':null;
     return {p,next,termin,anwaerter,pruefung,pruefungstyp:regel?.code||null,problem};
   });
   const ungeklärt=bestand.filter(x=>x.problem);
@@ -3676,7 +3676,7 @@ function vBef() {
       (befDarfDurchfuehren() && (anwaerter?pruefung:days<=0) && p.por_status === 'genehmigt' ?
         '<button type="button" class="p" data-promote-person="'+nr+'">Befördern</button>' : '');
     return '<tr><td>'+esc(p.vorname+' '+p.nachname)+'</td><td>'+rangMitAbzeichen(p.dienstgrad)+'</td>' +
-      '<td>'+rangMitAbzeichen(next.name)+'</td><td>'+fd(Object.hasOwn(p,'rangbeginn')?p.rangbeginn:p.letzte_befoerderung)+(p.rangbeginn_quelle==='eintritt'?'<br><small class="mut">Eintritt</small>':'')+(p.rangbeginn_pruefen?'<br><small>Datum prüfen</small>':'')+'</td><td>'+(anwaerter?'Keine Frist':fd(termin))+'</td>' +
+      '<td>'+rangMitAbzeichen(next.name)+'</td><td>'+fd(Object.hasOwn(p,'rangbeginn')?p.rangbeginn:p.letzte_befoerderung)+(p.rangbeginn_quelle==='eintritt'?'<br><small class="mut">Eintritt</small>':'')+(!anwaerter&&p.rangbeginn_pruefen?'<br><small>Datum prüfen</small>':'')+'</td><td>'+(anwaerter?'Keine Frist':fd(termin))+'</td>' +
       '<td>'+pruefungsChip+'</td>' +
       '<td><span class="tag '+st+'">'+esc(porText(p))+'</span></td>' +
       '<td>'+esc(anwaerter?'Keine Mindestzeit · '+pruefungstyp+'-Prüfung erforderlich':aktBem(p.dienstgrad))+'</td><td>'+action+'</td></tr>';
