@@ -208,7 +208,7 @@ function dispatchSettings(array $u,string $method,string $uri): bool {
             respond(200,['ok'=>true,'archiviert'=>$archived]);
         }
     }
-    $allowed=['dash','pers','bef','rout','routarchiv','praktika','sonder','dis','kue','chk','rl','rlbearb','org','sperr','geb','jub','bl','log','por','dnfreigabe','ranghistorie','befricht','texte','rechtesimulator','design','backup','mitteilungen','papierkorb','kuearchiv','abm','botcfg','ausbildung'];
+    $allowed=['dash','pers','bef','rout','routarchiv','praktika','sonder','dis','kue','chk','rl','rlbearb','org','sperr','geb','jub','bl','log','por','dnfreigabe','ranghistorie','befricht','texte','rechtesimulator','design','backup','mitteilungen','papierkorb','kuearchiv','abm','botcfg','ausbildung','dienstzeiten'];
     if($method==='PATCH'&&preg_match('#^/api/rollen/([^/]+)/recht/([^/]+)$#D',$uri,$m)){
         needAdmin($u);$role=rawurldecode($m[1]);$mod=rawurldecode($m[2]);$b=body();$level=$b['stufe']??null;
         if($role==='Administrator')fail(403,'Administratorrechte sind fest');
@@ -219,6 +219,7 @@ function dispatchSettings(array $u,string $method,string $uri): bool {
             if(in_array($role,['Leitungsdienst','Ausbildungsleitung','Ausbilder'],true))fail(403,'Ausbildungsrollenrechte sind fest bzw. werden über die Ausbilderfunktion bestimmt');
             if($level===2)fail(400,'Ausbildungsleitungsrechte bitte gezielt über Einzelrechte vergeben');
         }
+        if($mod==='dienstzeiten'&&!in_array($role,['Leitungsdienst','Polizeirat'],true))fail(403,'Dienstzeiten sind Polizeirat und Leitungsdienst vorbehalten.');
         if(!sql('SELECT 1 FROM roles WHERE name=?',[$role]))fail(404,'Rolle nicht vorhanden');
         sql('INSERT INTO role_perms(rolle,modul,stufe) VALUES(?,?,?) ON DUPLICATE KEY UPDATE stufe=VALUES(stufe)',[$role,$mod,$level]);
         auditAction($u,'Rollenrecht geändert: '.$role.'/'.$mod.' → '.$level);
@@ -235,6 +236,7 @@ function dispatchSettings(array $u,string $method,string $uri): bool {
             fail(403,'Ausbildungszugänge haben feste, isolierte Rollenrechte');
         if($mod==='ausbildung'&&in_array($target[0]['rolle'],['Leitungsdienst','Ausbildungsleitung','Ausbilder'],true))
             fail(403,'Ausbildungsrechte dieses Kontos sind fest bzw. werden über die Ausbilderfunktion bestimmt');
+        if($mod==='dienstzeiten'&&!in_array($target[0]['rolle'],['Leitungsdienst','Polizeirat'],true))fail(403,'Dienstzeiten sind Polizeirat und Leitungsdienst vorbehalten.');
         if($b['stufe']===null)sql('DELETE FROM user_perms WHERE user_id=? AND modul=?',[$id,$mod]);
         else sql('INSERT INTO user_perms(user_id,modul,stufe) VALUES(?,?,?) ON DUPLICATE KEY UPDATE stufe=VALUES(stufe)',[$id,$mod,$b['stufe']]);
         auditAction($u,'Individuelles Recht '.$target[0]['dienstnummer'].'/'.$mod.' → '.($b['stufe']===null?'Rolle':$b['stufe']));

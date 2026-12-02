@@ -152,7 +152,7 @@ function assessmentRoleLevel(string $role): int {
 }
 function rights(array $u,bool $nurRolle=false): array {
     if(in_array($u['rolle'],['Ausbilder','Ausbildungsleitung'],true))
-        return ['ausbildung'=>($nurRolle?$u['rolle']==='Ausbildungsleitung':ausbildungLeitungsprofil($u))?2:1,'dash'=>1,'design'=>1,'assessment'=>0,'umfragen'=>0,'bewerberportal'=>0];
+        return ['ausbildung'=>($nurRolle?$u['rolle']==='Ausbildungsleitung':ausbildungLeitungsprofil($u))?2:1,'dash'=>1,'design'=>1,'assessment'=>0,'umfragen'=>0,'bewerberportal'=>0,'dienstzeiten'=>0];
     ensureDNApprovalPermissions();
     $rights=[];
     foreach(sql("SELECT modul,stufe FROM role_perms WHERE rolle=?",[$u['rolle']]) as $row)
@@ -170,7 +170,8 @@ function rights(array $u,bool $nurRolle=false): array {
     // Never delegate the simulator via saved role permissions or overrides.
     $rights['rechtesimulator']=$u['rolle']==='Administrator'?2:0;
     $rights['assessment']=assessmentRoleLevel((string)$u['rolle']);
-    $rights['dienstzeiten']=in_array($u['rolle'],['Administrator','Leitungsdienst','Polizeirat'],true)?($u['rolle']==='Administrator'?2:1):0;
+    // Administrator retains access; other eligible roles use editable role defaults and individual overrides.
+    $rights['dienstzeiten']=$u['rolle']==='Administrator'?2:(in_array($u['rolle'],['Leitungsdienst','Polizeirat'],true)?max(0,min(2,(int)($rights['dienstzeiten']??($u['rolle']==='Leitungsdienst'?2:1)))):0);
     $rights['umfragen']=$rights['bewerberportal']=in_array($u['rolle'],['Administrator','Leitungsdienst'],true)?2:0;
     return $rights;
 }
@@ -185,7 +186,8 @@ function ensureDNApprovalPermissions(): void {
         ('Mitarbeiter','dnfreigabe',0),
         ('Administrator','rlbearb',2),('Polizeirat','rlbearb',0),
         ('Leitungsdienst','rlbearb',0),('Ausbilder','rlbearb',0),
-        ('Mitarbeiter','rlbearb',0)");
+        ('Mitarbeiter','rlbearb',0),
+        ('Administrator','dienstzeiten',2),('Leitungsdienst','dienstzeiten',2),('Polizeirat','dienstzeiten',1)");
     $done=true;
 }
 function userName(array $u): string {

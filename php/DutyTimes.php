@@ -4,7 +4,11 @@ namespace IDV;
 
 const DUTY_BASE='https://v2.ucp.identityvalley.de/api/v1/arbeitszeit';
 const DUTY_SCOPES=['summary'=>'arbeitszeit:read','days'=>'arbeitszeit:read','sessions'=>'arbeitszeit:sessions','live'=>'arbeitszeit:live'];
-function dutyAllowed(array $u): bool {return in_array($u['rolle']??'',['Administrator','Leitungsdienst','Polizeirat'],true);}
+function dutyAllowed(array $u): bool {
+    if(($u['rolle']??'')==='Administrator')return true;
+    return in_array($u['rolle']??'',['Leitungsdienst','Polizeirat'],true)&&(int)(rights($u)['dienstzeiten']??0)>=1;
+}
+function dutyConfigAllowed(array $u): bool {return ($u['rolle']??'')==='Administrator';}
 function dutyValidKey(string $key): bool {return preg_match('/^idvk_[A-Za-z0-9_-]{20,200}$/D',$key)===1;}
 function dutyPrivate(): string {
     $base=dirname(__DIR__).'/private';
@@ -112,7 +116,7 @@ function dutyMe(string $key,bool $fresh=false): array {
 }
 function dutyDispatch(array $u,string $method,string $uri): never {
     if(!dutyAllowed($u))fail(403,'Kein Dienstzeiten-Recht.');
-    $admin=$u['rolle']==='Administrator';$path=substr($uri,strlen('/api/dienstzeiten/'));
+    $admin=dutyConfigAllowed($u);$path=substr($uri,strlen('/api/dienstzeiten/'));
     if($path==='config'){
         if($method==='GET'){
             try{$key=dutyKey();}catch(\Throwable $e){respond(200,['bereit'=>false,'admin'=>$admin,'hinweis'=>'Privater Schlüsselspeicher nicht verfügbar.']);}
