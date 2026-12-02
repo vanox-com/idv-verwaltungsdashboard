@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace IDV;
+require_once __DIR__.'/RankDates.php';
 
 /** Promotions, rank requests and POR approvals: all permission checks server side. */
 function canPromote(array $u): bool {
@@ -78,13 +79,19 @@ function dispatchPromotion(array $u,string $method,string $uri): bool {
                     if(($flags[0]['werte'][$exam['code']]??false)!==true)
                         fail(409,'Die '.$exam['code'].'-Prüfung muss vor der Rangänderung bestanden sein');
                 }
+                $changed=$a['alter_rang']!==$a['beantragter_rang'];
+                $effective=rankDateValid($a['korrigiertes_befoerderungsdatum']??null)??($changed?rankDateToday():null);
+                if($effective!==null&&$effective>rankDateToday())fail(400,'Beförderungsdatum darf nicht in der Zukunft liegen');
                 $stmt=db()->prepare("UPDATE personal SET dienstgrad=?,
                   letzte_befoerderung=COALESCE(?,letzte_befoerderung),
                   naechste_befoerderung=CASE WHEN ? IS NOT NULL THEN NULL ELSE naechste_befoerderung END
                   WHERE personalnummer=? AND COALESCE(dienstgrad,'')=?");
-                $stmt->execute([$a['beantragter_rang'],$a['korrigiertes_befoerderungsdatum'],
-                    $a['korrigiertes_befoerderungsdatum'],$a['personalnummer'],$a['alter_rang']]);
-                if($stmt->rowCount()!==1)fail(409,'Dienstgrad hat sich inzwischen geändert; Antrag bitte neu stellen');
+                $stmt->execute([$a['beantragter_rang'],$effective,$effective,$a['personalnummer'],$a['alter_rang']]);
+                if($stmt->rowCount()!==1){
+                    // A confirmation of an already stored date can be an intentional historical correction.
+                    $same=sql('SELECT dienstgrad,letzte_befoerderung FROM personal WHERE personalnummer=? FOR UPDATE',[$a['personalnummer']]);
+                    if($changed||!$same||$same[0]['dienstgrad']!==$a['alter_rang']||$effective===null||$same[0]['letzte_befoerderung']!==$effective)fail(409,'Dienstgrad hat sich inzwischen geändert; Antrag bitte neu stellen');
+                }
             }
             sql('UPDATE personal_rangantraege SET status=?,entscheider_id=?,entschieden_am=UTC_TIMESTAMP(6) WHERE id=?',
                 [$approved?'genehmigt':'abgelehnt',$u['id'],$id]);
@@ -140,10 +147,10 @@ function dispatchPromotion(array $u,string $method,string $uri): bool {
         db()->beginTransaction();
         try {
             $person=sql('SELECT personalnummer,vorname,nachname,status,dienstgrad,por_status,por_am,
-                letzte_befoerderung,naechste_befoerderung FROM personal WHERE personalnummer=? FOR UPDATE',[$nr]);
+                letzte_befoerderung,naechste_befoerderung,eintrittsdatum,administrativ_geloescht_am FROM personal WHERE personalnummer=? FOR UPDATE',[$nr]);
             if(!$person)fail(404,'Personalnummer nicht gefunden');
             $p=$person[0];
-            if($p['status']==='Gekündigt')fail(409,'Gekündigtes Personal kann nicht befördert werden');
+            if(!in_array($p['status'],['Aktiv','Abgemeldet','Inaktiv','Suspendiert'],true)||$p['administrativ_geloescht_am']!==null)fail(409,'Nicht aktuelles Personal kann nicht befördert werden');
             if($p['por_status']!=='genehmigt')fail(403,'Beförderung nur mit gültiger POR-Freigabe möglich');
             $ranks=sql('SELECT name,tage,naechster_rang FROM raenge ORDER BY sortierung,name');
             $current=null;$next=null;
@@ -162,21 +169,20 @@ function dispatchPromotion(array $u,string $method,string $uri): bool {
                 if(($flags[0]['werte'][$exam['code']]??false)!==true)
                     fail(409,'Die '.$exam['code'].'-Prüfung muss als bestanden markiert sein');
             }else {
-                $due=$p['naechste_befoerderung'];
-                if(!$due&&$p['letzte_befoerderung'])
-                    $due=(new \DateTimeImmutable($p['letzte_befoerderung'],new \DateTimeZone('UTC')))
-                        ->modify('+'.((int)$current['tage']).' days')->format('Y-m-d');
+                $p=rankDateAttach([$p])[0];
+                $due=rankDateDue($p,(int)$current['tage']);
                 if(!$due)fail(409,'Es fehlt ein gültiges Datum für die Beförderungsfrist');
-                if($due>gmdate('Y-m-d'))fail(409,'Beförderungsfrist ist noch nicht abgelaufen');
+                if($due>rankDateToday())fail(409,'Beförderungsfrist ist noch nicht abgelaufen');
             }
             $why=trim((string)($b['grund']??($exam?$exam['code'].'-Prüfung bestanden':'Beförderung nach Dienstzeit')));
             if(strlen($why)>1000)fail(400,'Beförderungsgrund zu lang');
-            sql("UPDATE personal SET dienstgrad=?,letzte_befoerderung=UTC_DATE(),
+            $today=rankDateToday();
+            sql("UPDATE personal SET dienstgrad=?,letzte_befoerderung=?,
                 naechste_befoerderung=NULL,por_status='offen',por_notiz='',por_am=NULL WHERE personalnummer=?",
-                [$nextRank,$nr]);
+                [$nextRank,$today,$nr]);
             sql("INSERT INTO befoerderungen(personalnummer,vorname,nachname,rang,neu_rang,grund,am,por)
-                VALUES(?,?,?,?,?,?,UTC_DATE(),'POR genehmigt')",
-                [$nr,$p['vorname'],$p['nachname'],$p['dienstgrad'],$nextRank,$why]);
+                VALUES(?,?,?,?,?,?,?,'POR genehmigt')",
+                [$nr,$p['vorname'],$p['nachname'],$p['dienstgrad'],$nextRank,$why,$today]);
             auditAction($u,'Befördert: '.$nr.' '.$p['dienstgrad'].' → '.$nextRank.' (POR genehmigt)','add');
             db()->commit();
         }catch(\Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}

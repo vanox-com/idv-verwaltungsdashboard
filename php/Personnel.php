@@ -400,7 +400,7 @@ function dispatchPersonnel(array $u,string $method,string $uri): bool {
         if(!$changes)fail(400,'Keine Felder übergeben');
         $rank=trim((string)($b['beantragter_rang']??''));$rankReason=trim((string)($b['rang_begruendung']??''));
         $rankDate=$b['rang_datum']??null;
-        if(strlen($rank)>150||strlen($rankReason)>1000||($rankDate!==null&&!preg_match('/^\d{4}-\d{2}-\d{2}$/D',(string)$rankDate)))
+        if(strlen($rank)>150||strlen($rankReason)>1000||($rankDate!==null&&(!is_string($rankDate)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$rankDate)||!checkdate((int)substr($rankDate,5,2),(int)substr($rankDate,8,2),(int)substr($rankDate,0,4)))))
             fail(400,'Ungültiger Rangänderungsantrag');
         $saveStep='P01'; // Personalakte sperren
         db()->beginTransaction();

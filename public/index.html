@@ -3350,7 +3350,8 @@ function personalBearbeiten(nr) {
     personalSelect('Beschäftigungsart (automatisch)','p_beschaeftigungsart',['Hauptberuf','Nebenberuf'],personalArt(neu?vorschlag:nr)),
     (neu ? personalSelect('Dienstgrad (Einstufung bei Eintritt)','p_dienstgrad',raenge.length?raenge:[''],p.dienstgrad || '') :
       personalSelect('Dienstgrad (Änderung nur nach POR-Freigabe)','p_dienstgrad',raenge,p.dienstgrad||'')),
-    (!neu?personalFeld('Maßgebliches Beförderungsdatum (POR-Freigabe)','p_rang_datum',datum(p.letzte_befoerderung),'date'):'') ,
+    (!neu?personalFeld('Maßgebliches Beförderungsdatum (bei Rangwechsel unverändert = Freigabedatum)','p_rang_datum',datum(p.letzte_befoerderung),'date'):'') ,
+    (!neu&&p.rangbeginn_pruefen?'<label class="user-check"><input type="checkbox" id="p_rang_datum_bestaetigen"> Gespeichertes Datum ausdrücklich zur POR-Bestätigung vorlegen</label>':'') ,
     (!neu?personalFeld('Begründung der Rangänderung (optional)','p_rang_begruendung','','text','maxlength="1000" placeholder="Für die POR-Freigabe"'):'') ,
     personalFeld('Eintrittsdatum','p_eintrittsdatum',datum(p.eintrittsdatum),'date'),
     personalFeld('Nebenjob','p_nebenjob',p.nebenjob)
@@ -3481,7 +3482,8 @@ async function personalSpeichern(event, neu, nr) {
     const aktuell=(D.personal||[]).find(p=>Number(p.personalnummer)===Number(nr));
     const gewuenscht=wert('p_dienstgrad');
     const datumswechsel=($('#p_rang_datum')?.value||'')!==(aktuell?.letzte_befoerderung?String(aktuell.letzte_befoerderung).slice(0,10):'');
-    if(aktuell&&(gewuenscht!==aktuell.dienstgrad||datumswechsel)){body.beantragter_rang=gewuenscht;body.rang_datum=$('#p_rang_datum')?.value||null;body.rang_begruendung=$('#p_rang_begruendung')?.value.trim()||'';}
+    const datumBestaetigen=Boolean(aktuell?.rangbeginn_pruefen&&$('#p_rang_datum')?.value&&$('#p_rang_datum_bestaetigen')?.checked);
+    if(aktuell&&(gewuenscht!==aktuell.dienstgrad||datumswechsel||datumBestaetigen)){body.beantragter_rang=gewuenscht;body.rang_datum=(datumswechsel||datumBestaetigen)?($('#p_rang_datum')?.value||null):null;body.rang_begruendung=$('#p_rang_begruendung')?.value.trim()||'';}
   }
   if (ME.sensibel) {
     for (const f of ['handy','geburtsdatum','arbeitsvertrag','ernennungsurkunde','arbeitsvertrag_url','ernennungsurkunde_url','urlaub_von','urlaub_bis','bemerkung','rsa'])
@@ -3615,9 +3617,11 @@ const POR_STATUS = [['offen','Offen'],['beantragt','Beantragt'],['genehmigt','PO
 const porText = p => (POR_STATUS.find(x => x[0] === p.por_status) || POR_STATUS[0])[1];
 function befTermin(p, rang) {
   if(BEF_ANWAERTER_PRUEFUNGEN[p.dienstgrad])return null;
-  if (p.naechste_befoerderung) return String(p.naechste_befoerderung).slice(0,10);
-  if (!p.letzte_befoerderung || !rang || !rang.tage) return null;
-  const d = new Date(String(p.letzte_befoerderung).slice(0,10)+'T00:00:00Z');
+  if(p.rangbeginn_pruefen)return null;
+  if (p.naechste_befoerderung&&!p.befoerderungsfrist_veraltet) return String(p.naechste_befoerderung).slice(0,10);
+  const start=Object.hasOwn(p,'rangbeginn')?p.rangbeginn:p.letzte_befoerderung;
+  if (!start || !rang || !rang.tage) return null;
+  const d = new Date(String(start).slice(0,10)+'T00:00:00Z');
   if (Number.isNaN(d.getTime())) return null;
   d.setUTCDate(d.getUTCDate() + Number(rang.tage));
   return d.toISOString().slice(0,10);
@@ -3631,20 +3635,23 @@ function befDarfUrkunde(){
  return can('bef',2)||(ME?.rolle==='Polizeirat'&&can('bef',1)&&can('urkunden',2));
 }
 function vBef() {
-  const heute = new Date().toISOString().slice(0,10);
+  const heute = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const raenge = D.raenge || [];
   const verwalten = can('bef',2);
   const ausgestellteUrkunden=new Set((D.befoerderungen||[])
     .filter(x=>x.rang==='Polizeimeisteranwärter'&&x.neu_rang==='Polizeimeister')
     .map(x=>Number(x.personalnummer)));
-  const liste = (D.personal || []).filter(p => p.status !== 'Gekündigt').map(p => {
+  const bestand = (D.personal || []).filter(p => ['Aktiv','Abgemeldet','Inaktiv','Suspendiert'].includes(p.status)&&!p.administrativ_geloescht_am).map(p => {
     const i = raenge.findIndex(r => r.name === p.dienstgrad);
     const akt=raenge[i],regel=BEF_ANWAERTER_PRUEFUNGEN[p.dienstgrad],anwaerter=Boolean(regel);
     const next=akt&&(anwaerter||Number(akt.tage)>0)&&akt.naechster_rang?raenge.find(r=>r.name===akt.naechster_rang):null;
     const termin=next&&!anwaerter?befTermin(p,akt):null;
     const pruefung=anwaerter&&p.pruefung_bestanden===true;
-    return {p,next,termin,anwaerter,pruefung,pruefungstyp:regel?.code||null};
-  }).filter(x=>x.next&&(x.anwaerter||x.termin))
+    const problem=!akt?'Dienstgrad fehlt im Rangverzeichnis':akt.naechster_rang&&!next?'Beförderungsregel oder Zielrang prüfen':(next&&!anwaerter&&!termin)||p.rangbeginn_pruefen?'Rangbeginn oder Beförderungsdatum prüfen':anwaerter&&!next?'Prüfungsziel fehlt':null;
+    return {p,next,termin,anwaerter,pruefung,pruefungstyp:regel?.code||null,problem};
+  });
+  const ungeklärt=bestand.filter(x=>x.problem);
+  const liste=bestand.filter(x=>x.next&&(x.anwaerter||x.termin))
     .sort((a,b)=>{
       const key=x=>x.anwaerter?(x.pruefung?'0000-01-01':'9999-12-31'):x.termin;
       return key(a).localeCompare(key(b));
@@ -3669,7 +3676,7 @@ function vBef() {
       (befDarfDurchfuehren() && (anwaerter?pruefung:days<=0) && p.por_status === 'genehmigt' ?
         '<button type="button" class="p" data-promote-person="'+nr+'">Befördern</button>' : '');
     return '<tr><td>'+esc(p.vorname+' '+p.nachname)+'</td><td>'+rangMitAbzeichen(p.dienstgrad)+'</td>' +
-      '<td>'+rangMitAbzeichen(next.name)+'</td><td>'+fd(p.letzte_befoerderung)+'</td><td>'+(anwaerter?'Keine Frist':fd(termin))+'</td>' +
+      '<td>'+rangMitAbzeichen(next.name)+'</td><td>'+fd(Object.hasOwn(p,'rangbeginn')?p.rangbeginn:p.letzte_befoerderung)+(p.rangbeginn_quelle==='eintritt'?'<br><small class="mut">Eintritt</small>':'')+(p.rangbeginn_pruefen?'<br><small>Datum prüfen</small>':'')+'</td><td>'+(anwaerter?'Keine Frist':fd(termin))+'</td>' +
       '<td>'+pruefungsChip+'</td>' +
       '<td><span class="tag '+st+'">'+esc(porText(p))+'</span></td>' +
       '<td>'+esc(anwaerter?'Keine Mindestzeit · '+pruefungstyp+'-Prüfung erforderlich':aktBem(p.dienstgrad))+'</td><td>'+action+'</td></tr>';
@@ -3722,7 +3729,8 @@ function vBef() {
       '<p class="mut">Erfolgreich erstellte Ernennungsurkunden bleiben hier dokumentiert und können mit entsprechender Berechtigung geöffnet werden.</p>'+
       (urkundenArchivRows||'<p class="mut">Noch keine Urkunden archiviert.</p>')+
       '</details></section>':'')+
-    '<div class="tw"><table><thead><tr>'+['Person','Aktuell','Nächster Rang','Letzte Bef.','Fällig am','Friststatus','POR-Freigabe','Hinweis','Aktion'].map(t=>'<th>'+t+'</th>').join('') +
+    (ungeklärt.length?'<section class="box"><h3>Beförderungsdaten prüfen <span class="tag warn">'+ungeklärt.length+'</span></h3><p class="mut">Diese Personen werden nicht mehr still ausgeblendet. Ohne bestätigte Frist wird keine Beförderung freigegeben.</p><div class="tw"><table><thead><tr><th>Person</th><th>Dienstgrad</th><th>Prüfgrund</th><th>Aktion</th></tr></thead><tbody>'+ungeklärt.map(({p,problem})=>'<tr><td>'+esc(p.vorname+' '+p.nachname)+' · DN '+Number(p.personalnummer)+'</td><td>'+rangMitAbzeichen(p.dienstgrad)+'</td><td>'+esc(problem)+'</td><td>'+(can('pers',2)?'<button type="button" data-edit-person="'+Number(p.personalnummer)+'">Personalakte prüfen</button>':'–')+'</td></tr>').join('')+'</tbody></table></div></section>':'')+
+    '<div class="tw"><table><thead><tr>'+['Person','Aktuell','Nächster Rang','Rangbeginn','Fällig am','Friststatus','POR-Freigabe','Hinweis','Aktion'].map(t=>'<th>'+t+'</th>').join('') +
     '</tr></thead><tbody>'+(rows||'<tr><td colspan="9">Keine geplanten Beförderungen</td></tr>')+'</tbody></table></div>' +
     '<div class="box"><h3>Beförderungsbedingungen</h3><p class="mut">Polizeikommissar und Kriminalkommissar sind gleichgestellt. Polizei-Kommissarlaufbahn: PK → POK → PHK. Kriminal-Kommissarlaufbahn: KK → KOK → KHK.</p>'+
       (can('befricht',2)?'<button type="button" data-befricht-open>Richtlinien verwalten</button>':'')+

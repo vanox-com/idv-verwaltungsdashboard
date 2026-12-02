@@ -78,6 +78,7 @@ function handleBootstrap(array $user): never {
     $sensible=sql('SELECT sensibel FROM roles WHERE name=? LIMIT 1',[$rolle]);
     $isSensitive=(bool)($sensible[0]['sensibel']??false);
     $people=normalizedRows('SELECT * FROM personal WHERE administrativ_geloescht_am IS NULL ORDER BY personalnummer');
+    if(allow($rights,'bef')){require_once __DIR__.'/RankDates.php';$people=rankDateAttach($people);}
     $present=array_values(array_filter($people,
         fn($p)=>in_array((string)$p['status'],['Aktiv','Abgemeldet','Inaktiv','Suspendiert'],true)));
     $status=[];
@@ -240,7 +241,7 @@ function handleBootstrap(array $user): never {
                 if(allow($rights,'dis'))$v['dienstgrad']=$p['dienstgrad']??'';
                 if(allow($rights,'bef')){
                     $v=array_merge($v,limited($p,['status','dienstgrad','letzte_befoerderung','naechste_befoerderung',
-                        'por_status','por_notiz','por_am','pruefung_typ','pruefung_bestanden','pm_pruefung_bestanden']));
+                        'por_status','por_notiz','por_am','pruefung_typ','pruefung_bestanden','pm_pruefung_bestanden','rangbeginn','rangbeginn_quelle','rangbeginn_pruefen','befoerderungsfrist_veraltet']));
                     $v['ernennungsurkunde_erstellt']=!empty($p['ernennungsurkunde_url']);
                 }
                 $s[]=$v;
@@ -255,7 +256,7 @@ function handleBootstrap(array $user): never {
             $v['_revision']=(string)($p['row_revision']??'1');
             if(allow($rights,'bef')){
                 $v=array_merge($v,limited($p,['letzte_befoerderung','naechste_befoerderung',
-                    'por_status','por_notiz','por_am','pruefung_typ','pruefung_bestanden','pm_pruefung_bestanden']));
+                    'por_status','por_notiz','por_am','pruefung_typ','pruefung_bestanden','pm_pruefung_bestanden','rangbeginn','rangbeginn_quelle','rangbeginn_pruefen','befoerderungsfrist_veraltet']));
                 $v['ernennungsurkunde_erstellt']=!empty($p['ernennungsurkunde_url']);
             }
             $s[]=$v;

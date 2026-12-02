@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace IDV;
+require_once __DIR__.'/RankDates.php';
 
 /** Der Dienstgrad im PERSONAL-Stamm ist die einzige Quelle für die Laufbahn. */
 function ausbildungPersonalLaufbahn(string $dienstgrad): ?string {
@@ -19,7 +20,7 @@ function ausbildungPersonalQuelle(int $nummer,int $belegungen): string {
 }
 /** Quelle: lebende Personaldatensätze, nicht separat erfasste Ausbildungspersonen. */
 function ausbildungPersonalZeilen(): array {
-    return sql("SELECT p.personalnummer,p.vorname,p.nachname,p.dienstgrad,p.eintrittsdatum,p.letzte_befoerderung,
+    return rankDateAttach(sql("SELECT p.personalnummer,p.vorname,p.nachname,p.dienstgrad,p.eintrittsdatum,p.letzte_befoerderung,
             p.beschaeftigungsart,p.status,p.rsa,
             COALESCE(h.anzahl,0) AS belegungen
         FROM personal p
@@ -28,10 +29,11 @@ function ausbildungPersonalZeilen(): array {
           ON h.personalnummer=p.personalnummer
         WHERE p.administrativ_geloescht_am IS NULL
           AND p.status IN ('Aktiv','Abgemeldet','Inaktiv','Suspendiert')
-        ORDER BY p.personalnummer");
+        ORDER BY p.personalnummer"));
 }
 /** Current rank start; direct entrants may not have a promotion date. */
 function ausbildungLaufbahnBeginn(array $p): ?string {
+    if(array_key_exists('rangbeginn',$p))return !empty($p['rangbeginn_pruefen'])?null:$p['rangbeginn'];
     $dates=[];
     foreach(['eintrittsdatum','letzte_befoerderung'] as $key){
         $value=$p[$key]??null;
@@ -48,7 +50,7 @@ function ausbildungRsaErhalten($wert): bool {
 function ausbildungPersonalQuelleLesen(array $a,bool $lock=false): ?array {
     $source=(string)($a['personal_quelle']??'');
     if($source===''||!isset($a['personalnummer']))return null;
-    $rows=sql("SELECT p.dienstgrad,p.status,p.rsa,p.eintrittsdatum,p.letzte_befoerderung,p.administrativ_geloescht_am,
+    $rows=sql("SELECT p.personalnummer,p.dienstgrad,p.status,p.rsa,p.eintrittsdatum,p.letzte_befoerderung,p.administrativ_geloescht_am,
             COALESCE((SELECT COUNT(*) FROM personalnummer_neubelegungen h
                      WHERE h.personalnummer=p.personalnummer),0) AS belegungen
         FROM personal p WHERE p.personalnummer=? LIMIT 1".($lock?' FOR UPDATE':''),[(int)$a['personalnummer']]);
@@ -58,7 +60,7 @@ function ausbildungPersonalQuelleLesen(array $a,bool $lock=false): ?array {
         &&in_array($p['status'],['Aktiv','Abgemeldet','Inaktiv','Suspendiert'],true)
         &&ausbildungPersonalQuelle((int)$a['personalnummer'],(int)$p['belegungen'])===$source
         &&ausbildungPersonalLaufbahn((string)$p['dienstgrad'])===(string)$a['laufbahn'];
-    return $valid?$p:null;
+    return $valid?rankDateAttach([$p])[0]:null;
 }
 function ausbildungPersonalQuelleGueltig(array $a): bool {
     return ausbildungPersonalQuelleLesen($a)!==null;
@@ -99,8 +101,8 @@ function ausbildungSynchronisierePersonal(): array {
             // und ohne dokumentierte Neubelegung. Uneindeutige Altbestände bleiben unangetastet.
             $legacy=($p['belegungen']==0)?sql('SELECT id FROM ausbildung_anwaerter
                 WHERE personal_quelle IS NULL AND personalnummer=? AND name=? AND laufbahn=?
-                  AND (beginn IS NULL OR beginn <=> ?) ORDER BY id LIMIT 2',
-                [$nummer,$name,$laufbahn,$beginn]):[];
+                  AND (beginn IS NULL OR beginn <=> ? OR beginn <=> ?) ORDER BY id LIMIT 2',
+                [$nummer,$name,$laufbahn,$beginn,$p['letzte_befoerderung']??null]):[];
             if(count($legacy)===1) {
                 sql('UPDATE ausbildung_anwaerter SET personal_quelle=?,nebenberuf=?,beginn=?,rsa=? WHERE id=? AND personal_quelle IS NULL',
                     [$quelle,$neben,$beginn,$rsa,$legacy[0]['id']]);
@@ -176,7 +178,7 @@ function ausbildungOeffentlicheMonitore(): never {
         $key=ausbildungPersonalQuelle((int)$person['personalnummer'],(int)$person['belegungen']);
         $tracked[$key]=[
             'laufbahn'=>$track,
-            'beginn'=>ausbildungLaufbahnBeginn($person),
+            'beginn'=>$track==='PMA'?($person['eintrittsdatum']??null):ausbildungLaufbahnBeginn($person),
             'rsa'=>ausbildungRsaErhalten($person['rsa']??null),
             'name'=>trim((string)$person['vorname'].' '.(string)$person['nachname'])
         ];

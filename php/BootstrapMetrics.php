@@ -115,6 +115,7 @@ function bootstrapMetrics(array &$d,array $people,array $current,array $rights):
     $due=[];$ranks=[];
     if($has('bef')){
         require_once __DIR__.'/PromotionGuidelines.php';
+        require_once __DIR__.'/RankDates.php';
         foreach($d['raenge'] as $rank)$ranks[$rank['name']]=$rank;
         foreach($current as $p){
             $rank=$ranks[$p['dienstgrad']??'']??null;
@@ -130,10 +131,7 @@ function bootstrapMetrics(array &$d,array $people,array $current,array $rights):
                     'porStatus'=>$p['por_status']??'offen'];
             }else{
                 $days=(int)($rank['tage']??0);if($days<=0)continue;
-                $date=metricsDate($p['naechste_befoerderung']??null);
-                if(!$date&&($last=metricsDate($p['letzte_befoerderung']??null)))
-                    $date=(new \DateTimeImmutable($last,new \DateTimeZone('UTC')))
-                        ->modify('+'.$days.' days')->format('Y-m-d');
+                $date=rankDateDue($p,$days);
                 if(!$date||$date>$todayIso)continue;
                 $due[]=['nummer'=>$p['personalnummer'],'name'=>$name,'dienstgrad'=>$p['dienstgrad'],
                     'naechsterRang'=>$next['name'],'faellig'=>$date,

@@ -51,6 +51,7 @@ jobs:
           node tests/pruefungen-korrektur.mjs
           node tests/exam-risk.mjs
           php tests/duty-times.php
+          php tests/rank-dates.php
           node --check public/assets/duty-times.js
           php tests/pruefungen-ereignisse.php
           php tests/pruefungen-groq.php
