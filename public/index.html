@@ -3618,9 +3618,8 @@ const porText = p => (POR_STATUS.find(x => x[0] === p.por_status) || POR_STATUS[
 function befTermin(p, rang) {
   if(BEF_ANWAERTER_PRUEFUNGEN[p.dienstgrad])return null;
   if(p.rangbeginn_pruefen)return null;
-  if (p.naechste_befoerderung&&!p.befoerderungsfrist_veraltet) return String(p.naechste_befoerderung).slice(0,10);
   const start=Object.hasOwn(p,'rangbeginn')?p.rangbeginn:p.letzte_befoerderung;
-  if (!start || !rang || !rang.tage) return null;
+  if (!start || !rang || Number(rang.tage)<=0 || !Number.isInteger(Number(rang.tage))) return null;
   const d = new Date(String(start).slice(0,10)+'T00:00:00Z');
   if (Number.isNaN(d.getTime())) return null;
   d.setUTCDate(d.getUTCDate() + Number(rang.tage));
@@ -3644,23 +3643,21 @@ function vBef() {
   const bestand = (D.personal || []).filter(p => ['Aktiv','Abgemeldet','Inaktiv','Suspendiert'].includes(p.status)&&!p.administrativ_geloescht_am).map(p => {
     const i = raenge.findIndex(r => r.name === p.dienstgrad);
     const akt=raenge[i],regel=BEF_ANWAERTER_PRUEFUNGEN[p.dienstgrad],anwaerter=Boolean(regel);
-    const next=akt&&(anwaerter||Number(akt.tage)>0)&&akt.naechster_rang?raenge.find(r=>r.name===akt.naechster_rang):null;
+    const next=akt&&(anwaerter||Number(akt.tage)>0)&&akt.naechster_rang&&(!anwaerter||akt.naechster_rang===regel.ziel)?raenge.find(r=>r.name===akt.naechster_rang):null;
     const termin=next&&!anwaerter?befTermin(p,akt):null;
     const pruefung=anwaerter&&p.pruefung_bestanden===true;
-    const problem=!akt?'Dienstgrad fehlt im Rangverzeichnis':akt.naechster_rang&&!next?'Beförderungsregel oder Zielrang prüfen':(!anwaerter&&((next&&!termin)||p.rangbeginn_pruefen))?'Rangbeginn oder Beförderungsdatum prüfen':anwaerter&&!next?'Prüfungsziel fehlt':null;
-    return {p,next,termin,anwaerter,pruefung,pruefungstyp:regel?.code||null,problem};
+    return {p,next,termin,anwaerter,pruefung,pruefungstyp:regel?.code||null};
   });
-  const ungeklärt=bestand.filter(x=>x.problem);
-  const liste=bestand.filter(x=>x.next&&(x.anwaerter||x.termin))
+  const liste=bestand.filter(x=>x.next)
     .sort((a,b)=>{
-      const key=x=>x.anwaerter?(x.pruefung?'0000-01-01':'9999-12-31'):x.termin;
+      const key=x=>x.anwaerter?(x.pruefung?'0000-01-01':'9999-12-31'):(x.termin||'9999-12-31');
       return key(a).localeCompare(key(b));
     });
   const porOffen = (D.personal || []).filter(p => p.por_status === 'beantragt' && p.status !== 'Gekündigt' && !p.administrativ_geloescht_am);
   const rows = liste.map(({p,next,termin,anwaerter,pruefung,pruefungstyp}) => {
-    const nr = Number(p.personalnummer), days=anwaerter?null:Math.round((Date.parse(termin+'T00:00:00Z')-Date.parse(heute+'T00:00:00Z'))/86400000);
-    const status=anwaerter?(pruefungstyp+'-Prüfung '+(pruefung?'bestanden':'notwendig')):days<=0?'fällig seit '+(-days)+' Tagen':'in '+days+' Tagen';
-    const zeitKlasse=anwaerter?(pruefung?'ok':'warn'):(days<=0?'bad':days<=14?'warn':'ok');
+    const nr = Number(p.personalnummer), days=anwaerter||!termin?null:Math.round((Date.parse(termin+'T00:00:00Z')-Date.parse(heute+'T00:00:00Z'))/86400000);
+    const status=anwaerter?(pruefungstyp+'-Prüfung '+(pruefung?'bestanden':'notwendig')):days===null?'–':days<=0?'fällig seit '+(-days)+' Tagen':'in '+days+' Tagen';
+    const zeitKlasse=anwaerter?(pruefung?'ok':'warn'):(days===null?'':days<=0?'bad':days<=14?'warn':'ok');
     const pruefungsChip=anwaerter?(verwalten?
       '<button type="button" class="pm-exam-chip '+(pruefung?'ok':'warn')+
       '" data-pm-exam="'+nr+'" aria-pressed="'+pruefung+
@@ -3673,10 +3670,10 @@ function vBef() {
     const action =
       (antragAendern ? '<button type="button" data-por-person="'+nr+'">'+
         (can('por',2)?'POR-Freigabe':'POR beantragen')+'</button> ' : '') +
-      (befDarfDurchfuehren() && (anwaerter?pruefung:days<=0) && p.por_status === 'genehmigt' ?
+      (befDarfDurchfuehren() && (anwaerter?pruefung:days!==null&&days<=0) && p.por_status === 'genehmigt' ?
         '<button type="button" class="p" data-promote-person="'+nr+'">Befördern</button>' : '');
     return '<tr><td>'+esc(p.vorname+' '+p.nachname)+'</td><td>'+rangMitAbzeichen(p.dienstgrad)+'</td>' +
-      '<td>'+rangMitAbzeichen(next.name)+'</td><td>'+fd(Object.hasOwn(p,'rangbeginn')?p.rangbeginn:p.letzte_befoerderung)+(p.rangbeginn_quelle==='eintritt'?'<br><small class="mut">Eintritt</small>':'')+(!anwaerter&&p.rangbeginn_pruefen?'<br><small>Datum prüfen</small>':'')+'</td><td>'+(anwaerter?'Keine Frist':fd(termin))+'</td>' +
+      '<td>'+rangMitAbzeichen(next.name)+'</td><td>'+fd(Object.hasOwn(p,'rangbeginn')?p.rangbeginn:p.letzte_befoerderung)+(p.rangbeginn_quelle==='eintritt'?'<br><small class="mut">Eintritt</small>':'')+'</td><td>'+(anwaerter?'Keine Frist':fd(termin))+'</td>' +
       '<td>'+pruefungsChip+'</td>' +
       '<td><span class="tag '+st+'">'+esc(porText(p))+'</span></td>' +
       '<td>'+esc(anwaerter?'Keine Mindestzeit · '+pruefungstyp+'-Prüfung erforderlich':aktBem(p.dienstgrad))+'</td><td>'+action+'</td></tr>';
@@ -3729,7 +3726,6 @@ function vBef() {
       '<p class="mut">Erfolgreich erstellte Ernennungsurkunden bleiben hier dokumentiert und können mit entsprechender Berechtigung geöffnet werden.</p>'+
       (urkundenArchivRows||'<p class="mut">Noch keine Urkunden archiviert.</p>')+
       '</details></section>':'')+
-    (ungeklärt.length?'<section class="box"><h3>Beförderungsdaten prüfen <span class="tag warn">'+ungeklärt.length+'</span></h3><p class="mut">Diese Personen werden nicht mehr still ausgeblendet. Ohne bestätigte Frist wird keine Beförderung freigegeben.</p><div class="tw"><table><thead><tr><th>Person</th><th>Dienstgrad</th><th>Prüfgrund</th><th>Aktion</th></tr></thead><tbody>'+ungeklärt.map(({p,problem})=>'<tr><td>'+esc(p.vorname+' '+p.nachname)+' · DN '+Number(p.personalnummer)+'</td><td>'+rangMitAbzeichen(p.dienstgrad)+'</td><td>'+esc(problem)+'</td><td>'+(can('pers',2)?'<button type="button" data-edit-person="'+Number(p.personalnummer)+'">Personalakte prüfen</button>':'–')+'</td></tr>').join('')+'</tbody></table></div></section>':'')+
     '<div class="tw"><table><thead><tr>'+['Person','Aktuell','Nächster Rang','Rangbeginn','Fällig am','Friststatus','POR-Freigabe','Hinweis','Aktion'].map(t=>'<th>'+t+'</th>').join('') +
     '</tr></thead><tbody>'+(rows||'<tr><td colspan="9">Keine geplanten Beförderungen</td></tr>')+'</tbody></table></div>' +
     '<div class="box"><h3>Beförderungsbedingungen</h3><p class="mut">Polizeikommissar und Kriminalkommissar sind gleichgestellt. Polizei-Kommissarlaufbahn: PK → POK → PHK. Kriminal-Kommissarlaufbahn: KK → KOK → KHK.</p>'+

@@ -19,4 +19,7 @@ $r=rankDateResolve($p,[$old,$new,$fixed],$today);checkRank($r['datum']==='2026-1
 checkRank(rankDateDue(['rangbeginn'=>'2026-11-10','rangbeginn_pruefen'=>true,'naechste_befoerderung'=>'2026-11-20'],14)===null,'uncertain blocks');
 checkRank(rankDateValid('2026-02-30')===null,'invalid date');
 checkRank(rankDateTimestamp('2026-11-25 23:30:00')==='2026-11-26','Berlin date');
+checkRank(rankDateDue(['rangbeginn'=>'2026-11-10','naechste_befoerderung'=>'2026-11-12'],14)==='2026-11-24','changed rule overrides cached due');
+checkRank(rankDateDue(['rangbeginn'=>'2026-11-10','naechste_befoerderung'=>'2026-11-12'],0)===null,'rank without time rule');
+checkRank(rankDateDue(['naechste_befoerderung'=>'2026-11-12'],14)===null,'cached due without rank start is insufficient');
 echo "Rank date regression OK\n";

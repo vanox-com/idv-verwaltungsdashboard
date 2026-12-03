@@ -53,8 +53,7 @@ function rankDateAttach(array $people): array {
 }
 function rankDateDue(array $p,int $days): ?string {
     if($days<=0||!empty($p['rangbeginn_pruefen']))return null;
-    $due=rankDateValid($p['naechste_befoerderung']??null);
-    if($due&&empty($p['befoerderungsfrist_veraltet']))return $due;
+    // Die aktuelle Richtlinie ist maßgeblich; gespeicherte Solltermine können veraltet sein.
     $start=rankDateValid($p['rangbeginn']??null);
     return $start?(new \DateTimeImmutable($start,new \DateTimeZone('UTC')))->modify('+'.$days.' days')->format('Y-m-d'):null;
 }
