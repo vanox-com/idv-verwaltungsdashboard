@@ -2006,7 +2006,7 @@ const ausbildungKonto=()=>['Ausbilder','Ausbildungsleitung'].includes(ME?.rolle)
 const can = (m,l=1) => panelCan(ME,m,l);
 
 /* Dienstgradabzeichen: dunkles texturiertes Schulterstück, farbige Rangsterne.
-   Die drei RP-Führungsränge zeigen stilisiertes hessisches Gold-Eichenlaub
+   Präsident und Vizepräsident zeigen stilisiertes hessisches Gold-Eichenlaub
    statt des bisherigen rechteckigen Rahmens. Die Rangzuordnung bleibt gleich. */
 const RANK_BLAU='#1f6fb2',RANK_SILBER='#d9dee5',RANK_GOLD='#e8b23a';
 const RANK_LITZEN={
@@ -2028,8 +2028,9 @@ const RANK_LITZEN={
   'Polizeiratanwärter':[RANK_GOLD,'str'],
   'Polizeirat':[RANK_GOLD,'s1'],
   'Polizeioberrat':[RANK_GOLD,'s2'],
-  'Polizeidirektor':[RANK_GOLD,'s4'],
-  'Leitender Polizeidirektor':[RANK_GOLD,'k1'],
+  'Polizeidirektor':[RANK_GOLD,'s3'],
+  // Historische Anzeigen mit alter Bezeichnung nutzen dasselbe Abzeichen.
+  'Leitender Polizeidirektor':[RANK_GOLD,'s3'],
   'Polizeivizepräsident':[RANK_GOLD,'k2'],
   'Polizeipräsident':[RANK_GOLD,'k3']
 };
@@ -2041,10 +2042,10 @@ function rankStern(cx,cy,r,farbe){
   }
   return '<polygon points="'+punkte.join(' ')+'" fill="'+farbe+'"/>';
 }
-/* Drei Führungsränge: einheitlicher, offener Gold-Eichenlaubkranz
+/* Präsidentenränge: einheitlicher, offener Gold-Eichenlaubkranz
    nach dem Schulterklappen-Referenzbild. Oben/unten dicht geschwungene,
    überlappende Eichenblätter und links drei kurze goldene Balken.
-   Das Motiv wird für alle drei Dienstgrade zentral wiederverwendet. */
+   Das Motiv wird für beide Dienstgrade zentral wiederverwendet. */
 function rankKranz(farbe){
   const blatt='M0 0 C.7 -.6 1.4 -.7 1.8 -1.4 '+
     'C1.1 -2.9 2.3 -3.7 3.4 -2.4 C3.7 -4.2 5.2 -4.2 5.8 -2.6 '+
@@ -2099,7 +2100,7 @@ function rangAbzeichen(rang,scale=1){
     '" xmlns="http://www.w3.org/2000/svg">'+klappe+shapes+'</svg>';
 }
 function rangMitAbzeichen(rang,scale=1){
-  const name=String(rang||'–');
+  const name=String(rang||'–')==='Leitender Polizeidirektor'?'Polizeidirektor':String(rang||'–');
   return '<span class="rank-with-insignia">'+rangAbzeichen(name,scale)+
     '<span>'+esc(name)+'</span></span>';
 }

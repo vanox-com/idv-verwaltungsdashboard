@@ -722,8 +722,8 @@ FROM (VALUES
  ('Polizeihauptkommissar A12','Erster Polizeihauptkommissar'),
  ('Polizeiratanwärter','Polizeirat'),
  ('Polizeirat','Polizeioberrat'),
- ('Polizeioberrat','Leitender Polizeidirektor'),
- ('Leitender Polizeidirektor','Polizeivizepräsident'),
+ ('Polizeioberrat','Polizeidirektor'),
+ ('Polizeidirektor','Polizeivizepräsident'),
  ('Polizeivizepräsident','Polizeipräsident')
 ) AS v(name,ziel)
 WHERE r.name=v.name AND EXISTS(SELECT 1 FROM neu);

@@ -73,6 +73,8 @@ function handleSystemOptions(array $user): never {
     respond(200,$result);
 }
 function handleBootstrap(array $user): never {
+    require_once __DIR__.'/RankRename.php';
+    ensurePoliceDirectorRename();
     $rights=rights($user);
     $rolle=(string)$user['rolle'];
     $sensible=sql('SELECT sensibel FROM roles WHERE name=? LIMIT 1',[$rolle]);
