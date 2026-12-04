@@ -20,7 +20,7 @@ function ausbildungPersonalQuelle(int $nummer,int $belegungen): string {
 }
 /** Quelle: lebende Personaldatensätze, nicht separat erfasste Ausbildungspersonen. */
 function ausbildungPersonalZeilen(): array {
-    return rankDateAttach(sql("SELECT p.personalnummer,p.vorname,p.nachname,p.dienstgrad,p.eintrittsdatum,p.letzte_befoerderung,
+    return sql("SELECT p.personalnummer,p.vorname,p.nachname,p.dienstgrad,p.eintrittsdatum,p.letzte_befoerderung,
             p.beschaeftigungsart,p.status,p.rsa,
             COALESCE(h.anzahl,0) AS belegungen
         FROM personal p
@@ -29,19 +29,16 @@ function ausbildungPersonalZeilen(): array {
           ON h.personalnummer=p.personalnummer
         WHERE p.administrativ_geloescht_am IS NULL
           AND p.status IN ('Aktiv','Abgemeldet','Inaktiv','Suspendiert')
-        ORDER BY p.personalnummer"));
+        ORDER BY p.personalnummer");
 }
-/** Current rank start; direct entrants may not have a promotion date. */
+/** PKA/KKA: use the actual promotion date from the personnel record.
+ * Direct entrants without a promotion date use their entry date.
+ * Historical rank inconsistencies must not override this calculation.
+ */
 function ausbildungLaufbahnBeginn(array $p): ?string {
-    if(array_key_exists('rangbeginn',$p))return !empty($p['rangbeginn_pruefen'])?null:$p['rangbeginn'];
-    $dates=[];
-    foreach(['eintrittsdatum','letzte_befoerderung'] as $key){
-        $value=$p[$key]??null;
-        if(!is_string($value)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$value))continue;
-        $d=\DateTimeImmutable::createFromFormat('!Y-m-d',$value,new \DateTimeZone('Europe/Berlin'));
-        if($d&&$d->format('Y-m-d')===$value)$dates[]=$value;
-    }
-    return $dates?max($dates):null;
+    $promotion=$p['letzte_befoerderung']??null;
+    if($promotion!==null&&$promotion!=='')return rankDateValid($promotion);
+    return rankDateValid($p['eintrittsdatum']??null);
 }
 /** Personal uses text ('Erhalten'/'Offen'), training uses a boolean mirror. */
 function ausbildungRsaErhalten($wert): bool {
@@ -60,7 +57,7 @@ function ausbildungPersonalQuelleLesen(array $a,bool $lock=false): ?array {
         &&in_array($p['status'],['Aktiv','Abgemeldet','Inaktiv','Suspendiert'],true)
         &&ausbildungPersonalQuelle((int)$a['personalnummer'],(int)$p['belegungen'])===$source
         &&ausbildungPersonalLaufbahn((string)$p['dienstgrad'])===(string)$a['laufbahn'];
-    return $valid?rankDateAttach([$p])[0]:null;
+    return $valid?$p:null;
 }
 function ausbildungPersonalQuelleGueltig(array $a): bool {
     return ausbildungPersonalQuelleLesen($a)!==null;

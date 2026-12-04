@@ -5,8 +5,8 @@ const source=html.slice(html.indexOf('const RANK_BLAU='),html.indexOf('async fun
 const {rangAbzeichen,rangMitAbzeichen}=new Function('esc',source+'return {rangAbzeichen,rangMitAbzeichen};')(String);
 for(const rank of ['Polizeidirektor','Leitender Polizeidirektor']){
   const svg=rangAbzeichen(rank);
-  assert.equal((svg.match(/<polygon /g)||[]).length,3);
-  assert.equal((svg.match(/fill="#e8b23a"/g)||[]).length,3);
+  assert.equal((svg.match(/<polygon /g)||[]).length,4);
+  assert.equal((svg.match(/fill="#e8b23a"/g)||[]).length,4);
   assert.ok(!svg.includes('rotate('));
 }
 assert.ok(!rangMitAbzeichen('Leitender Polizeidirektor').includes('Leitender Polizeidirektor'));

@@ -104,3 +104,16 @@ foreach(['PKA','KKA'] as $track){
 checkAus(IDV\ausbildungMindestzeit('PMA',null,'2026-11-26')['erfuellt'],'PMA unchanged');
 checkAus(IDV\ausbildungLaufbahnBeginn(['eintrittsdatum'=>'2026-10-01','letzte_befoerderung'=>'2026-11-20'])==='2026-11-20','promotion rather than entry');
 checkAus(IDV\ausbildungLaufbahnBeginn(['eintrittsdatum'=>'2026-11-20'])==='2026-11-20','direct entrant');
+foreach(['PKA','KKA'] as $track){
+    $record=['eintrittsdatum'=>'2026-10-01','letzte_befoerderung'=>'2026-11-27',
+        'rangbeginn'=>null,'rangbeginn_pruefen'=>true];
+    $begin=IDV\ausbildungLaufbahnBeginn($record);
+    checkAus($begin==='2026-11-27','stored promotion date despite historical warning '.$track);
+    checkAus(IDV\ausbildungMindestzeit($track,$begin,'2026-12-03')['resttage']===1,'six days from promotion '.$track);
+    $m=IDV\ausbildungMindestzeit($track,$begin,'2026-12-04');
+    checkAus($m['erfuellt']&&$m['ab']==='2026-12-04','seven days from promotion '.$track);
+    $record['rangbeginn']='2026-12-02';
+    checkAus(IDV\ausbildungLaufbahnBeginn($record)===$begin,'historical date cannot override promotion '.$track);
+}
+checkAus(IDV\ausbildungLaufbahnBeginn(['letzte_befoerderung'=>'2026-02-30','eintrittsdatum'=>'2026-01-01'])===null,'invalid promotion must not release early');
+
