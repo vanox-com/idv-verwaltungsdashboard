@@ -427,22 +427,29 @@ function open(host){
  function supportPanel(p){
   const qs=p.hilfeFragen||[];if(!qs.length)return;
   const state=supportState.get(String(p.id))||{follow:true,index:0};supportState.set(String(p.id),state);
-  const current=Number(p.fokus?.aktuelleFrage)||0;
-  if(state.follow&&current>=1&&current<=qs.length)state.index=current-1;
+  const reported=Number(p.fokus?.aktuelleFrage)||0,current=reported>=1&&reported<=qs.length?reported:0;
+  if(state.follow&&current)state.index=current-1;
   state.index=Math.max(0,Math.min(qs.length-1,state.index));
-  const box=card('Live-Testübersicht · Verständnisfragen');box.append(node('p','Nur Aufgabenstellung und Auswahlmöglichkeiten. Antworten und Musterlösungen bleiben bis zur Abgabe verborgen.','mut'));
-  const status=node('p',p.status==='bereit'?'Prüfung noch nicht begonnen.':current?'Bewerber bearbeitet aktuell Frage '+current+' / '+qs.length:'Noch keine Fragennummer gemeldet.','exam-progress-label');box.append(status);
+  const box=card('Live-Testübersicht');box.append(node('p','Vertrauliche Prüferansicht · Aufgaben und Musterantworten. Die Antworten des Prüflings bleiben bis zur Abgabe verborgen.','mut'));
+  box.append(node('p',p.status==='bereit'?'Prüfung noch nicht begonnen.':current?'Prüfling bearbeitet aktuell Frage '+current+' / '+qs.length:'Noch keine Fragennummer gemeldet.','exam-progress-label'));
   const controls=node('div',undefined,'exam-heading-actions');const follow=btn(state.follow?'✓ Aktueller Frage folgen':'Aktueller Frage folgen',()=>{state.follow=true;if(current)state.index=current-1;draw();});controls.append(follow);box.append(controls);
   const grid=node('div');grid.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin:12px 0';box.append(grid);
   const content=node('div');box.append(content);
   function draw(){
    follow.textContent=state.follow?'✓ Aktueller Frage folgen':'Aktueller Frage folgen';grid.replaceChildren();
-   qs.forEach((q,i)=>{const b=btn(String(i+1)+(i+1===current?' •':''),()=>{state.follow=false;state.index=i;draw();},i===state.index?'p':'');b.setAttribute('aria-label','Frage '+(i+1)+(i+1===current?' · aktuell beim Bewerber':''));grid.append(b)});
-   const q=qs[state.index];content.replaceChildren(node('h3','Frage '+(state.index+1)+' · '+q.titel));
+   qs.forEach((q,i)=>{const b=btn(String(i+1)+(i+1===current?' •':''),()=>{state.follow=false;state.index=i;draw();},i===state.index?'p':'');b.setAttribute('aria-label','Frage '+(i+1)+(i+1===current?' · aktuell beim Prüfling':''));grid.append(b)});
+   const q=qs[state.index];content.replaceChildren(node('h3','Frage '+(state.index+1)+' · '+q.titel),node('p',String(q.punkte??0)+' Punkte','mut'));
    if(q.kontext)content.append(node('p',q.kontext));
    (q.bilder||[]).forEach(img=>showImage(content,img));
-   (q.optionen||[]).forEach((opt,i)=>{const row=node('div');row.style.cssText='padding:8px 0;border-bottom:1px solid var(--border,#344454)';row.append(node('p',String.fromCharCode(65+i)+'. '+opt));if(q.optionBilder?.[i])showImage(row,q.optionBilder[i]);content.append(row)});
-   if(q.typ==='text')content.append(node('p','Freitextfrage','mut'));
+   const correct=new Set(Array.isArray(q.richtig)?q.richtig:[]);
+   (q.optionen||[]).forEach((opt,i)=>{const row=node('div',undefined,'exam-live-option'+(correct.has(i)?' is-correct':''));row.append(node('span',String(i+1)+'. '+opt));if(correct.has(i))row.append(node('strong','✓ Richtig','exam-live-correct'));if(q.optionBilder?.[i])showImage(row,q.optionBilder[i]);content.append(row)});
+   const solution=node('section',undefined,'exam-live-solution');solution.append(node('h4','Musterantwort / Bewertungskriterien'));
+   const model=String(q.muster||'').trim(),feedback=String(q.feedback||'').trim(),answers=(q.optionen||[]).filter((_,i)=>correct.has(i));
+   if(answers.length)solution.append(node('p','Richtige Antwort(en): '+answers.join(' · ')));
+   if(model||feedback)solution.append(node('p',model||feedback));
+   if(!model&&!feedback&&!answers.length)solution.append(node('p','Keine Musterantwort hinterlegt.','mut'));
+   if(model&&feedback&&feedback!==model){const extra=node('details');extra.append(node('summary','Originales Bewertungsfeedback'),node('p',feedback));solution.append(extra);}
+   content.append(solution);
   }
   draw();main.append(box);
  }

@@ -117,3 +117,6 @@ foreach(['Administrator','Leitungsdienst','Polizeirat','Ausbildungsleitung','Aus
 assertExam(!IDV\pruefungLoeschenDarf(['rolle'=>'Administrator'],['status'=>'annulliert','start_am'=>'2026-11-26'],$deleteNow),'started cancellation retained');
 assertExam(!IDV\pruefungLoeschenDarf(['rolle'=>'Administrator'],['status'=>'annulliert','abgabe_am'=>'2026-11-26'],$deleteNow),'submitted cancellation retained');
 assertExam(!IDV\pruefungLoeschenDarf(['rolle'=>'Administrator'],['status'=>'annulliert','art'=>'praxis'],$deleteNow),'practice retained');
+
+$hilfe=IDV\pruefungHilfeFragen([['typ'=>'text','titel'=>'Frage','muster'=>'Lösung','richtig'=>[0],'feedback'=>'intern','antworten'=>['privat']]])[0];
+assertExam($hilfe['muster']==='Lösung'&&$hilfe['richtig']===[0]&&$hilfe['feedback']==='intern'&&!isset($hilfe['antworten']),'private live support includes solutions but not candidate answers');

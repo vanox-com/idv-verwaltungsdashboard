@@ -212,6 +212,10 @@ function assessmentReviewer(int $id): bool {
 function assessmentPublicFragen(array $fragen): array {
     return array_map(fn($q)=>array_intersect_key($q,array_flip(['typ','titel','punkte','optionen','kontext','bilder','optionBilder'])),$fragen);
 }
+/** Internal reviewer-only question projection. Never use for guest responses. */
+function assessmentHilfeFragen(array $fragen): array {
+    return array_map(fn($q)=>array_intersect_key($q,array_flip(['typ','titel','punkte','optionen','kontext','bilder','optionBilder','muster','richtig','feedback'])),$fragen);
+}
 function assessmentFokusMerge(array $f,array $events,int $questionCount): array {
     $f['events']=$f['events']??[];$f['wechsel']=(int)($f['wechsel']??0);
     $seen=[];foreach($f['events'] as $entry)if(isset($entry['id']))$seen[$entry['id']]=true;
@@ -393,7 +397,7 @@ function dispatchAssessment(array $u,string $method,string $uri): bool {
         unset($p['token_hash'],$p['zweit']);$p+=assessmentArchivInfo($p);
         foreach(['fragen','antworten','bewertung','protokoll','fokus'] as $k)$p[$k]=assessmentRead($p[$k]);
         if(in_array($p['status'],['bereit','laufend'],true)){
-            $p['hilfeFragen']=assessmentPublicFragen($p['fragen']);
+            $p['hilfeFragen']=assessmentHilfeFragen($p['fragen']);
             unset($p['fragen'],$p['antworten'],$p['bewertung']);
         }else $p['automatisch']=array_map(fn($q,$i)=>assessmentAuto($q,$p['antworten'][$i]??null),$p['fragen'],array_keys($p['fragen']));
         require_once __DIR__.'/PruefungenKIConfig.php';

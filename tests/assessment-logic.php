@@ -48,8 +48,11 @@ checkAssessment(!assessmentLoeschenDarf(['rolle'=>'Administrator'],['status'=>'a
 checkAssessment(!assessmentLoeschenDarf(['rolle'=>'Administrator'],['status'=>'annulliert','art'=>'praxis'],$deleteNow),'practice retained');
 
 $public=assessmentPublicFragen([['typ'=>'single','titel'=>'Frage','punkte'=>1,'optionen'=>['A','B'],'kontext'=>'Kontext','bilder'=>[],'optionBilder'=>[],'richtig'=>[0],'muster'=>'Lösung','feedback'=>'intern']])[0];
-checkAssessment($public['titel']==='Frage'&&$public['optionen']===['A','B']&&!isset($public['richtig'],$public['muster'],$public['feedback']),'live support uses only public question data');
+checkAssessment($public['titel']==='Frage'&&$public['optionen']===['A','B']&&!isset($public['richtig'],$public['muster'],$public['feedback']),'guest questions exclude solutions');
 $focus=['events'=>array_fill(0,1000,['ereignis'=>'copy']),'aktuelleFrage'=>1];
 $next=assessmentFokusMerge($focus,[['ereignis'=>'frage_geoeffnet','frage'=>3,'id'=>'test_event_1']],5);
 checkAssessment($next['aktuelleFrage']===3&&count($next['events'])===1000,'question position still updates at event limit');
 echo "Assessment live support OK\n";
+
+$hilfe=assessmentHilfeFragen([['typ'=>'single','titel'=>'Frage','optionen'=>['A','B'],'richtig'=>[0],'muster'=>'Lösung','feedback'=>'intern','antworten'=>['privat']]])[0];
+checkAssessment($hilfe['richtig']===[0]&&$hilfe['muster']==='Lösung'&&$hilfe['feedback']==='intern'&&!isset($hilfe['antworten']),'private live support includes solutions but not candidate answers');
