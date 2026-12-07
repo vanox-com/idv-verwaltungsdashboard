@@ -50,14 +50,14 @@ function unterrichtTeilnehmerListe(array $u): array {
         if(!in_array($p['status'],['Aktiv','Abgemeldet'],true))continue;
         $nr=(int)$p['personalnummer'];$name=trim((string)$p['vorname'].' '.(string)$p['nachname']);
         if($nr<1||$name===''||trim((string)$p['vorname'])===''||trim((string)$p['nachname'])===''||in_array(trim((string)$p['vorname']),['-','–'],true)||in_array(trim((string)$p['nachname']),['-','–'],true))continue;
-        $track=ausbildungPersonalLaufbahn((string)$p['dienstgrad']);
-        if(!$wb&&!(($track==='PMA'&&$pm)||(in_array($track,['PKA','KKA'],true)&&$pk)))continue;
+        $track=ausbildungDirektPm($p)?'PM':ausbildungPersonalLaufbahn((string)$p['dienstgrad']);
+        if(!$wb&&!((in_array($track,['PMA','PM'],true)&&$pm)||(in_array($track,['PKA','KKA'],true)&&$pk)))continue;
         $result[]=['key'=>ausbildungPersonalQuelle($nr,(int)$p['belegungen']),'dn'=>$nr,'name'=>$name,'laufbahn'=>$track];
     }
     return $result;
 }
 function unterrichtTeilnehmerPasst(string $code,?string $track): bool {
-    return $code==='WB'||(str_starts_with($code,'PM.')&&$track==='PMA')||(str_starts_with($code,'PK.')&&in_array($track,['PKA','KKA'],true));
+    return $code==='WB'||(str_starts_with($code,'PM.')&&in_array($track,['PMA','PM'],true))||(str_starts_with($code,'PK.')&&in_array($track,['PKA','KKA'],true));
 }
 function unterrichtLogPrefix(array $room): string {
     return 'Unterricht für '.$room['modul_code'].' gestartet; Sitzungs-ID '.(int)$room['id'].'; ';

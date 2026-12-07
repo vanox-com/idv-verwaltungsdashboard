@@ -117,3 +117,8 @@ foreach(['PKA','KKA'] as $track){
 }
 checkAus(IDV\ausbildungLaufbahnBeginn(['letzte_befoerderung'=>'2026-02-30','eintrittsdatum'=>'2026-01-01'])===null,'invalid promotion must not release early');
 
+
+$pmModules=IDV\ausbildungDirektPmStatus(IDV\ausbildungStatus('PMA',$modules,$modules,[],false));
+checkAus($pmModules['moduleAbgeschlossen']&&!$pmModules['bereit']&&!$pmModules['rsaPflicht']&&$pmModules['status']==='PM-Module abgeschlossen','direct PM modules only');
+$pmOpen=IDV\ausbildungDirektPmStatus(IDV\ausbildungStatus('PMA',$modules,[],[],false));
+checkAus(!$pmOpen['moduleAbgeschlossen']&&!$pmOpen['bereit'],'direct PM missing modules');

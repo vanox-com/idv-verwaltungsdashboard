@@ -33,8 +33,8 @@ const fmtTimestamp=v=>{
 };
 const modName=(m)=>m.code==='WB'?'Weiterbildungen':m.code+' · '+m.titel;
 const lessonCodeLabel=code=>code==='WB'?'Weiterbildung':code;
-const lessonParticipantFits=(code,track)=>code==='WB'||(code?.startsWith('PM.')&&track==='PMA')||(code?.startsWith('PK.')&&['PKA','KKA'].includes(track));
-const pill=(s)=>'<span class="pill '+(s==='Zugelassen'?'good':/ausstehend|unvollständig|Nicht bereit|Mindestzeit/.test(s)?'warn':'')+'">'+esc(s)+'</span>';
+const lessonParticipantFits=(code,track)=>code==='WB'||(code?.startsWith('PM.')&&['PMA','PM'].includes(track))||(code?.startsWith('PK.')&&['PKA','KKA'].includes(track));
+const pill=(s)=>'<span class="pill '+(['Zugelassen','PM-Module abgeschlossen'].includes(s)?'good':/ausstehend|unvollständig|Nicht bereit|Mindestzeit/.test(s)?'warn':'')+'">'+esc(s)+'</span>';
 const meter=(n,d)=>'<div class="meter" title="'+n+' von '+d+'"><i style="width:'+Math.min(100,Math.max(0,d?n/d*100:0))+'%"></i></div>';
 let data=null,tab=initial.route||'uebersicht',track=initial.track||'PMA',selected=null,editing=null,busy=false,lessonInvite=null;
 try{
@@ -214,12 +214,12 @@ function examOverviewRow(x){
  '<span class="exam-side"><span class="exam-status '+state+'">'+esc(f.status||'Unbekannt')+'</span><span class="exam-arrow" aria-hidden="true">›</span></span></button>';
 }
 function overview(){
- const a=data.anwaerter;const n=a.filter(x=>x.fortschritt.bereit).length;
- return '<p class="callout">Die normale Personaltabelle ist der Hauptdatenstamm. Anwärter werden anhand ihres aktuellen Dienstgrades automatisch PMA, PKA oder KKA zugeordnet. Die Ausbildungsübersicht speichert nur ergänzende Modul- und Prüfungsdaten.</p>'+
+ const direct=data.anwaerter.filter(x=>x.pm_direkteinstieg),a=data.anwaerter.filter(x=>!x.pm_direkteinstieg);const n=a.filter(x=>x.fortschritt.bereit).length;
+ return '<p class="callout">Die normale Personaltabelle ist der Hauptdatenstamm. Anwärter werden anhand ihres aktuellen Dienstgrades automatisch PMA, PKA oder KKA zugeordnet. Direkt eingestellte Polizeimeister erhalten eine separate PM-Modulkontrolle ohne Prüfung.</p>'+
  '<div class="kpis"><div class="kpi"><strong>'+a.length+'</strong><span>Anwärter insgesamt</span></div><div class="kpi"><strong>'+a.filter(x=>x.laufbahn==='PMA').length+'</strong><span>PMA</span></div><div class="kpi"><strong>'+a.filter(x=>x.laufbahn==='PKA').length+'</strong><span>PKA</span></div><div class="kpi"><strong>'+a.filter(x=>x.laufbahn==='KKA').length+'</strong><span>KKA</span></div><div class="kpi"><strong>'+n+'</strong><span>Zur Prüfung zugelassen</span></div></div>'+
  '<div class="grid overview-grid"><section class="card"><h2>Prüfungsstand</h2>'+'<div class="exam-list">'+a.slice(0,12).map(examOverviewRow).join('')+'</div>'+
  (a.length?'':'<p class="muted">Noch keine Anwärter angelegt.</p>')+
- '</section><div class="overview-side"><section class="card structure-compact"><h2>Ausbildungsstruktur</h2><div class="structure-track"><b>PMA</b><span>7 Module · RSA · 2,5 Stimmenpunkte</span></div><div class="structure-track"><b>PKA / KKA</b><span>4 Module · DGL-Prüfung<br>Je 2 Std. DGL und Führungsassistenz</span></div><a class="structure-link" href="/aulk.html#laufbahnen" target="_blank" rel="noopener noreferrer">Laufbahnkonzept ansehen ↗</a></section>'+pmaReminderSection()+'</div></div>';
+ '</section><div class="overview-side"><section class="card structure-compact"><h2>Ausbildungsstruktur</h2><div class="structure-track"><b>PMA</b><span>7 Module · RSA · 2,5 Stimmenpunkte</span></div><div class="structure-track"><b>PKA / KKA</b><span>4 Module · DGL-Prüfung<br>Je 2 Std. DGL und Führungsassistenz</span></div><a class="structure-link" href="/aulk.html#laufbahnen" target="_blank" rel="noopener noreferrer">Laufbahnkonzept ansehen ↗</a></section>'+pmaReminderSection()+'</div></div>'+directPmSection(direct);
 }
 function monitorMatches(laufbahn,monitor){
  return monitor==='PMA'?laufbahn==='PMA':['PKA','KKA'].includes(laufbahn);
@@ -237,12 +237,20 @@ function pmaReminderSection(){
  return '<section class="card pma-reminders"><div class="reminder-head"><h2>PMA · Offene Stimmen</h2><span class="reminder-count">'+hints.length+' Hinweise</span></div>'+
  (hints.length?'<div class="reminder-stats">'+stat(ready,'Nur Stimmen')+stat(overdue,'Ab Tag 10')+stat(own,'Eigene offen')+'</div><div class="reminder-list">'+rows+'</div><p class="reminder-note">Ziel: zehn Tage. Stimmabgabe ausschließlich nach eigener Beurteilung.</p>':'<p class="reminder-empty">✓ Keine aktuellen Stimmen-Erinnerungen.</p>')+'</section>';
 }
+function directPmSection(list){
+ const complete=list.filter(x=>x.fortschritt.moduleAbgeschlossen).length;
+ return '<section class="card"><div class="flex space"><div><h2>PM-Direkteinstieg · Modul-Kontrolle</h2><p class="muted">Nur PM-Pflichtmodule · keine PM-Prüfung, keine Stimmen und keine zusätzliche RSA-Pflicht.</p></div><span class="pill good">'+complete+' / '+list.length+' abgeschlossen</span></div>'+
+ '<div class="tablewrap"><table><thead><tr><th>Dienstnr.</th><th>Polizeimeister</th><th>Eintritt</th><th>Module</th><th>Modulstatus</th><th></th></tr></thead><tbody>'+
+ list.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'de')).map(x=>'<tr><td>'+esc(x.personalnummer??'—')+'</td><td><b>'+esc(x.name)+'</b><br><small>PM · Direkteinstieg</small></td><td>'+fmt(x.beginn)+'</td><td>'+x.fortschritt.moduleFertig+' / '+x.fortschritt.moduleGesamt+meter(x.fortschritt.moduleFertig,x.fortschritt.moduleGesamt)+'</td><td>'+pill(x.fortschritt.status)+'</td><td><button class="compact" data-action="open" data-id="'+Number(x.id)+'">Öffnen</button></td></tr>').join('')+
+ '</tbody></table></div>'+(list.length?'':'<p class="muted">Keine direkt eingestellten Polizeimeister.</p>')+'</section>';
+}
 function monitors(){
- let list=data.anwaerter.filter(a=>monitorMatches(a.laufbahn,track)).sort((a,b)=>String(a.name).localeCompare(String(b.name),'de'));
- let html=(track==='PMA'?pmaReminderSection():'')+'<div class="card"><div class="flex space"><div class="flex">'+['PMA','PKA-KKA'].map(t=>'<button data-track="'+t+'" class="'+(track===t?'primary':'')+'">'+(t==='PMA'?'PMA':'PKA / KKA')+' ('+data.anwaerter.filter(x=>monitorMatches(x.laufbahn,t)).length+')</button>').join('')+'</div>'+
+ let list=data.anwaerter.filter(a=>!a.pm_direkteinstieg&&monitorMatches(a.laufbahn,track)).sort((a,b)=>String(a.name).localeCompare(String(b.name),'de'));
+ let html=(track==='PMA'?pmaReminderSection():'')+'<div class="card"><div class="flex space"><div class="flex">'+['PMA','PKA-KKA'].map(t=>'<button data-track="'+t+'" class="'+(track===t?'primary':'')+'">'+(t==='PMA'?'PMA':'PKA / KKA')+' ('+data.anwaerter.filter(x=>!x.pm_direkteinstieg&&monitorMatches(x.laufbahn,t)).length+')</button>').join('')+'</div>'+
  '<span class="pill good">Live aus dem zentralen Personalstamm</span></div><div class="tablewrap"><table><thead><tr><th>Dienstnr.</th><th>Anwärter</th>'+(track!=='PMA'?'<th>Laufbahn</th>':'')+'<th>Beginn</th>'+(track!=='PMA'?'<th>Mindestzeit (7 Tage)</th>':'')+'<th>Module</th>'+(track==='PMA'?'<th>RSA</th>':'<th>DGL-Praxis</th><th>DGL-Prüfung</th>')+'<th>Prüfungsstand</th><th></th></tr></thead><tbody>'+
  list.map(x=>'<tr><td>'+esc(x.personalnummer??'—')+'</td><td><b>'+esc(x.name)+'</b><br><small>'+esc(x.nebenberuf||'')+'</small></td>'+(track!=='PMA'?'<td><span class="exam-row '+esc(x.laufbahn.toLowerCase())+'" style="display:inline-block;padding:0;border:0;background:none"><span class="exam-track">'+esc(x.laufbahn)+'</span></span></td>':'')+'<td>'+fmt(x.beginn)+'</td>'+(track!=='PMA'?'<td>'+dglBadge(x.fortschritt.mindestzeit?.erfuellt,x.fortschritt.mindestzeit?.tage==null?'Datum fehlt':Math.min(7,x.fortschritt.mindestzeit.tage)+' / 7 Tage')+(x.fortschritt.mindestzeit?.ab?'<br><small>Ab '+fmt(x.fortschritt.mindestzeit.ab)+'</small>':'')+'</td>':'')+'<td>'+x.fortschritt.moduleFertig+'/'+x.fortschritt.moduleGesamt+meter(x.fortschritt.moduleFertig,x.fortschritt.moduleGesamt)+'</td>'+(track==='PMA'?'<td><span class="exam-status '+(x.fortschritt.rsa?'ready':'incomplete')+'">'+(x.fortschritt.rsa?'Erhalten':'Offen')+'</span></td>':'<td>'+dglBadge(x.fortschritt.dgl?.pruefungMoeglich,((x.fortschritt.dgl?.dgl?1:0)+(x.fortschritt.dgl?.assistenz?1:0))+' / 2')+'</td><td>'+dglBadge(x.fortschritt.dgl?.pruefung,x.fortschritt.dgl?.pruefung?'Abgeschlossen':'Offen')+'</td>')+'<td>'+pill(x.fortschritt.status)+'</td><td><button class="compact" data-action="open" data-id="'+x.id+'">Öffnen</button></td></tr>').join('')+
  '</tbody></table></div>'+(list.length?'':'<p class="muted">Für diese Laufbahn sind noch keine Datensätze angelegt.</p>')+'</div>';
+ if(track==='PMA')html+=directPmSection(data.anwaerter.filter(x=>x.pm_direkteinstieg));
  // Anwärter werden nur im Personalstamm angelegt.
  if(selected?.anwaerter && monitorMatches(selected.anwaerter.laufbahn,track))html+=traineeDetails(selected);
  if(editing?.type==='trainee-edit')html+=traineeForm(selected?.anwaerter);
@@ -267,7 +275,7 @@ function dglSection(p){
  '<div class="flex"><button class="primary" data-action="dgl-exam" '+(!d.pruefungMoeglich?'disabled':'')+'>'+(d.pruefung?'Ergebnis aktualisieren':'✓ DGL-Prüfung abschließen')+'</button>'+(d.pruefung?'<button class="danger" data-action="dgl-reset">Prüfung zurücksetzen</button>':'')+'</div></section>';
 }
 function traineeDetails(d){
- const a=d.anwaerter,p=d.fortschritt;
+ const a=d.anwaerter,p=d.fortschritt,direct=!!a.pm_direkteinstieg;
  const canEdit=true;
  const myVoteRecord=p.stimmen?.find(v=>Number(v.ausbilder_user_id)===Number(data.user.id))||null;
  const modules=p.module.map(m=>{
@@ -285,14 +293,14 @@ function traineeDetails(d){
     '<button type="button" class="compact" data-action="module" data-code="'+esc(m.code)+'" data-done="'+(m.abgeschlossen?'1':'0')+'" '+''+'>'+
     (m.abgeschlossen?'↶ Zurücksetzen':'✓ Abschließen')+'</button></div>';
  }).join('');
- return '<section class="card" id="details"><div class="flex space"><div><span class="eyebrow">'+esc(a.laufbahn)+' · Dienstnummer '+esc(a.personalnummer||'—')+'</span><h2>'+esc(a.name)+'</h2></div><div class="flex">'+pill(p.status)+'<button data-action="close">Schließen</button></div></div>'+
- '<div class="kpis"><div class="kpi"><strong>'+p.moduleFertig+' / '+p.moduleGesamt+'</strong><span>Module abgeschlossen</span></div><div class="kpi"><strong>'+Number(p.stimmenSaldo).toLocaleString('de-DE')+'</strong><span>Punktesaldo</span></div><div class="kpi"><strong>'+Number(p.jaPunkte).toLocaleString('de-DE')+'</strong><span>Ja-Punkte ('+p.stimmenJa+' Stimmen)</span></div><div class="kpi"><strong>'+Number(p.neinPunkte).toLocaleString('de-DE')+'</strong><span>Nein-Punkte ('+p.stimmenNein+' Stimmen)</span></div></div>'+
- (a.laufbahn==='PMA'?'<h3>Verpflichtende Zusatzschulung</h3><div class="modrow"><b>RSA</b><div><b>RSA-Schulung</b><div class="muted">Zwingend für die PMA-Prüfungszulassung · mit Personalstamm synchronisiert</div><span class="exam-status '+(p.rsa?'ready':'incomplete')+'">'+(p.rsa?'Erhalten':'Offen')+'</span></div><button type="button" class="compact '+(!p.rsa?'primary':'')+'" data-action="rsa" data-done="'+(p.rsa?'1':'0')+'">'+(p.rsa?'↶ Zurücksetzen':'✓ Abschließen')+'</button></div>':'')+
+ return '<section class="card" id="details"><div class="flex space"><div><span class="eyebrow">'+esc(direct?'PM · Direkteinstieg':a.laufbahn)+' · Dienstnummer '+esc(a.personalnummer||'—')+'</span><h2>'+esc(a.name)+'</h2></div><div class="flex">'+pill(p.status)+'<button data-action="close">Schließen</button></div></div>'+
+ '<div class="kpis"><div class="kpi"><strong>'+p.moduleFertig+' / '+p.moduleGesamt+'</strong><span>Module abgeschlossen</span></div>'+(direct?'<div class="kpi"><strong>'+Math.max(0,p.moduleGesamt-p.moduleFertig)+'</strong><span>Module offen</span></div>':'<div class="kpi"><strong>'+Number(p.stimmenSaldo).toLocaleString('de-DE')+'</strong><span>Punktesaldo</span></div><div class="kpi"><strong>'+Number(p.jaPunkte).toLocaleString('de-DE')+'</strong><span>Ja-Punkte ('+p.stimmenJa+' Stimmen)</span></div><div class="kpi"><strong>'+Number(p.neinPunkte).toLocaleString('de-DE')+'</strong><span>Nein-Punkte ('+p.stimmenNein+' Stimmen)</span></div>')+'</div>'+
+ (!direct&&a.laufbahn==='PMA'?'<h3>Verpflichtende Zusatzschulung</h3><div class="modrow"><b>RSA</b><div><b>RSA-Schulung</b><div class="muted">Zwingend für die PMA-Prüfungszulassung · mit Personalstamm synchronisiert</div><span class="exam-status '+(p.rsa?'ready':'incomplete')+'">'+(p.rsa?'Erhalten':'Offen')+'</span></div><button type="button" class="compact '+(!p.rsa?'primary':'')+'" data-action="rsa" data-done="'+(p.rsa?'1':'0')+'">'+(p.rsa?'↶ Zurücksetzen':'✓ Abschließen')+'</button></div>':'')+
  (a.laufbahn!=='PMA'&&p.mindestzeit?'<div class="callout"><b>Mindestzeit: '+(p.mindestzeit.erfuellt?'Erfüllt':p.mindestzeit.tage==null?'Laufbahnbeginn prüfen':'Noch '+p.mindestzeit.resttage+' Tag(e)')+'</b>'+(p.mindestzeit.ab?' · Früheste Prüfungszulassung: '+fmt(p.mindestzeit.ab):'')+'</div>':'')+
  '<h3>Ausbildungsmodule</h3>'+modules+
- (a.laufbahn==='PMA'?voteSection(p,myVoteRecord,canEdit):dglSection(p))+
- '<div class="flex" style="margin-top:20px">'+'<button data-action="edit-trainee">Ausbildungsnotiz bearbeiten</button><button data-action="create-link" class="primary">Externen Link erzeugen / erneuern</button><button data-action="remove-link" class="danger">Externen Link sperren</button>'+'</div>'+
- '<p class="muted">Externe Links zeigen Modulfortschritte, PMA-Stimmenanzahl und Prüfungsstatus, keine Namen oder internen Bewertungen.</p><div id="createdLink"></div>'+
+ (direct?'':a.laufbahn==='PMA'?voteSection(p,myVoteRecord,canEdit):dglSection(p))+
+ '<div class="flex" style="margin-top:20px"><button data-action="edit-trainee">Ausbildungsnotiz bearbeiten</button>'+(direct?'':'<button data-action="create-link" class="primary">Externen Link erzeugen / erneuern</button><button data-action="remove-link" class="danger">Externen Link sperren</button>')+'</div>'+
+ (direct?'<p class="muted">Die PM-Module werden intern dokumentiert. Eine erneute Prüfung ist nicht vorgesehen.</p>':'<p class="muted">Externe Links zeigen Modulfortschritte, PMA-Stimmenanzahl und Prüfungsstatus, keine Namen oder internen Bewertungen.</p><div id="createdLink"></div>')+
  '</section>';
 }
 function voteSection(p,record,canEdit){
@@ -456,7 +464,7 @@ function classroom(){
  else if(!decks.length)out+='<p class="muted">Für deine Modul- und Weiterbildungsberechtigungen ist noch keine Google-Präsentation gespeichert. Bitte die Ausbildungsleitung um Zuordnung einer Präsentation bitten.</p>';
  else out+='<form id="lessonCreateForm" class="formgrid"><label class="full">Ausbildungsmodul oder Weiterbildung<select id="lessonDeck" required>'+
  groups.filter(([,items])=>items.length).map(([label,items])=>'<optgroup label="'+esc(label)+'">'+deckOptions(items)+'</optgroup>').join('')+
- '</select></label><label class="full">Teilnehmer aus dem Personalstamm<select id="lessonParticipant" required><option value="">Bitte auswählen</option>'+ (data.teilnehmerAuswahl||[]).map(p=>'<option value="'+esc(p.key)+'" data-track="'+esc(p.laufbahn||'')+'">'+esc('DN '+p.dn+' · '+p.name+(p.laufbahn?' · '+p.laufbahn:''))+'</option>').join('')+'</select><small class="muted">Bei Ausbildungsmodulen werden nur passende Anwärter angeboten; bei Weiterbildungen auch andere aktive Mitarbeiter. Der Link ist für eine Person vorgesehen.</small></label><div class="full flex"><button type="submit" class="primary">+ Unterrichtsraum erstellen</button>'+(data.leitung?'<button type="button" data-tab="materialien">Unterlagen verwalten</button>':'')+'</div></form>';
+ '</select></label><label class="full">Teilnehmer aus dem Personalstamm<select id="lessonParticipant" required><option value="">Bitte auswählen</option>'+ (data.teilnehmerAuswahl||[]).map(p=>'<option value="'+esc(p.key)+'" data-track="'+esc(p.laufbahn||'')+'">'+esc('DN '+p.dn+' · '+p.name+(p.laufbahn?' · '+(p.laufbahn==='PM'?'PM (Direkteinstieg)':p.laufbahn):''))+'</option>').join('')+'</select><small class="muted">Bei PM-Modulen stehen auch direkt eingestellte Polizeimeister zur Auswahl; bei Weiterbildungen auch andere aktive Mitarbeiter. Der Link ist für eine Person vorgesehen.</small></label><div class="full flex"><button type="submit" class="primary">+ Unterrichtsraum erstellen</button>'+(data.leitung?'<button type="button" data-tab="materialien">Unterlagen verwalten</button>':'')+'</div></form>';
  if(lessonInvite)out+='<section class="card" style="margin-top:16px;border-color:#5b9bc8"><h3>Neuer Unterrichtsraum · '+esc(lessonCodeLabel(lessonInvite.modul_code))+'</h3>'+
  '<p>Dieser persönliche Einladungslink ist jetzt für den Anwärter freigegeben. Nicht öffentlich veröffentlichen.</p>'+
  '<label>Einladung ohne Login<input id="lessonLink" readonly value="'+esc(lessonInvite.link)+'"></label>'+

@@ -417,7 +417,8 @@ function dispatchPruefung(array $u,string $method,string $uri): bool {
         $v=sql('SELECT * FROM ausbildung_pruefung_vorlagen WHERE id=? FOR UPDATE',[$vid]);
         if($v&&!pruefungVorlageAktiv($vid)){$pdo->rollBack();fail(409,'Diese Prüfungsvorlage ist inaktiv. Bitte eine aktive Vorlage auswählen.');}
         $a=sql('SELECT * FROM ausbildung_anwaerter WHERE id=?',[$aid]);
-        if(!$v||!$a||!ausbildungPersonalQuelleGueltig($a[0]))fail(400,'Vorlage oder aktueller Anwärter fehlt');
+        $source=$a?ausbildungPersonalQuelleLesen($a[0]):null;
+        if(!$v||!$source||ausbildungDirektPm($source))fail(400,'Vorlage oder aktueller prüfungspflichtiger Anwärter fehlt');
         $v=$v[0];$a=$a[0];$track=$a['laufbahn'];if($v['art']==='praxis')fail(400,'Praxisprüfungen ausschließlich über den festen PM-Praxisbogen anlegen');
         if(in_array($v['art'],['pm','praxis'],true)?$track!=='PMA':!in_array($track,['PKA','KKA'],true))fail(400,'Prüfung passt nicht zur Laufbahn');
         if($v['art']==='pk')pruefungPruefeKommissarMindestzeit($a);

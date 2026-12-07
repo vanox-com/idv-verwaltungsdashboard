@@ -176,6 +176,14 @@ function ausbildungPmaHinweise(array $u): array {
     usort($items,static fn($a,$b)=>($priority[$a['stufe']]<=>$priority[$b['stufe']])?: (($b['tage']??-1)<=>($a['tage']??-1))?:strcasecmp($a['name'],$b['name']));
     return ['hinweise'=>$items,'datum'=>$today];
 }
+/** Module-only status: completion is not an exam admission. */
+function ausbildungDirektPmStatus(array $s): array {
+    $complete=$s['moduleGesamt']>0&&$s['moduleFertig']===$s['moduleGesamt'];
+    return array_replace($s,['status'=>$complete?'PM-Module abgeschlossen':'PM-Module ausstehend',
+        'pm_direkteinstieg'=>true,'moduleAbgeschlossen'=>$complete,'bereit'=>false,'rsaPflicht'=>false,
+        'rsa'=>false,'dglPflicht'=>false,'dgl'=>null,'mindestzeit'=>null,'schwelle'=>null,
+        'stimmenJa'=>0,'stimmenNein'=>0,'stimmenSaldo'=>0,'jaPunkte'=>0,'neinPunkte'=>0]);
+}
 function ausbildungFortschritt(array $a,bool $details=false): array {
     $id=(int)$a['id'];
     $modules=ausbildungModule((string)$a['laufbahn']);
@@ -206,6 +214,7 @@ function ausbildungFortschritt(array $a,bool $details=false): array {
     $dgl=in_array($a['laufbahn'],['PKA','KKA'],true)&&ausbildungDglSchemaBereit()
         ?(sql('SELECT * FROM ausbildung_dgl WHERE anwaerter_id=?',[$id])[0]??[]):[];
     $s=ausbildungStatus((string)$a['laufbahn'],array_column($modules,'code'),$done,$votes,$rsa,$dgl,$source?ausbildungLaufbahnBeginn($source):null);
+    if($source&&ausbildungDirektPm($source)){$s=ausbildungDirektPmStatus($s);$votes=[];}
     if($details&&$s['dglPflicht'])$s['dgl']+=array_intersect_key($dgl,array_flip(['dgl_am','dgl_von','assistenz_am','assistenz_von','pruefung_am','pruefung_von','punkte','prozent']));
     if($details){
         $s['module']=array_map(static function($m)use($doneRows){
@@ -222,8 +231,9 @@ function ausbildungFortschritt(array $a,bool $details=false): array {
 }
 function ausbildungAnwaerter(int $id,bool $lock=false): array {
     $rows=sql('SELECT * FROM ausbildung_anwaerter WHERE id=?'.($lock?' FOR UPDATE':''),[$id]);
-    if(!$rows || !ausbildungPersonalQuelleGueltig($rows[0]))
-        fail(404,'Anwärter nicht mehr im aktiven Personalstamm vorhanden');
+    $source=$rows?ausbildungPersonalQuelleLesen($rows[0]):null;
+    if(!$source)fail(404,'Ausbildungsteilnehmer nicht mehr im aktiven Personalstamm vorhanden');
+    $rows[0]['pm_direkteinstieg']=ausbildungDirektPm($source);
     return $rows[0];
 }
 function ausbildungPruefeRevision(array $a,$version): void {
@@ -355,7 +365,8 @@ function ausbildungExtern(): never {
         [hash('sha256',strtolower($token))]);
     if(!$rows)fail(404,'Ansicht nicht verfügbar');
     $a=$rows[0];
-    if(!ausbildungPersonalQuelleGueltig($a))fail(404,'Diese Ausbildungsansicht ist nicht mehr aktiv');
+    $source=ausbildungPersonalQuelleLesen($a);
+    if(!$source||ausbildungDirektPm($source))fail(404,'Diese Ausbildungsansicht ist nicht mehr aktiv');
     $s=ausbildungFortschritt($a,true);
     $modules=array_map(fn($m)=>['code'=>$m['code'],'titel'=>$m['titel'],'abgeschlossen'=>$m['abgeschlossen']],$s['module']);
     header('X-Robots-Tag: noindex, nofollow');
@@ -485,7 +496,7 @@ function dispatchAusbildung(array $u,string $method,string $uri): bool {
             if(!$leitung)unset($t['email'],$t['notiz']);
         }
         unset($t);
-        $trainees=ausbildungAktuelleAnwaerter();
+        $trainees=ausbildungAktuelleAnwaerter(true);
         foreach($trainees as &$a)$a['fortschritt']=ausbildungFortschritt($a);unset($a);
         // Kein erneuter Datei-Upload: die Präsentationen aus der gelieferten ZIP
         // sind mit den bereits vorhandenen Google-Slides-Originalen abgeglichen.
@@ -647,12 +658,12 @@ function dispatchAusbildung(array $u,string $method,string $uri): bool {
         if(!is_bool($b['abgeschlossen']??null)||!is_bool($b['bisher']??null))
             fail(400,'RSA-Status muss Ja oder Nein sein');
         $pre=ausbildungAnwaerter($id);
-        if($pre['laufbahn']!=='PMA')fail(400,'RSA ist nur für PMA vorgesehen');
+        if($pre['laufbahn']!=='PMA'||$pre['pm_direkteinstieg'])fail(400,'RSA ist nur für PMA vorgesehen');
         db()->beginTransaction();
         try{
             // Lock the actual personnel identity before updating the linked mirror.
             $source=ausbildungPersonalQuelleLesen($pre,true);
-            if(!$source)fail(409,'Personalzuordnung geändert. Bitte neu laden.');
+            if(!$source||ausbildungDirektPm($source))fail(409,'Personalzuordnung geändert. Bitte neu laden.');
             $rows=sql('SELECT * FROM ausbildung_anwaerter WHERE id=? FOR UPDATE',[$id]);
             $a=$rows[0]??null;
             if(!$a||$a['laufbahn']!=='PMA'||$a['personal_quelle']!==$pre['personal_quelle']||
@@ -709,7 +720,7 @@ function dispatchAusbildung(array $u,string $method,string $uri): bool {
         db()->beginTransaction();
         try {
             $a=ausbildungAnwaerter($id,true);ausbildungPruefeRevision($a,$b['revision']??null);
-            if($a['laufbahn']!=='PMA')fail(400,'Der Excel-Stimmenmonitor gilt nur für PMA');
+            if($a['laufbahn']!=='PMA'||$a['pm_direkteinstieg'])fail(400,'Der Excel-Stimmenmonitor gilt nur für PMA');
             if($vote===null)sql('DELETE FROM ausbildung_stimmen WHERE anwaerter_id=? AND ausbilder_user_id=?',[$id,(int)$u['id']]);
             else sql('INSERT INTO ausbildung_stimmen(anwaerter_id,ausbilder_user_id,stimme,gewicht,anlass,streifenfahrt_datum,bemerkung,aktualisiert)
                 VALUES(?,?,?,?,?,?,?,UTC_TIMESTAMP(6))
@@ -727,6 +738,7 @@ function dispatchAusbildung(array $u,string $method,string $uri): bool {
         ausbildungRecht($u);$id=cleanId($m[1]);
         if($method==='POST'){
             $a=ausbildungAnwaerter($id);
+            if($a['pm_direkteinstieg'])fail(400,'Der PM-Direkteinstieg wird intern dokumentiert.');
             $token=bin2hex(random_bytes(32));
             sql('UPDATE ausbildung_anwaerter SET public_hash=?,public_aktiv=1 WHERE id=?',
                 [hash('sha256',$token),$id]);
