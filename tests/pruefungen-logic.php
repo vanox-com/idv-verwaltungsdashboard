@@ -130,3 +130,10 @@ foreach(['dgl','pm','pk'] as $art){
  $p['zweit']=20;assertExam(IDV\pruefungKorrekturRechte($p,20,false)['zweit'],'selected reviewer can correct '.$art);
  assertExam(!IDV\pruefungKorrekturRechte($p,1,false)['zweit'],'old reviewer no longer assigned '.$art);
 }
+
+foreach(['abgegeben','erstkorrigiert','zweitkorrigiert','freigegeben'] as $status){
+ $p=['erst'=>10,'zweit'=>20,'status'=>$status,'protokoll'=>[['aktion'=>'korrektur','stufe'=>'erst','user'=>12,'bewertung'=>[]]]];
+ assertExam(IDV\pruefungLeitungRueckgabeZiel($p)===($status==='abgegeben'?10:12),'lead return target '.$status);
+}
+$changes=IDV\pruefungLeitungAenderungen([['punkte'=>'2.00','notiz'=>'alt'],['punkte'=>1,'notiz'=>'gleich'],['punkte'=>0,'notiz'=>'alt']],[['punkte'=>3,'notiz'=>'neu'],['punkte'=>1.0,'notiz'=>'gleich'],['punkte'=>0,'notiz'=>'neu']]);
+assertExam(count($changes)===2&&$changes[0]['frage']===1&&$changes[0]['vorher']['punkte']===2.0&&$changes[0]['nachher']['punkte']===3.0&&$changes[1]['frage']===3,'lead correction audit includes point and note changes only');

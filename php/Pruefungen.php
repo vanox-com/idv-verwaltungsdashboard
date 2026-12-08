@@ -207,6 +207,20 @@ function pruefungZweitZielGueltig($target,int $firstActor,int $assignedFirst): b
 function pruefungRueckgabeZuteilung(array $p,int $returner): array {
     return ['erst'=>pruefungErstBearbeiter($p),'zweit'=>$returner];
 }
+/** Return to the current first reviewer when already reopened, otherwise to the actual first reviewer. */
+function pruefungLeitungRueckgabeZiel(array $p): int {
+    return ($p['status']??'')==='abgegeben'?(int)$p['erst']:pruefungErstBearbeiter($p);
+}
+function pruefungLeitungAenderungen(array $vorher,array $nachher): array {
+    $out=[];
+    foreach($nachher as $i=>$value){
+        $old=$vorher[$i]??[];
+        $before=['punkte'=>isset($old['punkte'])?(float)$old['punkte']:null,'notiz'=>(string)($old['notiz']??'')];
+        $after=['punkte'=>(float)$value['punkte'],'notiz'=>(string)($value['notiz']??'')];
+        if($before!==$after)$out[]=['frage'=>$i+1,'vorher'=>$before,'nachher'=>$after];
+    }
+    return $out;
+}
 function pruefungKorrekturRechte(array $p,int $uid,bool $leitung): array {
     $status=$p['status'];$erst=$status==='abgegeben'&&($leitung||$uid===(int)$p['erst']);
     $zweit=$status==='erstkorrigiert'&&($leitung||$uid===(int)$p['zweit'])&&$uid!==pruefungErstBearbeiter($p);
@@ -452,7 +466,7 @@ function dispatchPruefung(array $u,string $method,string $uri): bool {
             unset($p['fragen'],$p['antworten'],$p['bewertung']);
         }else $p['automatisch']=array_map(fn($q,$i)=>pruefungAuto($q,$p['antworten'][$i]??null),$p['fragen'],array_keys($p['fragen']));
         require_once __DIR__.'/PruefungenKIConfig.php';
-        respond(200,['pruefung'=>$p,'user'=>$uid,'leitung'=>$lead,'verwaltung'=>$verwaltung,'korrekturRechte'=>pruefungKorrekturRechte($p,$uid,$verwaltung),'linkErneuern'=>pruefungLinkErneuernDarf($p,$uid,$verwaltung),'erstBearbeiter'=>in_array($p['status'],['erstkorrigiert','zweitkorrigiert','freigegeben'],true)?pruefungErstBearbeiter($p):null,'kiBereit'=>examAiStatus()['bereit']]);
+        respond(200,['pruefung'=>$p,'user'=>$uid,'leitung'=>$lead,'verwaltung'=>$verwaltung,'korrekturRechte'=>pruefungKorrekturRechte($p,$uid,$verwaltung),'linkErneuern'=>pruefungLinkErneuernDarf($p,$uid,$verwaltung),'erstBearbeiter'=>in_array($p['status'],['erstkorrigiert','zweitkorrigiert','freigegeben'],true)?pruefungErstBearbeiter($p):null,'leitungRueckgabeZiel'=>$verwaltung&&pruefungBerichtigungStatus($p['status'])?pruefungLeitungRueckgabeZiel($p):null,'kiBereit'=>examAiStatus()['bereit']]);
     }
     if($method!=='POST'||$action==='')fail(405,'Nicht erlaubt');
     if($action==='loeschen'&&($u['rolle']??'')!=='Administrator')fail(403,'Nur Administratoren dürfen Prüfungen löschen.');
@@ -490,8 +504,24 @@ function dispatchPruefung(array $u,string $method,string $uri): bool {
                 sql("UPDATE ausbildung_pruefungen SET status='abgegeben',revision=revision+1,protokoll=? WHERE id=?",[pruefungJson($history),$id]);
             }else{
                 [$result,$total]=pruefungBewertung(pruefungRead($p['fragen']),$b['bewertung']??null);
-                $history[$i]['nachher']=['status'=>$status,'ergebnis'=>$total,'bewertung'=>$result];
-                sql('UPDATE ausbildung_pruefungen SET bewertung=?,ergebnis=?,revision=revision+1,protokoll=? WHERE id=?',[pruefungJson($result),$total,pruefungJson($history),$id]);
+                if(($b['zurueck']??false)===true){
+                    $target=pruefungLeitungRueckgabeZiel($p);
+                    if(!pruefungReviewer($target))fail(409,'Erstprüfer nicht mehr berechtigt. Bitte zuerst die Prüferzuteilung ändern.');
+                    $second=(int)$p['zweit'];
+                    // A legacy assignment may match the actual first reviewer. The next handoff
+                    // must select a valid different reviewer; preserve the other assignment if possible.
+                    if($second===$target)$second=(int)$p['erst'];
+                    if($second===$target||$second<1||!pruefungReviewer($second))fail(409,'Bitte zuerst zwei unterschiedliche berechtigte Prüfer zuteilen.');
+                    $history[$i]['zurueck']=true;
+                    $history[$i]['aenderungen']=pruefungLeitungAenderungen($history[$i]['vorher']['bewertung'],$result);
+                    $history[$i]['nachher']=['status'=>'abgegeben','ergebnis'=>$total,'bewertung'=>$result];
+                    $history[$i]['prueferVorher']=['erst'=>(int)$p['erst'],'zweit'=>(int)$p['zweit'],'status'=>$status];
+                    $history[$i]['prueferNachher']=['erst'=>$target,'zweit'=>$second,'status'=>'abgegeben'];
+                    sql("UPDATE ausbildung_pruefungen SET erst=?,zweit=?,status='abgegeben',bewertung=?,ergebnis=?,revision=revision+1,protokoll=? WHERE id=?",[$target,$second,pruefungJson($result),$total,pruefungJson($history),$id]);
+                }else{
+                    $history[$i]['nachher']=['status'=>$status,'ergebnis'=>$total,'bewertung'=>$result];
+                    sql('UPDATE ausbildung_pruefungen SET bewertung=?,ergebnis=?,revision=revision+1,protokoll=? WHERE id=?',[pruefungJson($result),$total,pruefungJson($history),$id]);
+                }
             }
         }elseif($action==='pruefer'||$action==='zweitpruefer'){
             if(!$verwaltung||$status==='annulliert'||$p['art']==='praxis')fail(403,'Prüferwechsel nur durch die Leitung');
@@ -551,7 +581,7 @@ function dispatchPruefung(array $u,string $method,string $uri): bool {
             if(!$lead||$status!=='zweitkorrigiert')fail(403,'Freigabe erst nach beiden Korrekturen durch Ausbildungsleitung');
             sql("UPDATE ausbildung_pruefungen SET status='freigegeben',revision=revision+1,protokoll=? WHERE id=?",[pruefungJson($history),$id]);
         }
-        $saved=($action==='korrektur'||$action==='pruefer'||$action==='zweitpruefer')?sql('SELECT erst,zweit,status FROM ausbildung_pruefungen WHERE id=?',[$id])[0]:null;
+        $saved=($action==='korrektur'||$action==='pruefer'||$action==='zweitpruefer'||$action==='berichtigen')?sql('SELECT erst,zweit,status FROM ausbildung_pruefungen WHERE id=?',[$id])[0]:null;
         $pdo->commit();respond(200,['ok'=>true,'link'=>$link,'zuteilung'=>$saved]);
     }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 }
