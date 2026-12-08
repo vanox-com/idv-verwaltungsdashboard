@@ -60,7 +60,7 @@ function render(host,r,ctx){
   d.append(el('p','Bei Wechsel nach einer abgeschlossenen Korrektur wird der betroffene Schritt erneut geöffnet. Das Vier-Augen-Prinzip bleibt erhalten.','mut'),btn('Prüferzuteilung speichern',()=>{if(!a.value||!b.value||a.value===b.value||!reason.value.trim()){ctx.message('Zwei unterschiedliche Prüfer und Begründung erforderlich.',true);return;}if(confirm('Prüferzuteilung verbindlich ändern?'))runAction('pruefer',{erst:Number(a.value),zweit:Number(b.value),notiz:reason.value});},'p'));c.append(d);host.append(c);
  }
  if(p.status==='zweitkorrigiert'){const b=box('Bereit zur Ergebnisfreigabe');b.append(el('p',r.leitung?'Beide Korrekturen abgeschlossen. Das Ergebnis kann jetzt verbindlich freigegeben werden.':'Beide Korrekturen abgeschlossen. Die Ausbildungsleitung muss das Ergebnis noch freigeben.'));if(r.leitung)b.append(btn('Ergebnis jetzt freigeben',()=>{if(confirm('Endgültiges Ergebnis freigeben?'))runAction('freigabe',{});},'p'));host.append(b);}
- const lastCorrection=(p.protokoll||[]).slice().reverse().find(e=>(e.aktion==='korrektur'&&(e.stufe==='erst'||e.zurueck===true))||(e.aktion==='berichtigen'&&e.zurueck===true)||e.aktion==='wiedereroeffnen'||(e.prueferNachher?.status==='abgegeben'&&['pruefer','zweitpruefer'].includes(e.aktion)));
+ const lastCorrection=(p.protokoll||[]).slice().reverse().find(e=>(e.aktion==='korrektur'&&(e.stufe==='erst'||e.zurueck===true))||(e.aktion==='berichtigen'&&e.zurueck===true)||e.aktion==='wiedereroeffnen');
  const returned=p.status==='abgegeben'&&lastCorrection?.zurueck===true?lastCorrection:null;
  const changedQuestions=new Map((returned?.aenderungen||[]).map(x=>[Number(x.frage)-1,x]));
  if(returned){
@@ -82,7 +82,7 @@ function render(host,r,ctx){
  if(!q.length){host.append(box('Antworten werden erst nach Abgabe angezeigt'));return;}
  const layout=el('div',undefined,'review-layout'),side=box('Fragen','review-sidebar'),content=el('div',undefined,'review-content');layout.append(side,content);host.append(layout);
  const search=el('input');search.type='search';search.placeholder='Frage suchen …';const sel=el('select');for(const [k,v] of [['all','Alle Fragen'],['open','Nur offene Bewertungen'],['text','Nur Freitext'],['ai','Mit KI-Vorschlag']]){const o=el('option',v);o.value=k;sel.append(o)}side.append(search,sel);
- const grid=el('div',undefined,'review-question-grid');side.append(grid);const legend=el('p','Offen · bewertet · aktuelle Frage','mut');side.append(legend);
+ const grid=el('div',undefined,'review-question-grid');side.append(grid);const legend=el('p','Offen · bewertet · aktuelle Frage'+(changedQuestions.size?' · * durch Leitung berichtigt':''),'mut');side.append(legend);
  const aiBox=el('div',undefined,'review-ai-controls'),aiStatus=el('p','','mut');aiStatus.setAttribute('role','status');
  const aiEnabled=Boolean(r.kiBereit&&(first||override)&&p.status==='abgegeben');
  function canAI(i){return aiEnabled&&q[i].typ==='text'&&!(q[i].bilder||[]).length&&String(q[i].muster||'').trim()!=='';}
@@ -138,9 +138,9 @@ function render(host,r,ctx){
   const finish=btn(first?'An Zweitprüfer übergeben':'Zweitkorrektur abschließen · zur Freigabe',first?handoff:()=>submit('korrektur',()=>{if(mode==='override')throw Error('Leitungsberichtigung zuerst separat speichern.');return{notiz:overall.value,bestaetigen:true,vermerke:draft.map(d=>d.note)};}),'p');bottom.append(finish);
   if(second)bottom.append(btn('Mit Begründung an Erstprüfer zurückgeben',()=>{if(!overall.value.trim()){ctx.message('Bitte die beanstandete Bewertung im Gesamtvermerk begründen.',true);return;}if(confirm('Prüfung mit Kommentar an '+reviewer(r.erstBearbeiter||p.erst)+' zurückgeben? Antworten und bisherige Bewertung bleiben erhalten.'))submit('korrektur',()=>({notiz:overall.value,zurueck:true}));}));
  }
- let overridePanel=null,overrideSave=null,overrideReturn=null;
+ let overridePanel=null,overrideSave=null,overrideReturn=null,overrideOriginal=null;
  function activateOverride(goToQuestion=false){
-  if(!override)return;mode='override';overridePanel.open=true;overrideSave.disabled=false;overrideReturn.disabled=false;ctx.dirty();renderQuestion();refresh();
+  if(!override)return;if(mode!=='override')overrideOriginal=draft.map(d=>({...d}));mode='override';overridePanel.open=true;overrideSave.disabled=false;overrideReturn.disabled=false;ctx.dirty();renderQuestion();refresh();
   if(goToQuestion)content.scrollIntoView({block:'start',behavior:'smooth'});
  }
  if(override){
@@ -153,7 +153,7 @@ function render(host,r,ctx){
   },'p');
   overrideSave=btn('Nur Berichtigung speichern',()=>submit('berichtigen',()=>correctionPayload(false)));
   overrideSave.disabled=true;overrideReturn.disabled=true;
-  d.append(btn('Berichtigungsmodus aktivieren',()=>activateOverride(true)),overrideReturn,overrideSave);
+  d.append(btn('Berichtigungsmodus aktivieren',()=>activateOverride(true)),overrideReturn,overrideSave,btn('Berichtigungsmodus verlassen',()=>{if(mode!=='override')return;if(!confirm('Ungespeicherte Leitungsänderungen verwerfen?'))return;overrideOriginal?.forEach((value,i)=>Object.assign(draft[i],value));mode='normal';overrideSave.disabled=true;overrideReturn.disabled=true;why.value='';renderQuestion();refresh();}));
   if(p.status!=='abgegeben')d.append(btn('Korrektur ohne Bewertungsänderung erneut öffnen',()=>{if(!why.value.trim()){ctx.message('Begründung erforderlich.',true);return;}if(confirm('Erst- und Zweitkorrektur erneut öffnen? Freigegebene Ergebnisse werden vorübergehend verborgen.'))submit('wiedereroeffnen',()=>({notiz:why.value}));}));
   bottom.append(d);
  }
