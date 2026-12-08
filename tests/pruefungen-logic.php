@@ -120,3 +120,13 @@ assertExam(!IDV\pruefungLoeschenDarf(['rolle'=>'Administrator'],['status'=>'annu
 
 $hilfe=IDV\pruefungHilfeFragen([['typ'=>'text','titel'=>'Frage','muster'=>'Lösung','richtig'=>[0],'feedback'=>'intern','antworten'=>['privat']]])[0];
 assertExam($hilfe['muster']==='Lösung'&&$hilfe['richtig']===[0]&&$hilfe['feedback']==='intern'&&!isset($hilfe['antworten']),'private live support includes solutions but not candidate answers');
+
+// DGL / theory handoff: explicit target, no fallback to admin, actual reviewer receives returns.
+foreach(['dgl','pm','pk'] as $art){
+ $p=['art'=>$art,'erst'=>10,'zweit'=>1,'status'=>'erstkorrigiert','protokoll'=>[['aktion'=>'korrektur','stufe'=>'erst','user'=>12,'bewertung'=>[]]]];
+ assertExam(IDV\pruefungZweitZielGueltig(20,12,10),'explicit second reviewer '.$art);
+ foreach([null,0,10,12,'20'] as $invalid)assertExam(!IDV\pruefungZweitZielGueltig($invalid,12,10),'invalid handoff '.$art);
+ assertExam(IDV\pruefungRueckgabeZuteilung($p,20)===['erst'=>12,'zweit'=>20],'return to actual first reviewer and retain returning second '.$art);
+ $p['zweit']=20;assertExam(IDV\pruefungKorrekturRechte($p,20,false)['zweit'],'selected reviewer can correct '.$art);
+ assertExam(!IDV\pruefungKorrekturRechte($p,1,false)['zweit'],'old reviewer no longer assigned '.$art);
+}
