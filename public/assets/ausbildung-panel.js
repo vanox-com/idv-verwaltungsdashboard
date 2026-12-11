@@ -337,8 +337,8 @@ function updateVoteForm(){
  el('#voteNoteLabel').textContent=mustNote?'Bemerkung / Begründung (Pflicht bei Nein)':'Bemerkung (optional)';
 }
 function trainers(){
- let out='<div class="card"><div class="flex space"><div><h2>Ausbilderteam</h2><p class="muted">Kompetenzen, Funktionen und getrennte Zugänge</p></div>'+(data.leitung?'<button data-action="new-trainer" class="primary">+ Ausbilder anlegen</button>':'')+'</div><div class="tablewrap"><table><thead><tr><th>DN</th><th>Name</th><th>Kürzel</th><th>Rang</th><th>Funktion / Stimmgewicht</th><th>Module</th><th></th></tr></thead><tbody>'+
- data.ausbilder.map(t=>'<tr><td>'+esc(t.dienstnummer)+'<br><small>Login: '+esc(t.login_dienstnummer||'—')+'</small></td><td><b>'+esc(t.name)+'</b></td><td>'+esc(t.kuerzel)+'</td><td>'+esc(t.rang)+'</td><td>'+esc(t.funktion)+'<br><small>Gewicht '+Number(t.gewicht)+'</small></td><td>'+json(t.kompetenzen).map(x=>'<span class="pill">'+esc(x)+'</span>').join(' ')+'</td><td>'+(data.leitung?'<button class="compact" data-action="edit-trainer" data-id="'+t.id+'">Bearbeiten</button> <button class="compact danger" data-action="remove-trainer" data-id="'+t.id+'">Zugang entziehen</button>':'')+'</td></tr>').join('')+
+ let out='<div class="card"><div class="flex space"><div><h2>Ausbilderteam</h2><p class="muted">Kompetenzen, Funktionen und getrennte Zugänge</p></div>'+(data.leitung?'<button data-action="new-trainer" class="primary">+ Ausbilder anlegen</button>':'')+'</div><div class="tablewrap"><table><thead><tr><th>DN</th><th>Name</th><th>Kürzel</th><th>Dienstgrad</th><th>Funktion / Stimmgewicht</th><th>Module</th><th></th></tr></thead><tbody>'+
+ data.ausbilder.map(t=>'<tr><td>'+esc(t.dienstnummer)+'<br><small>Login: '+esc(t.login_dienstnummer||'—')+'</small></td><td><b>'+esc(t.name)+'</b></td><td>'+esc(t.kuerzel)+'</td><td>'+esc(t.rang||'—')+(t.rang_synchronisiert===false?'<br><small class="muted">Gespeichert · Personalzuordnung fehlt</small>':'')+'</td><td>'+esc(t.funktion)+'<br><small>Gewicht '+Number(t.gewicht)+'</small></td><td>'+json(t.kompetenzen).map(x=>'<span class="pill">'+esc(x)+'</span>').join(' ')+'</td><td>'+(data.leitung?'<button class="compact" data-action="edit-trainer" data-id="'+t.id+'">Bearbeiten</button> <button class="compact danger" data-action="remove-trainer" data-id="'+t.id+'">Zugang entziehen</button>':'')+'</td></tr>').join('')+
  '</tbody></table></div></div>';
  if(editing?.type==='trainer')out+=trainerForm(editing.id?data.ausbilder.find(t=>Number(t.id)===editing.id):null);
  return out;
@@ -364,7 +364,7 @@ function trainerForm(t){
  '<label>Dienstnummer<input name="dienstnummer" required maxlength="32" value="'+esc(t?.dienstnummer||chosen?.dienstnummer||'')+'" readonly></label>'+
  '<label>Name<input name="name" required maxlength="180" value="'+esc(t?.name||chosen?.name||'')+'" '+(!t?'readonly':'')+'></label>'+
  '<label>Kürzel<input name="kuerzel" maxlength="16" required value="'+esc(t?.kuerzel||chosen?.kuerzel||'')+'" '+(!t?'readonly':'')+'></label>'+
- '<label>Rang<input name="rang" maxlength="120" value="'+esc(t?.rang||chosen?.rang||'')+'" '+(!t?'readonly':'')+'></label>'+
+  '<label>Dienstgrad<input name="rang" maxlength="120" value="'+esc(t?.rang||chosen?.rang||'')+'" readonly><small>'+(t?.rang_synchronisiert===false?'Gespeicherter Rang · keine eindeutige aktuelle Personalzuordnung':'Automatisch aus der Personalakte übernommen')+'</small></label>'+
  '<label>Funktion<select name="funktion">'+funcs.map(x=>'<option '+(x===(t?.funktion||'Ausbilder auf Probe')?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>'+
  '<label>Eintritt in die Ausbildungsabteilung<input name="eintritt" type="date" '+(!t?'required':'')+' value="'+esc((t?.eintritt||'').slice(0,10))+'"></label>'+
  '<label>E-Mail<input type="email" name="email" maxlength="254" '+(!t?'required':'')+' value="'+esc(t?.email||chosen?.email||'')+'" '+(!t&&chosen?.email?'readonly':'')+'><small id="trainerEmailHint">'+(!t&&chosen?.email?'Aus Personalstamm übernommen.':'Falls nicht hinterlegt, bitte selbst eingeben.')+'</small></label>'+
@@ -658,7 +658,7 @@ shadow.addEventListener('change',e=>{
 
 load();
 const refreshTimer=setInterval(()=>{
- if(host.isConnected && document.visibilityState==='visible' && !busy && !editing && !selected && !(tab==='unterricht'&&(el('#lessonParticipant')?.value||el('#lessonCreateForm')?.contains(shadow.activeElement)||el('#roomLog')?.contains(shadow.activeElement))) && ['uebersicht','monitore','unterricht'].includes(tab))
+ if(host.isConnected && document.visibilityState==='visible' && !busy && !editing && !selected && !(tab==='unterricht'&&(el('#lessonParticipant')?.value||el('#lessonCreateForm')?.contains(shadow.activeElement)||el('#roomLog')?.contains(shadow.activeElement))) && ['uebersicht','monitore','unterricht','ausbilder'].includes(tab))
    void load();
 },25000);
 const selectedTimer=setInterval(()=>{

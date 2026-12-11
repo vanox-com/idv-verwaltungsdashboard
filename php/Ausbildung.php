@@ -240,9 +240,34 @@ function ausbildungPruefeRevision(array $a,$version): void {
     if(!is_int($version)||$version!==(int)$a['revision'])
         fail(409,'Datensatz wurde zwischenzeitlich geändert. Bitte neu laden.');
 }
+/** Resolve current police rank from personnel, never from the original profile snapshot.
+ * Protect against reused service numbers. Legacy non-AUS accounts require a matching name.
+ */
+function ausbildungTrainerRangJoin(): string {
+    return " LEFT JOIN personal p ON a.dienstnummer REGEXP '^[0-9]{1,8}$'
+        AND p.personalnummer=CAST(a.dienstnummer AS UNSIGNED)
+        AND p.administrativ_geloescht_am IS NULL
+        AND p.status<>'Gekündigt'
+        AND (
+            (UPPER(u.dienstnummer) REGEXP '^AUS-[0-9]{1,8}$'
+                AND CAST(SUBSTRING(u.dienstnummer,5) AS UNSIGNED)=p.personalnummer)
+            OR LOWER(TRIM(a.name))=LOWER(TRIM(CONCAT_WS(' ',TRIM(p.vorname),TRIM(p.nachname))))
+        )
+        AND NOT EXISTS(SELECT 1 FROM personalnummer_neubelegungen h
+            WHERE h.personalnummer=p.personalnummer AND h.zeit>=u.erstellt) ";
+}
+function ausbildungTrainerAktuellerRang(array $row): array {
+    $rank=trim((string)($row['personal_rang']??''));
+    $row['rang_synchronisiert']=$rank!=='';
+    if($row['rang_synchronisiert'])$row['rang']=$rank;
+    unset($row['personal_rang']);
+    return $row;
+}
 function ausbildungTrainer(array $u): ?array {
-    $rows=sql('SELECT * FROM ausbildung_ausbilder WHERE user_id=? AND aktiv=1 LIMIT 1',[(int)$u['id']]);
-    return $rows[0]??null;
+    $rows=sql("SELECT a.*,p.dienstgrad AS personal_rang FROM ausbildung_ausbilder a
+        JOIN users u ON u.id=a.user_id".ausbildungTrainerRangJoin().
+        'WHERE a.user_id=? AND a.aktiv=1 LIMIT 1',[(int)$u['id']]);
+    return $rows?ausbildungTrainerAktuellerRang($rows[0]):null;
 }
 function ausbildungDarfModul(array $u,string $code): void {
     if(!sql('SELECT 1 FROM ausbildung_module WHERE code=? AND aktiv=1',[$code]))
@@ -490,8 +515,10 @@ function dispatchAusbildung(array $u,string $method,string $uri): bool {
     if($method==='GET'&&$uri==='/api/ausbildung/bootstrap'){
         $leitung=ausbildungLeitung($u);
         $module=sql('SELECT code,laufbahn,titel FROM ausbildung_module WHERE aktiv=1 ORDER BY laufbahn,sortierung');
-        $trainers=sql('SELECT a.*,u.gesperrt,u.rolle,u.dienstnummer AS login_dienstnummer FROM ausbildung_ausbilder a JOIN users u ON u.id=a.user_id WHERE a.aktiv=1 ORDER BY a.name');
+        $trainers=sql("SELECT a.*,u.gesperrt,u.rolle,u.dienstnummer AS login_dienstnummer,p.dienstgrad AS personal_rang
+            FROM ausbildung_ausbilder a JOIN users u ON u.id=a.user_id".ausbildungTrainerRangJoin().'WHERE a.aktiv=1 ORDER BY a.name');
         foreach($trainers as &$t){
+            $t=ausbildungTrainerAktuellerRang($t);
             $t['gewicht']=ausbildungStufe((string)$t['funktion']);
             if(!$leitung)unset($t['email'],$t['notiz']);
         }
@@ -574,8 +601,8 @@ function dispatchAusbildung(array $u,string $method,string $uri): bool {
         if($method==='PATCH'){
             $v=ausbildungTrainerInput(body());
             if($target===(int)$u['id'])fail(400,'Eigenes Leitungsprofil hier nicht bearbeiten');
-            sql('UPDATE ausbildung_ausbilder SET name=?,kuerzel=?,rang=?,funktion=?,eintritt=?,email=?,notiz=?,gewicht=?,kompetenzen=?,revision=revision+1,aktualisiert=UTC_TIMESTAMP(6) WHERE id=?',
-                [$v['name'],$v['kuerzel'],$v['rang'],$v['funktion'],$v['beginn'],$v['email'],$v['notiz'],
+            sql('UPDATE ausbildung_ausbilder SET name=?,kuerzel=?,funktion=?,eintritt=?,email=?,notiz=?,gewicht=?,kompetenzen=?,revision=revision+1,aktualisiert=UTC_TIMESTAMP(6) WHERE id=?',
+                [$v['name'],$v['kuerzel'],$v['funktion'],$v['beginn'],$v['email'],$v['notiz'],
                  ausbildungStufe($v['funktion']),json_encode($v['kompetenzen'],JSON_THROW_ON_ERROR),$id]);
             auditAction($u,'Ausbilderprofil geändert: ID '.$id);
             respond(200,['ok'=>true]);

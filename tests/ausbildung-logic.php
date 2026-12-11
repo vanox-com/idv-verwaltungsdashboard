@@ -122,3 +122,12 @@ $pmModules=IDV\ausbildungDirektPmStatus(IDV\ausbildungStatus('PMA',$modules,$mod
 checkAus($pmModules['moduleAbgeschlossen']&&!$pmModules['bereit']&&!$pmModules['rsaPflicht']&&$pmModules['status']==='PM-Module abgeschlossen','direct PM modules only');
 $pmOpen=IDV\ausbildungDirektPmStatus(IDV\ausbildungStatus('PMA',$modules,[],[],false));
 checkAus(!$pmOpen['moduleAbgeschlossen']&&!$pmOpen['bereit'],'direct PM missing modules');
+
+// Rank is read from the personnel record; a promotion never changes training rights.
+$trainer=['rang'=>'Polizeiobermeister','personal_rang'=>'Polizeihauptmeister','funktion'=>'Ausbilder auf Probe','gewicht'=>0.5,'kompetenzen'=>'["PM.1"]'];
+$live=IDV\ausbildungTrainerAktuellerRang($trainer);
+checkAus($live['rang']==='Polizeihauptmeister'&&$live['rang_synchronisiert']===true,'current personnel rank overrides snapshot');
+checkAus($live['funktion']===$trainer['funktion']&&$live['gewicht']===$trainer['gewicht']&&$live['kompetenzen']===$trainer['kompetenzen'],'promotion leaves training role and permissions unchanged');
+$live=IDV\ausbildungTrainerAktuellerRang(array_replace($trainer,['personal_rang'=>null]));
+checkAus($live['rang']==='Polizeiobermeister'&&$live['rang_synchronisiert']===false,'unlinked trainer keeps labelled snapshot');
+checkAus(str_contains(IDV\ausbildungTrainerRangJoin(),'h.zeit>=u.erstellt'),'reused DN guarded');
