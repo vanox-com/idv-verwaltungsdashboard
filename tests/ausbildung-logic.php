@@ -131,3 +131,12 @@ checkAus($live['funktion']===$trainer['funktion']&&$live['gewicht']===$trainer['
 $live=IDV\ausbildungTrainerAktuellerRang(array_replace($trainer,['personal_rang'=>null]));
 checkAus($live['rang']==='Polizeiobermeister'&&$live['rang_synchronisiert']===false,'unlinked trainer keeps labelled snapshot');
 checkAus(str_contains(IDV\ausbildungTrainerRangJoin(),'h.zeit>=u.erstellt'),'reused DN guarded');
+
+// Shared module permissions for bootstrap, participant selection and room creation.
+$active=['PM.0','PM.1','PK.1','WB'];
+checkAus(IDV\ausbildungUnterrichtsCodes(true,null,$active)===$active,'lead all active modules');
+checkAus(IDV\ausbildungUnterrichtsCodes(false,null,$active)===[],'missing profile does not grant modules');
+checkAus(IDV\ausbildungUnterrichtsCodes(false,['kompetenzen'=>'[]'],$active)===[],'empty competencies do not grant modules');
+checkAus(IDV\ausbildungUnterrichtsCodes(false,['kompetenzen'=>'{"PM.1":true}'],$active)===[],'malformed competencies fail closed');
+checkAus(IDV\ausbildungUnterrichtsCodes(false,['kompetenzen'=>'["PM.1","PM.1","PK.2"]'],$active)===['PM.1'],'only assigned active modules, no duplicates');
+checkAus(IDV\ausbildungUnterrichtsCodes(false,['kompetenzen'=>'["PK.1","WB"]'],$active)===['PK.1','WB'],'regular trainer PK and WB permissions');

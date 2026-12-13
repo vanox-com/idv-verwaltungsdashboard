@@ -39,19 +39,15 @@ function unterrichtClient(array $input): string {
 }
 /** Snapshot the assigned person's name and service number, not a mutable DN reference. */
 function unterrichtTeilnehmerListe(array $u): array {
-    $trainer=ausbildungTrainer($u);
-    $codes=json_decode((string)($trainer['kompetenzen']??'[]'),true);
-    $codes=is_array($codes)?$codes:[];
-    if(ausbildungLeitung($u))$codes=array_column(sql("SELECT code FROM ausbildung_module WHERE aktiv=1"),'code');
-    $wb=in_array('WB',$codes,true);$pm=false;$pk=false;
-    foreach($codes as $code){if(str_starts_with((string)$code,'PM.'))$pm=true;if(str_starts_with((string)$code,'PK.'))$pk=true;}
+    $codes=ausbildungUnterrichtsFreigaben($u)['codes'];
+    if(!$codes)return [];
     $result=[];
     foreach(ausbildungPersonalZeilen() as $p){
         if(!in_array($p['status'],['Aktiv','Abgemeldet'],true))continue;
         $nr=(int)$p['personalnummer'];$name=trim((string)$p['vorname'].' '.(string)$p['nachname']);
         if($nr<1||$name===''||trim((string)$p['vorname'])===''||trim((string)$p['nachname'])===''||in_array(trim((string)$p['vorname']),['-','–'],true)||in_array(trim((string)$p['nachname']),['-','–'],true))continue;
         $track=ausbildungDirektPm($p)?'PM':ausbildungPersonalLaufbahn((string)$p['dienstgrad']);
-        if(!$wb&&!((in_array($track,['PMA','PM'],true)&&$pm)||(in_array($track,['PKA','KKA'],true)&&$pk)))continue;
+        if(!array_filter($codes,static fn($code)=>unterrichtTeilnehmerPasst($code,$track)))continue;
         $result[]=['key'=>ausbildungPersonalQuelle($nr,(int)$p['belegungen']),'dn'=>$nr,'name'=>$name,'laufbahn'=>$track];
     }
     return $result;

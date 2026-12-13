@@ -269,13 +269,54 @@ function ausbildungTrainer(array $u): ?array {
         'WHERE a.user_id=? AND a.aktiv=1 LIMIT 1',[(int)$u['id']]);
     return $rows?ausbildungTrainerAktuellerRang($rows[0]):null;
 }
+/** An existing police login with explicit training access can use the same
+ * person's active AUS teaching profile. Never infer identity by name alone,
+ * inherit a disabled account, or grant any training/leadership rights here.
+ */
+function ausbildungUnterrichtsProfil(array $u): ?array {
+    $own=ausbildungTrainer($u);
+    if($own)return $own;
+    if(in_array($u['rolle']??'',['Ausbilder','Ausbildungsleitung'],true)
+        ||!preg_match('/^[0-9]{1,8}$/D',(string)($u['dienstnummer']??''))
+        ||(int)(rights($u)['ausbildung']??0)<1)return null;
+    $rows=sql("SELECT a.* FROM ausbildung_ausbilder a
+        JOIN users trainer ON trainer.id=a.user_id
+        JOIN users police ON police.id=?
+        JOIN personal p ON p.personalnummer=CAST(police.dienstnummer AS UNSIGNED)
+            AND p.administrativ_geloescht_am IS NULL
+            AND p.status IN ('Aktiv','Abgemeldet','Inaktiv','Suspendiert')
+        WHERE a.aktiv=1 AND trainer.rolle='Ausbilder' AND trainer.gesperrt=0
+            AND police.gesperrt=0 AND police.dienstnummer REGEXP '^[0-9]{1,8}$'
+            AND a.dienstnummer REGEXP '^[0-9]{1,8}$'
+            AND CAST(a.dienstnummer AS UNSIGNED)=p.personalnummer
+            AND UPPER(trainer.dienstnummer) REGEXP '^AUS-[0-9]{1,8}$'
+            AND CAST(SUBSTRING(trainer.dienstnummer,5) AS UNSIGNED)=p.personalnummer
+            AND TRIM(COALESCE(p.vorname,''))<>'' AND TRIM(COALESCE(p.nachname,''))<>''
+            AND LOWER(TRIM(police.anzeigename))=LOWER(TRIM(CONCAT_WS(' ',TRIM(p.vorname),TRIM(p.nachname))))
+            AND LOWER(TRIM(trainer.anzeigename))=LOWER(TRIM(CONCAT_WS(' ',TRIM(p.vorname),TRIM(p.nachname))))
+            AND NOT EXISTS(SELECT 1 FROM personalnummer_neubelegungen h
+                WHERE h.personalnummer=p.personalnummer AND (h.zeit>=police.erstellt OR h.zeit>=trainer.erstellt))
+        LIMIT 2",[(int)$u['id']]);
+    return count($rows)===1?$rows[0]:null;
+}
+function ausbildungUnterrichtsCodes(bool $leitung,?array $trainer,array $active): array {
+    if($leitung)return array_values($active);
+    $allowed=json_decode((string)($trainer['kompetenzen']??'[]'),true);
+    if(!is_array($allowed)||!array_is_list($allowed))return [];
+    return array_values(array_filter($active,static fn($code)=>in_array($code,$allowed,true)));
+}
+function ausbildungUnterrichtsFreigaben(array $u,?array $module=null): array {
+    ausbildungRecht($u);
+    $leitung=ausbildungLeitung($u);
+    $trainer=$leitung?null:ausbildungUnterrichtsProfil($u);
+    $active=array_column($module??sql('SELECT code FROM ausbildung_module WHERE aktiv=1 ORDER BY sortierung,code'),'code');
+    $codes=ausbildungUnterrichtsCodes($leitung,$trainer,$active);
+    return ['codes'=>$codes,'grund'=>$leitung||$codes?null:(!$trainer?'profil_fehlt':'module_fehlen')];
+}
 function ausbildungDarfModul(array $u,string $code): void {
     if(!sql('SELECT 1 FROM ausbildung_module WHERE code=? AND aktiv=1',[$code]))
         fail(400,'Dieses Unterrichtsthema ist nicht aktiv');
-    if(ausbildungLeitung($u))return;
-    $trainer=ausbildungTrainer($u);
-    $allowed=json_decode((string)($trainer['kompetenzen']??'[]'),true);
-    if(!$trainer||!is_array($allowed)||!in_array($code,$allowed,true))
+    if(!in_array($code,ausbildungUnterrichtsFreigaben($u)['codes'],true))
         fail(403,'Dieses Modul ist nicht für dich freigegeben');
 }
 function ausbildungKompetenzen($value): array {
@@ -534,10 +575,10 @@ function dispatchAusbildung(array $u,string $method,string $uri): bool {
         }
         $materials=sql('SELECT id,modul_code,titel,typ,url,public_aktiv,CASE WHEN dateipfad IS NULL THEN 0 ELSE 1 END AS datei FROM ausbildung_materialien WHERE aktiv=1 ORDER BY modul_code,titel');
         $materials=ausbildungAktuelleMateriallinks($materials);
-        $me=ausbildungTrainer($u);
+        $freigaben=ausbildungUnterrichtsFreigaben($u,$module);
+        $kompetenzen=$freigaben['codes'];
         if(!$leitung){
             $trainers=[];
-            $kompetenzen=json_decode((string)($me['kompetenzen']??'[]'),true)??[];
             $materials=array_values(array_filter($materials,fn($m)=>in_array($m['modul_code'],$kompetenzen,true)
                 &&preg_match('#^https://docs\.google\.com/presentation/#D',(string)$m['url'])));
         }
@@ -557,7 +598,7 @@ function dispatchAusbildung(array $u,string $method,string $uri): bool {
             'ausbilderKandidaten'=>$trainerCandidates,'ausbilderKandidatenFehler'=>$trainerCandidatesError,
             'unterrichtBereit'=>ausbildungSchemaStatus()['unterrichtBereit'],
             'stimmenDetailsBereit'=>ausbildungStimmenDetailsVerfuegbar(),'dglBereit'=>ausbildungDglSchemaBereit(),
-            'eigeneKompetenzen'=>json_decode((string)($me['kompetenzen']??'[]'),true)??[]]);
+            'eigeneKompetenzen'=>$kompetenzen,'unterrichtFreigabeGrund'=>$freigaben['grund']]);
     }
     if($uri==='/api/ausbildung/ausbilder'&&$method==='POST'){
         ausbildungRecht($u,2);

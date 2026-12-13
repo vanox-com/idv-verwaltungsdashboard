@@ -142,3 +142,7 @@ const deckSource=readFileSync('php/AusbildungDecks.php','utf8');
 for(const id of ['10N4qSdER6y7qLKGPlDf4qFQI7fDi1lc8eWIBvgYC75U','1OF_AHUD5lPD2yxlUCTuBv-Qja7Pbz_2MNqujqOTkISM','1AqXgOrLXX7dogqjQEbS10qaqdEyglpno60WQ00a6a_I'])if(!deckSource.includes(id))throw Error('Missing updated Weiterbildung '+id);
 if(!deckSource.includes('ausbildung_decks_v20261127')||!deckSource.includes('FOR UPDATE'))throw Error('One-time safe seed marker missing');
 if(!embedded.includes('data-action="edit-material"')||!embedded.includes("method:id?'PATCH':'POST'"))throw Error('Direct editing of material links missing');
+
+const lessonFits=new Function(embedded.match(/const lessonParticipantFits=.*?;/)[0]+'return lessonParticipantFits;')();
+for(const [code,track,expected] of [['PM.1','PMA',true],['PM.1','PM',true],['PM.1','PKA',false],['PK.1','KKA',true],['PK.1','PM',false],['WB',null,true]])if(lessonFits(code,track)!==expected)throw Error('Incorrect classroom participant filter '+code+'/'+track);
+if(!embedded.includes('unterrichtLadefehler')||!embedded.includes('unterrichtFreigabeGrund'))throw Error('Classroom errors must not be silently swallowed');
