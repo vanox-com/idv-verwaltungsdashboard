@@ -11,10 +11,34 @@ const target={isConnected:true,contains:()=>false,animate:(f,o)=>{frames.push({f
 window.IDVMotion.begin(target);window.IDVMotion.begin(target);
 assert.equal(callbacks.size,1,'rapid navigation cancels pending frame');
 for(const fn of callbacks.values())fn();
-assert.equal(frames.length,1);assert.ok(frames[0].o.duration<=200);assert.ok(frames[0].f[0].opacity>=.8);
+assert.equal(frames.length,1);assert.ok(frames[0].o.duration<=280);assert.ok(frames[0].f[0].opacity>=.8);
 window.IDVMotion.set(false);window.IDVMotion.play(target);assert.equal(frames.length,1,'disabled motion');
 const panel=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
 assert.ok(panel.includes('menu.dataset.structure===signature'));
 const training=readFileSync(new URL('../public/assets/ausbildung-panel.js',import.meta.url),'utf8');
 assert.ok(training.includes('JSON.stringify(data)===JSON.stringify(next)'));assert.ok(training.includes('revision!==loadRevision'));
 console.log('Panel: short single transitions, navigation reuse and guarded refresh OK');
+
+let updates=0,skips=0;const deferred=[];
+document.startViewTransition=callback=>{
+ let resolve;const finished=new Promise(r=>resolve=r);
+ const v={callback,resolve,finished,skipTransition(){skips++;resolve();}};
+ deferred.push(v);return v;
+};
+const workspace={id:'inhalt',isConnected:true,scrollHeight:900,clientWidth:1000,contains:()=>false,setAttribute(){},removeAttribute(){},animate:target.animate};
+window.IDVMotion.set(true);
+window.IDVMotion.swap(workspace,()=>{updates+=1});
+window.IDVMotion.swap(workspace,()=>{updates+=10});
+deferred[0].callback();deferred[1].callback();deferred[1].callback();
+assert.equal(updates,10,'superseded navigation never renders stale content');
+assert.equal(skips,1);
+deferred[1].resolve();await Promise.resolve();
+assert.equal(document.documentElement.dataset.panelSwap,undefined,'snapshot styling cleaned up');
+workspace.scrollHeight=10000;
+window.IDVMotion.swap(workspace,()=>{updates+=100});
+assert.equal(updates,110,'large views update synchronously');
+assert.equal(deferred.length,2,'no large snapshot');
+window.IDVMotion.set(false);
+window.IDVMotion.swap(workspace,()=>{updates+=1000});
+assert.equal(updates,1110,'disabled motion still renders');
+console.log('Native crossfade, cancellation and large-view fallback OK');

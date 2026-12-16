@@ -2,22 +2,38 @@
 #panelMotionToggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-height:32px;padding:5px 9px;border-radius:8px;font-size:11px;white-space:nowrap;line-height:1.2;color:var(--txt);background:var(--panel);border:1px solid var(--line)}
 #panelMotionToggle svg{width:15px;height:15px;flex:none}
 #panelMotionToggle[aria-pressed="false"]{opacity:.7}
-html[data-panel-motion="on"] #app :is(button,a,input,select,textarea,summary){transition:background-color 120ms ease,border-color 120ms ease,color 120ms ease}
-html[data-panel-motion="on"] #app :is(.forms-applicant,.forms-item,.forms-tabs button,.exam-countdown,.review-question-grid button){transition:background-color 120ms ease,border-color 120ms ease,color 120ms ease}
+html[data-panel-motion="on"] #app :is(button,a,input,select,textarea,summary){transition:background-color 200ms cubic-bezier(.22,1,.36,1),border-color 200ms ease,color 180ms ease}
+html[data-panel-motion="on"] #app :is(.forms-applicant,.forms-item,.forms-tabs button,.exam-countdown,.review-question-grid button){transition:background-color 200ms cubic-bezier(.22,1,.36,1),border-color 200ms ease,color 180ms ease}
 @media(max-width:600px){#panelMotionToggle{margin-left:auto;padding:6px;min-width:32px}#panelMotionToggle span{display:none}}
 @media(prefers-reduced-motion:reduce){html[data-panel-motion="on"] #app :is(button,a,input,select,textarea,summary){transition:none!important}}
 
-html[data-panel-motion="on"] #app .forms-applicant[open] .forms-applicant-body{animation:idv-open-dossier 180ms cubic-bezier(.2,.7,.25,1)}
-@keyframes idv-open-dossier{from{opacity:.86;translate:0 4px}to{opacity:1;translate:0 0}}
+html[data-panel-motion="on"] #app .forms-applicant[open] .forms-applicant-body{animation:idv-open-dossier 260ms cubic-bezier(.22,1,.36,1)}
+@keyframes idv-open-dossier{from{opacity:.83;translate:0 6px}to{opacity:1;translate:0 0}}
 @media(prefers-reduced-motion:reduce){html[data-panel-motion="on"] #app .forms-applicant[open] .forms-applicant-body{animation:none}}
 
 /* Small feedback, no permanent GPU promotion and no expensive animated shadows. */
 html[data-panel-motion="on"] #app button:not(:disabled):active{opacity:.83}
-html[data-panel-motion="on"] #app .sidebar-gruppe-chevron{transition:transform 150ms ease}
-html[data-panel-motion="on"] dialog[open]{animation:idv-dialog-in 160ms cubic-bezier(.2,.7,.25,1)}
-@keyframes idv-dialog-in{from{opacity:.88}to{opacity:1}}
+html[data-panel-motion="on"] #app .sidebar-gruppe-chevron{transition:transform 240ms cubic-bezier(.22,1,.36,1)}
+html[data-panel-motion="on"] dialog[open]{animation:idv-dialog-in 240ms cubic-bezier(.22,1,.36,1)}
+@keyframes idv-dialog-in{from{opacity:.82;scale:.99;translate:0 5px}to{opacity:1;scale:1;translate:0 0}}
 html[data-panel-visible="no"] #idvThemeParticles .theme-particle,
 html[data-panel-visible="no"][data-design-preset="chem"] body,
 html[data-panel-visible="no"][data-design-preset="chem"] h1,
 html[data-panel-visible="no"][data-design-preset="chem"] h2{animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){html[data-panel-motion="on"] dialog[open]{animation:none!important}}
+
+/* Native crossfade: only the changing content is captured, never the whole page.
+   The final DOM is live immediately after the native snapshot callback. */
+:root[data-panel-swap="on"]{view-transition-name:none}
+:root[data-panel-swap="on"] #inhalt[data-motion-swap="workspace"]{view-transition-name:idv-workspace}
+::view-transition{pointer-events:none}
+::view-transition-group(idv-workspace){animation-duration:280ms;animation-timing-function:cubic-bezier(.22,1,.36,1);animation-name:none}
+::view-transition-image-pair(idv-workspace){isolation:isolate}
+::view-transition-old(idv-workspace),::view-transition-new(idv-workspace){height:auto;object-fit:contain;object-position:top left;mix-blend-mode:normal;animation-fill-mode:both}
+::view-transition-old(idv-workspace){animation: idv-workspace-out 210ms cubic-bezier(.4,0,.2,1) both}
+::view-transition-new(idv-workspace){animation: idv-workspace-in 280ms cubic-bezier(.22,1,.36,1) both}
+@keyframes idv-workspace-out{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-3px)}}
+@keyframes idv-workspace-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){
+ ::view-transition-old(idv-workspace),::view-transition-new(idv-workspace),::view-transition-group(idv-workspace){animation:none!important}
+}
