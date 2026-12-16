@@ -32,7 +32,7 @@ function render(){return markup(current(),ME?.rolle==='Administrator');}
 function apply(v){
  if(!D?.dashboard||!v||!people[v.person]||typeof v.spruch!=='string')return;
  const next=JSON.stringify(v);D.dashboard.figur=v;
- document.querySelectorAll('#inhalt [data-dashboard-figur]').forEach(el=>{if(el.dataset.figurState!==next)el.outerHTML=render();});
+ document.querySelectorAll('#inhalt [data-dashboard-figur], #modernLauncher [data-dashboard-figur]').forEach(el=>{if(el.dataset.figurState!==next)el.outerHTML=render();});
 }
 let timer=null,busy=false,seq=0;
 async function refresh(){
