@@ -330,7 +330,7 @@ html[data-workspace-mode=modern] #modernChrome{
   border:1px solid var(--iv-edge);border-radius:24px;background:var(--iv-float);
   background:color-mix(in srgb,var(--iv-float) 89%,transparent);
   box-shadow:0 14px 45px rgba(0,0,0,.15),inset 0 1px 0 var(--iv-sheen);
-  backdrop-filter:blur(24px) saturate(155%);-webkit-backdrop-filter:blur(24px) saturate(155%);
+  backdrop-filter:blur(12px) saturate(135%);-webkit-backdrop-filter:blur(24px) saturate(155%);
 }
 html[data-workspace-mode=modern][data-portal-mode=hell] #modernChrome{box-shadow:0 12px 36px rgba(44,69,105,.09),inset 0 1px 0 var(--iv-sheen)}
 html[data-workspace-mode=modern] .modern-top{gap:15px;min-height:54px;padding:0 3px 8px}
@@ -447,7 +447,7 @@ html[data-workspace-mode=modern] #inhalt .exam-nav{gap:10px}
 html[data-workspace-mode=modern] #personalDialog[data-modern-record=on] .modern-record-hero{border-radius:21px;background:radial-gradient(ellipse at 90% 0,color-mix(in srgb,var(--acc) 18%,transparent),transparent 65%),var(--iv-solid);box-shadow:inset 0 1px 0 var(--iv-sheen)}
 html[data-workspace-mode=modern] #personalDialog[data-modern-record=on] .modern-record-avatar{background:linear-gradient(140deg,color-mix(in srgb,var(--acc) 62%,#27406b),color-mix(in srgb,var(--acc) 30%,#101b31));color:#fff;border:1px solid #ffffff26;box-shadow:inset 0 1px 0 #ffffff35}
 html[data-workspace-mode=modern] dialog:is(.modern-dialog,#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,.review-handoff-dialog){border-color:var(--iv-edge);border-radius:25px;background:var(--iv-solid);box-shadow:0 30px 100px rgba(0,0,0,.38),inset 0 1px 0 var(--iv-sheen)}
-html[data-workspace-mode=modern] dialog.modern-dialog::backdrop{background:rgba(6,12,24,.56);backdrop-filter:blur(11px) saturate(.8)}
+html[data-workspace-mode=modern] dialog.modern-dialog::backdrop{background:rgba(6,12,24,.56);backdrop-filter:blur(5px) saturate(.9)}
 html[data-workspace-mode=modern][data-portal-mode=hell] dialog.modern-dialog::backdrop{background:rgba(37,54,87,.34)}
 html[data-workspace-mode=modern] .modern-command-dialog{width:min(650px,calc(100vw - 28px));padding:20px 20px 14px;max-height:min(86dvh,740px)}
 html[data-workspace-mode=modern] .modern-dialog-head{gap:12px;margin-bottom:16px}
@@ -464,7 +464,7 @@ html[data-workspace-mode=modern] .modern-customize-dialog .modern-order-row.is-d
 
 /* Dynamic illumination, hover lift, press and spatial transitions. No looping motion. */
 html[data-workspace-mode=modern] :is(.modern-tile,.modern-app-card,.modern-kpi)::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;opacity:0;background:radial-gradient(ellipse at var(--iv-x,50%) var(--iv-y,30%),rgba(var(--group-rgb),.20),transparent 57%)}
-html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-tile,.modern-app-card,.modern-kpi,.modern-launch-search,.modern-pin,.modern-app-link,.modern-profile,.modern-search,.modern-icon-button){transition:transform 300ms var(--iv-ease),border-color 230ms ease,background-color 220ms ease,color 180ms ease,box-shadow 240ms ease}
+html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-tile,.modern-app-card,.modern-kpi,.modern-launch-search,.modern-pin,.modern-app-link,.modern-profile,.modern-search,.modern-icon-button){transition:transform 300ms var(--iv-ease),border-color 230ms ease,background-color 220ms ease,color 180ms ease}
 html[data-workspace-mode=modern][data-panel-motion=on] .modern-groups[data-indicator=on]::before{transition:transform 410ms var(--iv-ease),width 410ms var(--iv-ease)}
 html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-tile,.modern-app-card,.modern-kpi)::after{transition:opacity 240ms ease}
 html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-arrow,.modern-app-arrow,.modern-result-arrow,.modern-empty-arrow){transition:transform 300ms var(--iv-ease),background 180ms ease,color 180ms ease}
@@ -477,8 +477,8 @@ html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-arrow,.modern
 }
 html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-kpi,.modern-launch-search,.modern-app-link,.modern-pin,.modern-search,.modern-icon-button,.modern-profile):active{transform:scale(.97);opacity:1}
 html[data-workspace-mode=modern][data-panel-motion=on] dialog:is(.modern-dialog,#personalDialog,.review-handoff-dialog)[open]{animation:iv-dialog-enter 360ms var(--iv-ease) both}
-html[data-workspace-mode=modern][data-panel-motion=on] dialog.modern-dialog[open]::backdrop{animation:iv-backdrop-enter 260ms ease both}
-@keyframes iv-dialog-enter{from{opacity:.55;transform:translateY(12px) scale(.965)}to{opacity:1;transform:translateY(0) scale(1)}}
+html[data-workspace-mode=modern][data-panel-motion=on] dialog.modern-dialog[open]::backdrop{animation:none}
+@keyframes iv-dialog-enter{from{opacity:.82;transform:translateY(7px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes iv-backdrop-enter{from{opacity:0}to{opacity:1}}
 html[data-workspace-mode=modern][data-panel-motion=off] :is(#modernChrome,#modernLauncher,.modern-dialog) *{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){html[data-workspace-mode=modern] :is(#modernChrome,#modernLauncher,.modern-dialog) *,html[data-workspace-mode=modern] :is(.modern-dialog,#personalDialog,.review-handoff-dialog)[open]{animation:none!important;transition:none!important;scroll-behavior:auto!important}html[data-workspace-mode=modern] :is(.modern-tile,.modern-app-card,.modern-kpi,.modern-launch-search,.modern-pin,.modern-app-link):hover{transform:none!important}}
