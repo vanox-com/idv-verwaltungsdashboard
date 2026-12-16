@@ -132,3 +132,55 @@ html[data-workspace-mode=modern] #personalDialog[data-modern-record=on]{width:mi
 #personalDialog[data-modern-record=on] .pers-detail .item{border:1px solid var(--line);border-radius:13px;padding:13px;background:var(--panel);min-width:0}
 #personalDialog[data-modern-record=on]>.actions{margin-top:20px;padding-top:13px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px}
 @media(max-width:650px){.modern-record-hero{padding:16px;gap:13px}.modern-record-avatar{width:48px;height:48px;font-size:20px;border-radius:14px}.modern-welcome .modern-customize{margin:0}}
+
+/* Modern examination lists. Classic tables and their existing actions remain intact. */
+html[data-workspace-mode=modern] #inhalt .exam-command {
+  border-radius:20px;
+  background:radial-gradient(ellipse at 100% 0, color-mix(in srgb,var(--exam-accent) 12%,transparent),transparent 65%),var(--panel);
+}
+html[data-workspace-mode=modern] #inhalt .exam-heading { padding:clamp(16px,2.4vw,27px); }
+html[data-workspace-mode=modern] #inhalt .exam-kpi { border-radius:16px; }
+html[data-workspace-mode=modern] #inhalt .exam-list-toolbar { padding-bottom:18px; }
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table-wrap { padding:0 clamp(12px,2vw,20px) 20px; overflow:visible; }
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table { display:block; min-width:0!important; width:100%; table-layout:auto; }
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table thead {
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
+}
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody {
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr)); gap:12px;
+}
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody tr {
+  display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); align-content:start; align-items:start;
+  gap:12px; min-width:0; padding:17px; border:1px solid var(--exam-line); border-radius:16px; background:var(--panel); box-shadow:0 4px 14px #0000000c;
+}
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody tr:focus-within {
+  border-color:var(--exam-accent);
+}
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td {
+  display:block; padding:0!important; min-width:0; max-width:none; border:0; background:transparent!important; white-space:normal; overflow-wrap:anywhere; text-align:left;
+}
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:nth-child(1),
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:nth-child(2),
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:nth-child(3),
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:last-child { grid-column:1/-1; }
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:first-child strong { font-size:17px; line-height:1.3; }
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:nth-child(3) { border-top:1px solid var(--exam-line); padding-top:11px!important; }
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:nth-child(3)::before,
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:nth-child(4):nth-last-child(3)::before,
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:nth-child(5):nth-last-child(2)::before {
+  display:block; margin-bottom:5px; font-size:11px; font-weight:650; color:var(--exam-muted);
+}
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:nth-child(3):nth-last-child(4)::before { content:"Fortschritt"; }
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:nth-child(3):nth-last-child(2)::before { content:"Bewertung"; }
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:nth-child(4):nth-last-child(3)::before { content:"Prüfungsende / Restzeit"; }
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:nth-child(5):nth-last-child(2)::before { content:"Tabwechsel"; }
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-meter { height:7px; max-width:none; }
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:last-child {
+  display:flex; flex-wrap:wrap; gap:7px; border-top:1px solid var(--exam-line); padding-top:11px!important; align-self:end;
+}
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:last-child button {
+  min-height:36px; white-space:normal; margin-left:0!important;
+}
+html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:last-child button:first-child {
+  flex:1 1 auto; background:color-mix(in srgb,var(--exam-accent) 12%,var(--panel)); border-color:color-mix(in srgb,var(--exam-accent) 40%,var(--exam-line));
+}

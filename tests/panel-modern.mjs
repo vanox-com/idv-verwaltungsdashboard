@@ -65,3 +65,5 @@ function testRecords(source){
 
 testRecords(readFileSync('public/assets/panel-modern-record.js','utf8'));
 console.log('Modern dossier: tabs, keyboard, permissions and original actions passed');
+
+modern.sync(trainer,'dash');modern.choose('modern');assert.equal(root.dataset.modernExam,'cards');assert.equal(modern.preferences().examCards,true);assert.equal(modern.setPreference('examCards',false),true);assert.equal(root.dataset.modernExam,'list');modern.sync(admin,'dash');modern.choose('modern');assert.equal(root.dataset.modernExam,'cards');modern.sync(trainer,'dash');assert.equal(root.dataset.modernExam,'list');modern.choose('classic');assert.equal(root.dataset.modernExam,'list');assert.equal(modern.setPreference('examCards',true),false);console.log('Modern exams: cards, list, account isolation and classic mode OK');

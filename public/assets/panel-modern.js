@@ -11,7 +11,7 @@ const descriptions={
  verwaltung:'System, Rechte und Organisation.'
 };
 const colors={uebersicht:'119,161,239',personal:'102,173,237',organisation:'170,149,240',vorgaenge:'239,172,111',ausbildung:'110,201,170',verwaltung:'153,173,206'};
-let account=null,mode='classic',user=null,current='dash',signature='',searchDialog=null,hub=null,favorites=[],recent=[],dashboard={},preferences={personal:'list',metrics:true,recent:true,detail:true};
+let account=null,mode='classic',user=null,current='dash',signature='',searchDialog=null,hub=null,favorites=[],recent=[],dashboard={},preferences={personal:'list',metrics:true,recent:true,detail:true,examCards:true};
 const el=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function identity(u){return u?.id!=null?String(u.id):u?.dienstnummer?'dn:'+String(u.dienstnummer):null}
@@ -25,7 +25,7 @@ function save(id,value){try{if(id)localStorage.setItem(keyPrefix+id,value);retur
 const appDescriptions={pers:'Personalakten, Dienstgrade und Mitarbeiterverwaltung',bef:'Fällige Beförderungen und Rangänderungen',assessment:'Einstellungstests und Wiedereinstieg',dienstzeiten:'Dienststunden, Schichten und Anwesenheit',abm:'Abwesenheiten und Urlaubsübersicht',rout:'Regelmäßige Aufgaben und Rückgaben',statistik:'Entwicklung und Struktur der Mannschaft',chk:'Aufgaben und Checklisten verwalten',texte:'Vorlagen für den Dienstalltag',org:'Organisation und Zuständigkeiten',umfragen:'Abstimmungen erstellen und auswerten',bewerberportal:'Interne Stellen und Bewerbungen',kue:'Kündigungen und Rücknahmen',dis:'Disziplinarische Vorgänge bearbeiten',rl:'Richtlinien und Regelwerk',sperr:'Sperrfristen verwalten',bl:'Blacklist einsehen',ausbildung:'Ausbildungsstand und offene Module', 'ausbildung-pma':'Fortschritt der Polizeimeisteranwärter', 'ausbildung-pka':'Fortschritt im gehobenen Dienst','ausbildung-ausbilder':'Ausbilder und Kompetenzen verwalten','ausbildung-materialien':'Unterlagen und Präsentationen','ausbildung-unterricht':'Unterricht starten und dokumentieren','ausbildung-pruefungen':'Theorie- und Praxisprüfungen','ausbildung-statistik':'Ausbildungsaktivitäten und Ergebnisse',users:'Konten, Rollen und Rechte',design:'Oberfläche und persönliche Gestaltung',system:'Systemoptionen verwalten',backup:'Datensicherungen einsehen',log:'Änderungen nachvollziehen',benachrichtigungen:'Persönliche Hinweise einstellen'};
 const prefKey=()=>keyPrefix+account+':shortcuts';
 function cleanIds(ids,u,limit){const allowed=new Set(permitted(u).map(m=>m[0]));return Array.isArray(ids)?[...new Set(ids.filter(id=>typeof id==='string'&&id!=='dash'&&allowed.has(id)))].slice(0,limit):[];}
-function normalizePreferences(value){return {personal:value?.personal==='cards'?'cards':'list',metrics:value?.metrics!==false,recent:value?.recent!==false,detail:value?.detail!==false};}
+function normalizePreferences(value){return {personal:value?.personal==='cards'?'cards':'list',metrics:value?.metrics!==false,recent:value?.recent!==false,detail:value?.detail!==false,examCards:value?.examCards!==false};}
 function readShortcuts(){let value={};try{value=JSON.parse(localStorage.getItem(prefKey())||'{}')||{}}catch{}favorites=Array.isArray(value.favorites)?value.favorites:[];recent=Array.isArray(value.recent)?value.recent:[];preferences=normalizePreferences(value.preferences);}
 function writeShortcuts(){try{localStorage.setItem(prefKey(),JSON.stringify({favorites,recent,preferences}));}catch{}}
 function refreshShortcuts(){if(mode!=='modern'||!user)return;const gs=groups(user);renderChrome(gs);if(current==='dash'||hub)renderLauncher(gs);}
@@ -49,6 +49,7 @@ function apply(){
  const changed=root.dataset.workspaceMode!==mode;
  root.dataset.workspaceMode=mode;
  root.dataset.modernPersonal=mode==='modern'?preferences.personal:'list';
+ root.dataset.modernExam=mode==='modern'&&preferences.examCards?'cards':'list';
  root.dataset.modernDetail=mode==='modern'&&!preferences.detail?'hidden':'visible';
  const app=el('app'),chrome=el('modernChrome'),launcher=el('modernLauncher');
  // Do not close the classic mobile drawer on ordinary menu redraws.
@@ -169,8 +170,8 @@ function showCustomize(){
  if(searchDialog?.open)searchDialog.close();
  const dialog=document.createElement('dialog');dialog.className='modern-dialog modern-customize-dialog';dialog.setAttribute('aria-label','Arbeitsplatz anpassen');searchDialog=dialog;
  const head=document.createElement('h2');head.textContent='Dein Arbeitsplatz';dialog.append(head);
- const intro=document.createElement('p');intro.textContent='Wähle die Bereiche, die auf deiner Startseite erscheinen sollen. Änderungen gelten nur für dein Konto in diesem Browser.';dialog.append(intro);
- for(const [key,label,desc] of [['metrics','Dienstlage','Kompakte aktuelle Kennzahlen'],['recent','Zuletzt verwendet','Schnellzugriff auf kürzlich geöffnete Funktionen'],['detail','Dashboard-Widgets','Ausführliche bisherige Dienstlage']]){
+ const intro=document.createElement('p');intro.textContent='Wähle die Bereiche und Ansichten für deinen Arbeitsplatz. Änderungen gelten nur für dein Konto in diesem Browser.';dialog.append(intro);
+ for(const [key,label,desc] of [['metrics','Dienstlage','Kompakte aktuelle Kennzahlen'],['recent','Zuletzt verwendet','Schnellzugriff auf kürzlich geöffnete Funktionen'],['detail','Dashboard-Widgets','Ausführliche bisherige Dienstlage'],['examCards','Prüfungen als Karten','Prüfungszentrum und Assessment Center als Karten statt Tabelle']]){
    const row=document.createElement('label');row.className='modern-preference';const text=document.createElement('span');const title=document.createElement('strong');title.textContent=label;const small=document.createElement('small');small.textContent=desc;text.append(title,small);
    const input=document.createElement('input');input.type='checkbox';input.checked=preferences[key];input.addEventListener('change',()=>setPreference(key,input.checked));row.append(text,input);dialog.append(row);
  }
