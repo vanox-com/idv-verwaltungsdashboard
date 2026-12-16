@@ -117,12 +117,13 @@ function revealLauncher(area,previous=new Map()){
  window.requestAnimationFrame(()=>{
   if(!motionAllowed()||area.hidden||!area.isConnected||motionFrames.get(area)!==generation)return;
   let stagger=0;
-  for(const node of area.querySelectorAll('[data-immersive-key]')){
+  const entries=Array.from(area.querySelectorAll('[data-immersive-key]'),node=>({node,r:node.getBoundingClientRect()}));
+  for(const {node,r} of entries){
    if(typeof node.animate!=='function')continue;
-   const r=node.getBoundingClientRect(),old=previous.get(node.dataset.immersiveKey);
+   const old=previous.get(node.dataset.immersiveKey);
    if(!r.width||!r.height||r.bottom<0||r.top>(window.innerHeight||800)+120)continue;
-   if(old){const x=old.left-r.left,y=old.top-r.top;if(Math.abs(x)+Math.abs(y)>3)animateVisual(node,[{transform:`translate(${x}px,${y}px)`},{transform:'translate(0,0)'}],{duration:420,easing:'cubic-bezier(.16,1,.3,1)'});continue;}
-   animateVisual(node,[{opacity:.55,transform:'translateY(16px) scale(.988)'},{opacity:1,transform:'translateY(0) scale(1)'}],{duration:420,delay:Math.min(stagger++*33,165),easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'});
+   if(old){const x=old.left-r.left,y=old.top-r.top;if(Math.abs(x)+Math.abs(y)>3)animateVisual(node,[{transform:`translate(${x}px,${y}px)`},{transform:'translate(0,0)'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'});continue;}
+   animateVisual(node,[{opacity:.86,transform:'translateY(7px)'},{opacity:1,transform:'translateY(0)'}],{duration:420,delay:Math.min(stagger++*12,60),easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'});
   }
  });
 }
@@ -137,19 +138,7 @@ function positionNavigation(){
 }
 function scheduleNavigation(){if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(positionNavigation);}
 window.addEventListener?.('resize',scheduleNavigation,{passive:true});
-// Pointer-following illumination without layout thrashing or permanent animation loops.
-let pointerCard=null,pointerFrame=null,pointerX=0,pointerY=0;
-document.addEventListener('pointermove',e=>{
- if(!motionAllowed()||e.pointerType!=='mouse')return;
- const card=e.target.closest?.('#modernLauncher [data-immersive-key]');if(!card||!card.style)return;
- pointerCard=card;pointerX=e.clientX;pointerY=e.clientY;
- if(pointerFrame!==null)return;
- pointerFrame=window.requestAnimationFrame(()=>{
-  pointerFrame=null;if(!motionAllowed()||!pointerCard?.isConnected)return;
-  const b=pointerCard.getBoundingClientRect();if(!b.width||!b.height)return;
-  pointerCard.style.setProperty('--iv-x',Math.round((pointerX-b.left)/b.width*100)+'%');pointerCard.style.setProperty('--iv-y',Math.round((pointerY-b.top)/b.height*100)+'%');
- });
-},{passive:true});
+// Static hover illumination avoids repainting a gradient on every pointer frame.
 function arrowIcon(){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>';}
 function greeting(){const now=new Date(),hour=Number(new Intl.DateTimeFormat('de-DE',{hour:'numeric',hourCycle:'h23',timeZone:'Europe/Berlin'}).format(now));return {label:hour<5||hour>=18?'Guten Abend':hour<11?'Guten Morgen':'Guten Tag',date:new Intl.DateTimeFormat('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Berlin'}).format(now)};}
 function button(id,label,cls=''){return '<button type="button" class="'+cls+'" data-modern-module="'+esc(id)+'" data-t="'+esc(id)+'">'+navIcon(id)+'<span>'+esc(label)+'</span></button>';}
