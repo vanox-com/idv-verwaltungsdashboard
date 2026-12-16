@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import vm from 'node:vm';
-let drawerResets=0;const storage=new Map(),root={dataset:{},classList:{remove(){drawerResets++}}},document={documentElement:root,getElementById:()=>null,querySelectorAll:()=>[],addEventListener(){}},window={};
+let drawerResets=0;const listeners={},storage=new Map(),root={dataset:{},classList:{remove(){drawerResets++}}},document={documentElement:root,getElementById:()=>null,querySelectorAll:()=>[],addEventListener(type,fn){listeners[type]=fn}},window={};
 const ctx=vm.createContext({document,window,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});
 vm.runInContext(readFileSync('public/assets/panel-navigation.js','utf8')+'\n'+readFileSync('public/assets/panel-modern.js','utf8'),ctx);
 const modern=window.IDVModern,trainer={id:1,rolle:'Ausbilder',rechte:{ausbildung:1}},admin={id:2,rolle:'Administrator',rechte:{pers:2,ausbildung:2,dash:1}};
@@ -67,3 +67,63 @@ testRecords(readFileSync('public/assets/panel-modern-record.js','utf8'));
 console.log('Modern dossier: tabs, keyboard, permissions and original actions passed');
 
 modern.sync(trainer,'dash');modern.choose('modern');assert.equal(root.dataset.modernExam,'cards');assert.equal(modern.preferences().examCards,true);assert.equal(modern.setPreference('examCards',false),true);assert.equal(root.dataset.modernExam,'list');modern.sync(admin,'dash');modern.choose('modern');assert.equal(root.dataset.modernExam,'cards');modern.sync(trainer,'dash');assert.equal(root.dataset.modernExam,'list');modern.choose('classic');assert.equal(root.dataset.modernExam,'list');assert.equal(modern.setPreference('examCards',true),false);console.log('Modern exams: cards, list, account isolation and classic mode OK');
+
+const launcher={dataset:{},innerHTML:'',hidden:false,get childElementCount(){return this.innerHTML?1:0},replaceChildren(){this.innerHTML=''}};
+document.getElementById=id=>id==='modernLauncher'?launcher:null;
+Object.assign(admin.rechte,{bef:2,rout:2,dis:2});
+const summary={aktiv:42,faelligeBef:5,offeneRueckgaben:3,disziplinFaelle:2};
+const order=()=>Array.from(modern.preferences().widgetOrder),metricOrder=()=>Array.from(modern.preferences().metricOrder);
+modern.sync(admin,'dash',summary);modern.choose('modern');
+assert.deepEqual(order(),['metrics','favorites','recent','workspaces']);
+assert.match(launcher.innerHTML,/Aktive Beschäftigte/);
+assert.equal(modern.moveWidget('widgetOrder','workspaces','metrics'),true);
+assert.deepEqual(order(),['workspaces','metrics','favorites','recent']);
+assert.ok(launcher.innerHTML.indexOf('<h2>Arbeitsbereiche</h2>')<launcher.innerHTML.indexOf('class="modern-kpi-grid"'),'launcher follows saved widget order');
+assert.equal(modern.moveWidget('widgetOrder','unknown','metrics'),false);
+assert.equal(modern.setPreference('showFavorites',false),true);assert.doesNotMatch(launcher.innerHTML,/<h2>Meine Favoriten<\/h2>/);
+assert.equal(modern.moveWidget('metricOrder','dis','pers'),true);assert.equal(metricOrder()[0],'dis');
+assert.ok(launcher.innerHTML.indexOf('Disziplinarfälle')<launcher.innerHTML.indexOf('Aktive Beschäftigte'),'metric order applied to cards');
+assert.equal(modern.toggleMetric('pers',false),true);assert.doesNotMatch(launcher.innerHTML,/Aktive Beschäftigte/);
+assert.equal(modern.toggleMetric('pers',true),true);assert.match(launcher.innerHTML,/Aktive Beschäftigte/);
+modern.favorite('pers');modern.favorite('bef');assert.equal(modern.moveWidget('favorites','bef','pers'),true);
+assert.deepEqual(Array.from(modern.shortcuts().favorites),['bef','pers']);
+modern.setPreference('widgetOrder',['workspaces','workspaces','invalid']);assert.deepEqual(order(),['workspaces','metrics','favorites','recent']);
+modern.sync(trainer,'dash',summary);modern.choose('modern');
+assert.deepEqual(order(),['metrics','favorites','recent','workspaces']);
+assert.equal(modern.toggleMetric('pers',false),false);assert.equal(modern.moveWidget('metricOrder','pers','dis'),false);
+assert.doesNotMatch(launcher.innerHTML,/Aktive Beschäftigte/);
+modern.sync(admin,'dash',summary);assert.deepEqual(order(),['workspaces','metrics','favorites','recent']);
+assert.equal(modern.preferences().showFavorites,false);assert.equal(metricOrder()[0],'dis');
+modern.setPreference('examCards',false);modern.setPreference('detail',false);assert.equal(modern.resetWidgets(),true);
+assert.deepEqual(order(),['metrics','favorites','recent','workspaces']);assert.equal(modern.preferences().showFavorites,true);
+assert.equal(modern.preferences().examCards,false);assert.equal(modern.preferences().detail,false);
+assert.deepEqual(metricOrder(),['pers','bef','rout','dis']);
+modern.choose('classic');assert.equal(modern.moveWidget('widgetOrder','workspaces','metrics'),false);assert.equal(modern.toggleMetric('pers',false),false);assert.equal(modern.resetWidgets(),false);
+console.log('Modern widgets: launcher section order, metric order/visibility, favorite order, account isolation, permissions, reset and classic mode passed');
+
+class WidgetNode extends RecordNode{
+ constructor(tag){super(tag);this.open=false;this.disabled=false;this.classList={contains:c=>this.className.split(' ').includes(c),add:c=>{if(!this.classList.contains(c))this.className+=' '+c},remove:(...cs)=>{this.className=this.className.split(' ').filter(x=>!cs.includes(x)).join(' ')}}}
+ replaceChildren(...children){for(const c of [...this.children])c.remove();this.append(...children)}
+ querySelectorAll(s){const out=[];for(const c of this.children){if(s.startsWith('.')&&c.classList.contains(s.slice(1)))out.push(c);out.push(...c.querySelectorAll(s))}return out}
+ contains(n){return n===this||this.children.some(c=>c.contains(n))}
+ showModal(){this.open=true}
+ close(){this.open=false;this.events.close?.()}
+}
+document.createElement=tag=>new WidgetNode(tag);document.body=new WidgetNode('body');
+modern.sync(admin,'dash',summary);modern.choose('modern');
+listeners.click({target:{closest:()=>({dataset:{modernAction:'customize'}})},preventDefault(){}});
+const organizer=document.body.children[0];assert.equal(organizer.open,true);
+const widgetList=organizer.querySelector('.modern-order-list');
+const ids=()=>widgetList.children.map(r=>r.dataset.orderId);
+assert.deepEqual(ids(),['metrics','favorites','recent','workspaces']);
+widgetList.children[0].querySelector('.modern-order-buttons').children[1].click();
+assert.deepEqual(ids(),['favorites','metrics','recent','workspaces']);assert.deepEqual(order(),ids());
+const source=widgetList.children[3],target=widgetList.children[0],dataTransfer={setData(){}};
+source.querySelector('.modern-order-grip').events.dragstart({dataTransfer});
+target.events.dragover({preventDefault(){},dataTransfer});assert.equal(target.classList.contains('is-drop-target'),true);
+target.events.drop({preventDefault(){}});assert.deepEqual(ids(),['workspaces','favorites','metrics','recent']);assert.deepEqual(order(),ids());
+const favoriteRow=widgetList.children.find(r=>r.dataset.orderId==='favorites'),favoriteCheck=favoriteRow.querySelector('input');favoriteCheck.checked=false;favoriteCheck.events.change();
+assert.equal(modern.preferences().showFavorites,false);assert.doesNotMatch(launcher.innerHTML,/<h2>Meine Favoriten<\/h2>/);
+organizer.querySelector('.modern-widget-reset').onclick();assert.deepEqual(ids(),['metrics','favorites','recent','workspaces']);assert.equal(modern.preferences().showFavorites,true);
+modern.sync(trainer,'dash',summary);assert.equal(organizer.open,false);assert.equal(document.body.children.length,0);
+console.log('Modern widget organizer: real arrow/drag/drop handlers, visibility checkbox, reset, account-switch close passed');

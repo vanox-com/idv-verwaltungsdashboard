@@ -11,7 +11,9 @@ const descriptions={
  verwaltung:'System, Rechte und Organisation.'
 };
 const colors={uebersicht:'119,161,239',personal:'102,173,237',organisation:'170,149,240',vorgaenge:'239,172,111',ausbildung:'110,201,170',verwaltung:'153,173,206'};
-let account=null,mode='classic',user=null,current='dash',signature='',searchDialog=null,hub=null,favorites=[],recent=[],dashboard={},preferences={personal:'list',metrics:true,recent:true,detail:true,examCards:true};
+const widgetKeys=['metrics','favorites','recent','workspaces'],metricKeys=['pers','bef','rout','dis'];
+const widgetNames={metrics:'Dienstlage',favorites:'Meine Favoriten',recent:'Zuletzt verwendet',workspaces:'Arbeitsbereiche'};
+let account=null,mode='classic',user=null,current='dash',signature='',searchDialog=null,hub=null,favorites=[],recent=[],dashboard={},preferences=normalizePreferences(null);
 const el=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function identity(u){return u?.id!=null?String(u.id):u?.dienstnummer?'dn:'+String(u.dienstnummer):null}
@@ -25,7 +27,21 @@ function save(id,value){try{if(id)localStorage.setItem(keyPrefix+id,value);retur
 const appDescriptions={pers:'Personalakten, Dienstgrade und Mitarbeiterverwaltung',bef:'Fällige Beförderungen und Rangänderungen',assessment:'Einstellungstests und Wiedereinstieg',dienstzeiten:'Dienststunden, Schichten und Anwesenheit',abm:'Abwesenheiten und Urlaubsübersicht',rout:'Regelmäßige Aufgaben und Rückgaben',statistik:'Entwicklung und Struktur der Mannschaft',chk:'Aufgaben und Checklisten verwalten',texte:'Vorlagen für den Dienstalltag',org:'Organisation und Zuständigkeiten',umfragen:'Abstimmungen erstellen und auswerten',bewerberportal:'Interne Stellen und Bewerbungen',kue:'Kündigungen und Rücknahmen',dis:'Disziplinarische Vorgänge bearbeiten',rl:'Richtlinien und Regelwerk',sperr:'Sperrfristen verwalten',bl:'Blacklist einsehen',ausbildung:'Ausbildungsstand und offene Module', 'ausbildung-pma':'Fortschritt der Polizeimeisteranwärter', 'ausbildung-pka':'Fortschritt im gehobenen Dienst','ausbildung-ausbilder':'Ausbilder und Kompetenzen verwalten','ausbildung-materialien':'Unterlagen und Präsentationen','ausbildung-unterricht':'Unterricht starten und dokumentieren','ausbildung-pruefungen':'Theorie- und Praxisprüfungen','ausbildung-statistik':'Ausbildungsaktivitäten und Ergebnisse',users:'Konten, Rollen und Rechte',design:'Oberfläche und persönliche Gestaltung',system:'Systemoptionen verwalten',backup:'Datensicherungen einsehen',log:'Änderungen nachvollziehen',benachrichtigungen:'Persönliche Hinweise einstellen'};
 const prefKey=()=>keyPrefix+account+':shortcuts';
 function cleanIds(ids,u,limit){const allowed=new Set(permitted(u).map(m=>m[0]));return Array.isArray(ids)?[...new Set(ids.filter(id=>typeof id==='string'&&id!=='dash'&&allowed.has(id)))].slice(0,limit):[];}
-function normalizePreferences(value){return {personal:value?.personal==='cards'?'cards':'list',metrics:value?.metrics!==false,recent:value?.recent!==false,detail:value?.detail!==false,examCards:value?.examCards!==false};}
+function normalizeOrder(value,keys){
+ const chosen=Array.isArray(value)?[...new Set(value.filter(id=>keys.includes(id)))]:[];
+ return [...chosen,...keys.filter(id=>!chosen.includes(id))];
+}
+function moveOrder(order,id,target){
+ const from=order.indexOf(id),to=order.indexOf(target);
+ if(from<0||to<0||from===to)return [...order];
+ const next=[...order];next.splice(from,1);next.splice(to,0,id);return next;
+}
+function normalizePreferences(value){return {
+ personal:value?.personal==='cards'?'cards':'list',metrics:value?.metrics!==false,recent:value?.recent!==false,
+ detail:value?.detail!==false,examCards:value?.examCards!==false,showFavorites:value?.showFavorites!==false,
+ widgetOrder:normalizeOrder(value?.widgetOrder,widgetKeys),metricOrder:normalizeOrder(value?.metricOrder,metricKeys),
+ hiddenMetrics:Array.isArray(value?.hiddenMetrics)?[...new Set(value.hiddenMetrics.filter(id=>metricKeys.includes(id)))]:[]
+};}
 function readShortcuts(){let value={};try{value=JSON.parse(localStorage.getItem(prefKey())||'{}')||{}}catch{}favorites=Array.isArray(value.favorites)?value.favorites:[];recent=Array.isArray(value.recent)?value.recent:[];preferences=normalizePreferences(value.preferences);}
 function writeShortcuts(){try{localStorage.setItem(prefKey(),JSON.stringify({favorites,recent,preferences}));}catch{}}
 function refreshShortcuts(){if(mode!=='modern'||!user)return;const gs=groups(user);renderChrome(gs);if(current==='dash'||hub)renderLauncher(gs);}
@@ -105,7 +121,8 @@ function renderLauncher(gs){
  const area=el('modernLauncher');if(!area)return;
  const items=gs.filter(g=>g.id!=='uebersicht'),active=items.find(g=>g.id===hub);
  if(hub&&!active)hub=null;
- const stats=preferences.metrics?metrics(dashboard,user):[];
+ const byId=new Map(metrics(dashboard,user).map(m=>[m.id,m]));
+ const stats=preferences.metrics?preferences.metricOrder.filter(id=>!preferences.hiddenMetrics.includes(id)&&byId.has(id)).map(id=>byId.get(id)):[];
  const sig=JSON.stringify([account,user?.anzeigename,hub,items.map(g=>[g.id,g.items.map(m=>m[0])]),favorites,recent,stats,preferences]);
  if(area.dataset.key===sig&&area.childElementCount)return;
  area.dataset.key=sig;
@@ -115,15 +132,19 @@ function renderLauncher(gs){
  }
  const first=String(user?.anzeigename||'').trim().split(/\s+/)[0]||'';
  const pinned=quickList(favorites,gs),last=quickList(recent.filter(id=>!favorites.includes(id)).slice(0,4),gs);
+ const sections={
+  metrics:(stats.length?'<div class="modern-kpi-grid">'+stats.map(s=>'<button type="button" class="modern-kpi" data-modern-module="'+esc(s.id)+'" data-t="'+esc(s.id)+'"><span>'+esc(s.label)+'</span><strong>'+esc(s.value)+'</strong><span class="modern-kpi-icon">'+navIcon(s.id)+'</span></button>').join('')+'</div>':''),
+  favorites:preferences.showFavorites?('<div class="modern-section-heading"><h2>Meine Favoriten</h2><span>Persönliche Schnellzugriffe</span></div>'+(pinned?'<div class="modern-app-grid modern-shortcuts">'+pinned+'</div>':'<button type="button" class="modern-empty-favorites" data-modern-action="search"><span>☆</span><strong>Deinen Arbeitsplatz personalisieren</strong><small>Öffne einen Arbeitsbereich und markiere häufig genutzte Funktionen mit einem Stern.</small></button>')):'',
+  recent:(last&&preferences.recent?'<div class="modern-section-heading"><h2>Zuletzt verwendet</h2></div><div class="modern-app-grid modern-shortcuts">'+last+'</div>':''),
+  workspaces:'<div class="modern-section-heading"><h2>Arbeitsbereiche</h2><span>'+items.reduce((n,g)=>n+g.items.length,0)+' verfügbare Funktionen</span></div><div class="modern-bento">'+items.map(g=>'<section class="modern-tile" style="--group-rgb:'+colors[g.id]+'"><button type="button" class="modern-tile-head" data-modern-group="'+esc(g.id)+'"><span class="modern-tile-icon">'+navIcon(g.items[0][0])+'</span><span><strong>'+esc(g.titel)+'</strong><small>'+esc(descriptions[g.id]||'')+'</small></span><span class="modern-arrow" aria-hidden="true">↗</span></button><div class="modern-tile-apps">'+g.items.slice(0,4).map(m=>button(m[0],m[1],'modern-app-link')).join('')+'</div><button class="modern-more" type="button" data-modern-group="'+esc(g.id)+'">Arbeitsbereich öffnen <span aria-hidden="true">›</span></button></section>').join('')+'</div>'
+ };
  area.innerHTML='<div class="modern-welcome"><div><p class="modern-eyebrow">DEIN DIGITALER ARBEITSPLATZ</p><h1>Willkommen'+(first?', '+esc(first):'')+'.</h1><p>Alles, was du für deinen Dienst brauchst. An einem Ort.</p></div><button type="button" class="modern-launch-search" data-modern-action="search">'+searchIcon()+'<span>Funktion öffnen</span></button><button type="button" class="modern-launch-search modern-customize" data-modern-action="customize">'+navIcon('design')+'<span>Anpassen</span></button></div>'+
- (stats.length?'<div class="modern-kpi-grid">'+stats.map(s=>'<button type="button" class="modern-kpi" data-modern-module="'+esc(s.id)+'" data-t="'+esc(s.id)+'"><span>'+esc(s.label)+'</span><strong>'+esc(s.value)+'</strong><span class="modern-kpi-icon">'+navIcon(s.id)+'</span></button>').join('')+'</div>':'')+
- '<div class="modern-section-heading"><h2>Meine Favoriten</h2><span>Persönliche Schnellzugriffe</span></div>'+(pinned?'<div class="modern-app-grid modern-shortcuts">'+pinned+'</div>':'<button type="button" class="modern-empty-favorites" data-modern-action="search"><span>☆</span><strong>Deinen Arbeitsplatz personalisieren</strong><small>Öffne einen Arbeitsbereich und markiere häufig genutzte Funktionen mit einem Stern.</small></button>')+
- (last&&preferences.recent?'<div class="modern-section-heading"><h2>Zuletzt verwendet</h2></div><div class="modern-app-grid modern-shortcuts">'+last+'</div>':'')+
- '<div class="modern-section-heading"><h2>Arbeitsbereiche</h2><span>'+items.reduce((n,g)=>n+g.items.length,0)+' verfügbare Funktionen</span></div><div class="modern-bento">'+items.map(g=>'<section class="modern-tile" style="--group-rgb:'+colors[g.id]+'"><button type="button" class="modern-tile-head" data-modern-group="'+esc(g.id)+'"><span class="modern-tile-icon">'+navIcon(g.items[0][0])+'</span><span><strong>'+esc(g.titel)+'</strong><small>'+esc(descriptions[g.id]||'')+'</small></span><span class="modern-arrow" aria-hidden="true">↗</span></button><div class="modern-tile-apps">'+g.items.slice(0,4).map(m=>button(m[0],m[1],'modern-app-link')).join('')+'</div><button class="modern-more" type="button" data-modern-group="'+esc(g.id)+'">Arbeitsbereich öffnen <span aria-hidden="true">›</span></button></section>').join('')+'</div><div class="modern-section-heading modern-status-heading"><h2>Dienstlage im Detail</h2><button class="modern-more" type="button" data-modern-action="detail">'+(preferences.detail?'Ausblenden':'Einblenden')+'</button></div>';
+ preferences.widgetOrder.map(id=>sections[id]||'').join('')+
+ '<div class="modern-section-heading modern-status-heading"><h2>Dienstlage im Detail</h2><button class="modern-more" type="button" data-modern-action="detail">'+(preferences.detail?'Ausblenden':'Einblenden')+'</button></div>';
 }
 function sync(u,tab,summary){
  const id=identity(u);
- if(id!==account){account=id;mode=stored(id);signature='';hub=null;readShortcuts();dashboard={};}
+ if(id!==account){if(searchDialog?.open)searchDialog.close();searchDialog=null;account=id;mode=stored(id);signature='';hub=null;readShortcuts();dashboard={};}
  user=u;current=tab;if(summary)dashboard=summary;
  if(!u){clear();return;}
  if(mode==='classic'){apply();return;}
@@ -155,25 +176,96 @@ function navigate(id){
 function settingsHTML(){
  return '<section class="box workspace-mode-settings"><h3>Oberfläche</h3><p class="mut">Wähle, wie du CopNet bedienen möchtest. Die Einstellung gilt nur für dein Konto in diesem Browser.</p><div class="workspace-mode-options">'+['classic','modern'].map(v=>'<button type="button" data-workspace-mode="'+v+'" aria-pressed="'+(mode===v)+'"><span class="workspace-mode-preview '+v+'" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><strong>'+(v==='classic'?'Klassische Steuerung':'Moderne Steuerung')+'</strong><small>'+(v==='classic'?'Vertraute Seitenleiste und bisherige Oberfläche.':'App-Startseite, Arbeitsbereiche und moderne Navigation · Experiment')+'</small></span></button>').join('')+'</div><p class="mut" id="workspaceModeStatus" role="status">Du kannst jederzeit zurückwechseln.</p></section>';
 }
-function setPreference(key,value){
- if(!account||mode!=='modern'||!Object.hasOwn(preferences,key))return false;
- preferences=normalizePreferences({...preferences,[key]:value});writeShortcuts();apply();refreshShortcuts();
+function updatePreferences(value){
+ if(!account||mode!=='modern')return false;
+ preferences=normalizePreferences(value);writeShortcuts();apply();refreshShortcuts();
  for(const button of document.querySelectorAll('button[data-modern-personal]'))button.setAttribute('aria-pressed',String(button.dataset.modernPersonal===preferences.personal));
  return true;
+}
+function setPreference(key,value){
+ if(!Object.hasOwn(preferences,key))return false;
+ return updatePreferences({...preferences,[key]:value});
+}
+function moveWidget(kind,id,target){
+ if(!account||mode!=='modern'||!user)return false;
+ if(kind==='widgetOrder'||kind==='metricOrder'){
+   if(kind==='metricOrder'&&(!panelCan(user,id)||!panelCan(user,target)))return false;
+   const order=preferences[kind];if(!order.includes(id)||!order.includes(target)||id===target)return false;
+   return setPreference(kind,moveOrder(order,id,target));
+ }
+ if(kind==='favorites'){
+   const allowed=cleanIds(favorites,user,24);
+   if(!allowed.includes(id)||!allowed.includes(target)||id===target)return false;
+   favorites=moveOrder(allowed,id,target);writeShortcuts();refreshShortcuts();return true;
+ }
+ return false;
+}
+function toggleMetric(id,visible){
+ if(!account||mode!=='modern'||!user||!metricKeys.includes(id)||!panelCan(user,id))return false;
+ const hidden=preferences.hiddenMetrics.filter(key=>key!==id);
+ if(!visible)hidden.push(id);
+ return setPreference('hiddenMetrics',hidden);
+}
+function resetWidgets(){
+ return updatePreferences({...preferences,widgetOrder:widgetKeys,metricOrder:metricKeys,hiddenMetrics:[],metrics:true,showFavorites:true,recent:true});
 }
 function personalControls(){
  if(mode!=='modern')return '';
  return '<div class="modern-personal-tools" aria-label="Ansicht wechseln"><button type="button" data-modern-personal="list" aria-pressed="'+(preferences.personal==='list')+'">☰ Liste</button><button type="button" data-modern-personal="cards" aria-pressed="'+(preferences.personal==='cards')+'">▦ Karten</button></div>';
+}
+
+function orderEditor(container,{kind,items,getOrder,getVisible,onVisible}){
+ let dragged=null;
+ const list=document.createElement('div');list.className='modern-order-list';container.append(list);
+ const clearDrag=()=>{dragged=null;for(const row of list.querySelectorAll('.modern-order-row'))row.classList.remove('is-dragging','is-drop-target');};
+ function draw(focusId,focusDirection){
+   list.replaceChildren();const values=items(),order=getOrder().filter(id=>values.some(x=>x.id===id));
+   order.forEach((id,index)=>{
+     const item=values.find(x=>x.id===id),row=document.createElement('div');row.className='modern-order-row';row.dataset.orderId=id;
+     const grip=document.createElement('span');grip.className='modern-order-grip';grip.textContent='⠿';grip.draggable=true;grip.title='Ziehen und verschieben';grip.setAttribute('aria-hidden','true');
+     grip.addEventListener('dragstart',e=>{dragged=id;row.classList.add('is-dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',id);});
+     grip.addEventListener('dragend',clearDrag);
+     row.addEventListener('dragover',e=>{if(!dragged||dragged===id)return;e.preventDefault();e.dataTransfer.dropEffect='move';row.classList.add('is-drop-target');});
+     row.addEventListener('dragleave',e=>{if(!row.contains(e.relatedTarget))row.classList.remove('is-drop-target');});
+     row.addEventListener('drop',e=>{if(!dragged)return;e.preventDefault();const source=dragged;clearDrag();if(moveWidget(kind,source,id))draw();});
+     const label=document.createElement(item.locked||!onVisible?'span':'label');label.className='modern-order-label';
+     if(onVisible&&!item.locked){const check=document.createElement('input');check.type='checkbox';check.checked=getVisible(id);check.addEventListener('change',()=>onVisible(id,check.checked));label.append(check);}
+     const name=document.createElement('span');name.textContent=item.label;label.append(name);if(item.locked){const note=document.createElement('small');note.textContent='Immer sichtbar';label.append(note);}
+     const controls=document.createElement('div');controls.className='modern-order-buttons';
+     for(const [delta,symbol,word] of [[-1,'↑','nach oben'],[1,'↓','nach unten']]){
+       const b=document.createElement('button');b.type='button';b.textContent=symbol;b.setAttribute('aria-label',item.label+' '+word);b.title=word;b.disabled=!order[index+delta];b.dataset.direction=String(delta);
+       b.addEventListener('click',()=>{if(moveWidget(kind,id,order[index+delta]))draw(id,delta);});controls.append(b);
+     }
+     row.append(grip,label,controls);list.append(row);
+     if(id===focusId){const next=Array.from(controls.children).find(b=>!b.disabled&&b.dataset.direction===String(focusDirection))||Array.from(controls.children).find(b=>!b.disabled);next?.focus();}
+   });
+ }
+ draw();return draw;
 }
 function showCustomize(){
  if(!user||mode!=='modern')return;
  if(searchDialog?.open)searchDialog.close();
  const dialog=document.createElement('dialog');dialog.className='modern-dialog modern-customize-dialog';dialog.setAttribute('aria-label','Arbeitsplatz anpassen');searchDialog=dialog;
  const head=document.createElement('h2');head.textContent='Dein Arbeitsplatz';dialog.append(head);
- const intro=document.createElement('p');intro.textContent='Wähle die Bereiche und Ansichten für deinen Arbeitsplatz. Änderungen gelten nur für dein Konto in diesem Browser.';dialog.append(intro);
- for(const [key,label,desc] of [['metrics','Dienstlage','Kompakte aktuelle Kennzahlen'],['recent','Zuletzt verwendet','Schnellzugriff auf kürzlich geöffnete Funktionen'],['detail','Dashboard-Widgets','Ausführliche bisherige Dienstlage'],['examCards','Prüfungen als Karten','Prüfungszentrum und Assessment Center als Karten statt Tabelle']]){
+ const intro=document.createElement('p');intro.textContent='Ordne die Startseite nach deinen Wünschen. Ziehe die Griffe oder nutze die Pfeile. Änderungen gelten sofort für dein Konto in diesem Browser.';dialog.append(intro);
+ function section(label){const box=document.createElement('section');box.className='modern-widget-settings';const title=document.createElement('h3');title.textContent=label;box.append(title);dialog.append(box);return box;}
+ const sectionsBox=section('Startseitenbereiche');
+ const visibleKey={metrics:'metrics',favorites:'showFavorites',recent:'recent'};
+ const redrawSections=orderEditor(sectionsBox,{kind:'widgetOrder',items:()=>widgetKeys.map(id=>({id,label:widgetNames[id],locked:id==='workspaces'})),getOrder:()=>preferences.widgetOrder,getVisible:id=>preferences[visibleKey[id]],onVisible:(id,v)=>{if(visibleKey[id])setPreference(visibleKey[id],v);}});
+ let redrawMetrics=()=>{};
+ if(metrics(dashboard,user).length){
+   const metricsBox=section('Einzelne Kennzahlen');
+   redrawMetrics=orderEditor(metricsBox,{kind:'metricOrder',items:()=>metrics(dashboard,user),getOrder:()=>preferences.metricOrder,getVisible:id=>!preferences.hiddenMetrics.includes(id),onVisible:toggleMetric});
+ }
+ if(favorites.length>1){
+   const favoritesBox=section('Favoritenreihenfolge');
+   orderEditor(favoritesBox,{kind:'favorites',items:()=>permitted(user).filter(m=>favorites.includes(m[0])).map(m=>({id:m[0],label:m[1]})),getOrder:()=>favorites});
+ }
+ const reset=document.createElement('button');reset.type='button';reset.className='modern-widget-reset';reset.textContent='Standard-Widgetlayout wiederherstellen';reset.onclick=()=>{if(resetWidgets()){redrawSections();redrawMetrics();}};dialog.append(reset);
+ const viewBox=section('Weitere Ansichten');
+ for(const [key,label,desc] of [['detail','Ausführliche Dienstlage','Bisheriges Dashboard unter der modernen Startseite'],['examCards','Prüfungen als Karten','Prüfungszentrum und Assessment Center als Karten statt Tabelle']]){
    const row=document.createElement('label');row.className='modern-preference';const text=document.createElement('span');const title=document.createElement('strong');title.textContent=label;const small=document.createElement('small');small.textContent=desc;text.append(title,small);
-   const input=document.createElement('input');input.type='checkbox';input.checked=preferences[key];input.addEventListener('change',()=>setPreference(key,input.checked));row.append(text,input);dialog.append(row);
+   const input=document.createElement('input');input.type='checkbox';input.checked=preferences[key];input.addEventListener('change',()=>setPreference(key,input.checked));row.append(text,input);viewBox.append(row);
  }
  const done=document.createElement('button');done.type='button';done.className='p';done.textContent='Fertig';done.onclick=()=>dialog.close();dialog.append(done);
  dialog.addEventListener('close',()=>{if(searchDialog===dialog)searchDialog=null;dialog.remove();},{once:true});document.body.append(dialog);dialog.showModal();
@@ -188,6 +280,7 @@ function showSearch(accountMenu=false,groupId=null){
  if(accountMenu){
    const info=document.createElement('p');info.textContent=(user.anzeigename||'Dienstkonto')+' · '+(user.rolle||'');dialog.append(info);
    if(panelCan(user,'design')){const b=document.createElement('button');b.type='button';b.textContent='Einstellungen öffnen';b.onclick=()=>navigate('design');dialog.append(b);}
+   const customize=document.createElement('button');customize.type='button';customize.textContent='Arbeitsplatz anpassen';customize.onclick=showCustomize;dialog.append(customize);
    const back=document.createElement('button');back.type='button';back.textContent='Zur klassischen Steuerung wechseln';back.onclick=()=>choose('classic');dialog.append(back);
    const logout=document.createElement('button');logout.type='button';logout.textContent='Abmelden';logout.onclick=()=>{dialog.close();el('abmelden')?.click();};dialog.append(logout);
    const legal=document.createElement('p');legal.innerHTML='<a href="/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutz</a> · <a href="/start" target="_blank" rel="noopener noreferrer">Über das Portal</a>';dialog.append(legal);
@@ -210,5 +303,5 @@ document.addEventListener('click',e=>{
  if(target.dataset.modernAction){e.preventDefault();if(target.dataset.modernAction==='customize'){showCustomize();return;}if(target.dataset.modernAction==='detail'){setPreference('detail',!preferences.detail);return;}showSearch(target.dataset.modernAction==='account',target.dataset.modernAction==='group-search'?target.dataset.groupId:null);}
 });
 document.addEventListener('keydown',e=>{if(mode==='modern'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();showSearch();}});
-window.IDVModern={sync,clear,settingsHTML,choose,groups,beforeNavigate,openGroup,favorite,metrics,personalControls,setPreference,preferences:()=>({...preferences}),shortcuts:()=>({favorites:[...favorites],recent:[...recent]}),hub:()=>hub,mode:()=>mode};
+window.IDVModern={sync,clear,settingsHTML,choose,groups,beforeNavigate,openGroup,favorite,metrics,personalControls,setPreference,moveWidget,toggleMetric,resetWidgets,preferences:()=>normalizePreferences(preferences),shortcuts:()=>({favorites:[...favorites],recent:[...recent]}),hub:()=>hub,mode:()=>mode};
 })();

@@ -263,3 +263,25 @@ html[data-workspace-mode=modern] #dashboardFigurDialog {border-radius:20px;borde
 @media(prefers-reduced-motion:reduce){
   html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog),html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog)::backdrop{animation:none!important;transition:none!important}
 }
+
+/* Account-local widget organizer, including accessible non-drag controls. */
+html[data-workspace-mode=modern] .modern-customize-dialog{width:min(640px,calc(100vw - 28px));max-width:640px}
+.modern-customize-dialog>p{color:var(--mut);font-size:13px;line-height:1.55}
+.modern-widget-settings{margin:20px 0 0}
+.modern-widget-settings h3{margin:0 0 9px;font-size:15px;font-weight:700;color:var(--txt)}
+.modern-order-list{display:grid;gap:6px}
+.modern-order-row{display:flex;align-items:center;gap:9px;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:11px;background:var(--panel);transition:border-color .15s,background .15s}
+.modern-order-row.is-drop-target{border-color:var(--acc);background:var(--portal-highlight)}
+.modern-order-row.is-dragging{opacity:.55}
+.modern-order-grip{flex:none;color:var(--mut);font-size:20px;line-height:1;cursor:grab;user-select:none;touch-action:pan-y;padding:4px 1px}
+.modern-order-grip:active{cursor:grabbing}
+.modern-order-label{display:flex;align-items:center;gap:8px;flex:1;min-width:0;margin:0;font-size:13px;font-weight:600;white-space:normal;overflow-wrap:anywhere}
+.modern-order-label input{width:17px;height:17px;flex:none;accent-color:var(--acc)}
+.modern-order-label small{font-size:10px;font-weight:400;color:var(--mut);margin-left:auto}
+.modern-order-buttons{display:flex;gap:4px;flex:none}
+.modern-order-buttons button{width:32px;height:32px;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--txt);font-size:16px}
+.modern-order-buttons button:disabled{opacity:.35;cursor:not-allowed}
+.modern-customize-dialog>button.modern-widget-reset{margin:14px 0 8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--mut);font-size:12px}
+html[data-workspace-mode=modern] #modernLauncher .modern-kpi-grid{margin-top:15px}
+@media(max-width:500px){.modern-order-row{gap:6px;padding:7px}.modern-order-label{flex-wrap:wrap;font-size:12px}.modern-order-label small{margin-left:0}.modern-order-buttons button{height:31px;width:29px}}
+@media(prefers-reduced-motion:reduce){.modern-order-row{transition:none}}
