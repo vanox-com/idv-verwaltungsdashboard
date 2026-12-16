@@ -11,3 +11,7 @@ assert.ok(modern.settingsHTML().includes('Moderne Steuerung'));console.log('Mode
 
 modern.sync(trainer,'dash');modern.choose('modern');assert.equal(modern.favorite('pers'),false);assert.equal(modern.favorite('ausbildung-unterricht'),true);modern.beforeNavigate('ausbildung-unterricht');assert.deepEqual(Array.from(modern.shortcuts().recent),['ausbildung-unterricht']);modern.sync(admin,'dash');assert.equal(modern.shortcuts().favorites.length,0);modern.sync(trainer,'dash');assert.deepEqual(Array.from(modern.shortcuts().favorites),['ausbildung-unterricht']);assert.equal(modern.metrics({aktiv:50,faelligeBef:4},trainer).length,0);assert.equal(modern.metrics({aktiv:0},admin)[0].value,0);assert.equal(modern.favorite('ausbildung-unterricht'),false);
 console.log('Modern shortcuts and permission-filtered metrics OK');
+
+assert.ok(readFileSync('public/assets/panel-modern.js','utf8').includes("closest?.('button[data-workspace-mode]"),'only actual controls intercept clicks');
+ctx.wechsleZuModul=(id,options)=>{modern.beforeNavigate(id,options);modern.sync(trainer,id);return true;};
+modern.sync(trainer,'dash');modern.choose('modern');assert.equal(modern.openGroup('ausbildung'),true);assert.equal(modern.hub(),'ausbildung');assert.equal(root.dataset.modernHub,'on');modern.beforeNavigate('ausbildung-unterricht');modern.sync(trainer,'ausbildung-unterricht');assert.equal(modern.hub(),null);assert.equal(root.dataset.modernHub,'off');modern.choose('classic');
