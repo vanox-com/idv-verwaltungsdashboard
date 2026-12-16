@@ -17,3 +17,51 @@ ctx.wechsleZuModul=(id,options)=>{modern.beforeNavigate(id,options);modern.sync(
 modern.sync(trainer,'dash');modern.choose('modern');assert.equal(modern.openGroup('ausbildung'),true);assert.equal(modern.hub(),'ausbildung');assert.equal(root.dataset.modernHub,'on');modern.beforeNavigate('ausbildung-unterricht');modern.sync(trainer,'ausbildung-unterricht');assert.equal(modern.hub(),null);assert.equal(root.dataset.modernHub,'off');modern.choose('classic');
 
 modern.sync(trainer,'dash');modern.choose('modern');assert.equal(modern.preferences().personal,'list');modern.setPreference('personal','cards');modern.setPreference('metrics',false);assert.equal(root.dataset.modernPersonal,'cards');modern.sync(admin,'dash');assert.equal(modern.preferences().personal,'list');modern.sync(trainer,'dash');assert.equal(modern.preferences().personal,'cards');assert.equal(modern.preferences().metrics,false);modern.choose('classic');assert.equal(root.dataset.modernPersonal,'list');
+
+
+function assertRecord(ok,msg){if(!ok)throw Error(msg)}
+class RecordNode{
+ constructor(tag,cls='',text=''){this.tag=tag;this.className=cls;this.textContent=text;this.children=[];this.parent=null;this.dataset={};this.attributes={};this.hidden=false;this.events={};this.classList={contains:c=>this.className.split(' ').includes(c)}}
+ append(...nodes){for(const n of nodes){n.remove();this.children.push(n);n.parent=this}}
+ prepend(...nodes){for(const n of nodes)n.remove();this.children.unshift(...nodes);for(const n of nodes)n.parent=this}
+ remove(){if(this.parent){this.parent.children=this.parent.children.filter(c=>c!==this);this.parent=null}}
+ setAttribute(k,v){this.attributes[k]=v}
+ addEventListener(k,f){this.events[k]=f}
+ click(){this.events.click?.()}
+ focus(){this.focused=true}
+ querySelector(s){
+  const direct=s.startsWith(':scope > '),q=direct?s.slice(9):s;
+  const match=n=>q.startsWith('.')?n.classList.contains(q.slice(1)):q.startsWith('#')?n.id===q.slice(1):n.tag===q;
+  for(const n of this.children){if(match(n))return n;if(!direct){const child=n.querySelector(q);if(child)return child}}return null;
+ }
+}
+function testRecords(source){
+ const document={createElement:tag=>new RecordNode(tag)};
+ let mode='modern';const window={IDVModern:{mode:()=>mode},IDVMotion:{play(){}}};
+ new Function('document','window',source)(document,window);
+ const record=window.IDVModernRecord;
+ function sample(full){
+  const dialog=new RecordNode('dialog'),title=new RecordNode('h2','','Jonas Schulz'),details=new RecordNode('div','pers-detail'),actions=new RecordNode('div','actions'),close=new RecordNode('button');
+  close.id='persAbbrechen';let closed=0;close.addEventListener('click',()=>closed++);actions.append(close);
+  dialog.append(title,new RecordNode('div','mut'),new RecordNode('div','pers-rank-preview'),details);
+  let docs=null;
+  if(full){docs=new RecordNode('section','box pers-documents');const archive=new RecordNode('div');archive.id='dgAkteArchiv';docs.append(archive);const career=new RecordNode('section','box'),careerTarget=new RecordNode('div');careerTarget.id='personalVerlauf';career.append(careerTarget);const dis=new RecordNode('section','box');dis.append(new RecordNode('h3','','Disziplinarmaßnahmen'));const cop=new RecordNode('section','copnet-box'),data=new RecordNode('div');data.id='copnetArea';cop.append(data);dialog.append(docs,career,dis,cop)}
+  dialog.append(actions);return {dialog,title,details,actions,docs,closed:()=>closed};
+ }
+ const p={vorname:'Jonas',nachname:'Schulz',personalnummer:12,status:'Aktiv',gruppe:'Leitungsdienst'};
+ const full=sample(true);assertRecord(record.decorate(full.dialog,p),'full dossier decorated');assertRecord(full.dialog.dataset.modernRecord==='on','modern marker');
+ const nav=full.dialog.querySelector('.modern-record-tabs'),content=full.dialog.querySelector('.modern-record-content');
+ assertRecord(nav.children.length===5&&content.children.length===5,'all existing sections have tabs');
+ assertRecord(content.children[0].children[0]===full.details&&content.children[1].children[0]===full.docs,'original nodes retained');
+ assertRecord(content.children[0].hidden===false&&content.children[1].hidden===true,'initial active tab');
+ nav.children[1].click();assertRecord(content.children[0].hidden===true&&content.children[1].hidden===false,'documents tab selected');
+ nav.children[1].events.keydown({key:'ArrowRight',preventDefault(){}});assertRecord(content.children[2].hidden===false&&nav.children[2].focused,'keyboard navigation');
+ assertRecord(full.dialog.querySelector('#copnetArea')&&full.dialog.querySelector('#dgAkteArchiv'),'async targets preserved');
+ full.dialog.querySelector('.modern-record-close').click();assertRecord(full.closed()===1,'existing close action retained');
+ const limited=sample(false);record.decorate(limited.dialog,p);assertRecord(limited.dialog.querySelector('.modern-record-tabs').children.length===1,'no tabs generated for unavailable sections');
+ record.reset(full.dialog);assertRecord(!full.dialog.dataset.modernRecord,'editor resets marker');
+ mode='classic';const classic=sample(true);assertRecord(record.decorate(classic.dialog,p)===false&&classic.dialog.children[0]===classic.title,'classic DOM untouched');
+}
+
+testRecords(readFileSync('public/assets/panel-modern-record.js','utf8'));
+console.log('Modern dossier: tabs, keyboard, permissions and original actions passed');
