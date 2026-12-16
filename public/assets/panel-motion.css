@@ -37,3 +37,12 @@ html[data-panel-visible="no"][data-design-preset="chem"] h2{animation-play-state
 @media(prefers-reduced-motion:reduce){
  ::view-transition-old(idv-workspace),::view-transition-new(idv-workspace),::view-transition-group(idv-workspace){animation:none!important}
 }
+
+
+/* A richer, spatial transition in the optional workspace; classic motion unchanged. */
+:root[data-workspace-mode=modern][data-panel-motion=on]::view-transition-old(idv-workspace){animation:iv-space-out 280ms cubic-bezier(.4,0,.2,1) both}
+:root[data-workspace-mode=modern][data-panel-motion=on]::view-transition-new(idv-workspace){animation:iv-space-in 410ms cubic-bezier(.16,1,.3,1) both}
+:root[data-workspace-mode=modern][data-panel-motion=on]::view-transition-group(idv-workspace){animation-duration:410ms}
+@keyframes iv-space-out{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(-8px) scale(.988)}}
+@keyframes iv-space-in{from{opacity:.35;transform:translateY(14px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){:root[data-workspace-mode=modern]::view-transition-old(idv-workspace),:root[data-workspace-mode=modern]::view-transition-new(idv-workspace),:root[data-workspace-mode=modern]::view-transition-group(idv-workspace){animation:none!important}}

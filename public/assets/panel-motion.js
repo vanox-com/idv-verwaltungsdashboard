@@ -25,9 +25,11 @@ function play(target,kind='page'){
    menu:{from:.84,y:4,ms:220},
    title:{from:.78,y:4,ms:220}
  };
- const v=variants[kind]||variants.tab;
- const frames=[{opacity:v.from,transform:'translateY('+v.y+'px)'},{opacity:1,transform:'translateY(0)'}];
- const a=target.animate(frames,{duration:v.ms,easing:'cubic-bezier(.22,1,.36,1)'});
+ const immersive=root.dataset.workspaceMode==='modern';
+ const modernVariants={page:{from:.66,y:14,ms:410,scale:.988},tab:{from:.78,y:8,ms:300,scale:.995},menu:{from:.72,y:7,ms:300,scale:.99},title:{from:.75,y:5,ms:310,scale:.995}};
+ const v=(immersive?modernVariants:variants)[kind]||variants.tab;
+ const frames=[{opacity:v.from,transform:'translateY('+v.y+'px)'+(immersive?' scale('+(v.scale||1)+')':'')},{opacity:1,transform:'translateY(0)'+(immersive?' scale(1)':'')}];
+ const a=target.animate(frames,{duration:v.ms,easing:immersive?'cubic-bezier(.16,1,.3,1)':'cubic-bezier(.22,1,.36,1)'});
  running.set(target,a);const done=()=>{if(running.get(target)===a)running.delete(target)};
  a.onfinish=done;a.oncancel=done;
 }

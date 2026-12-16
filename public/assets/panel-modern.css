@@ -289,3 +289,237 @@ html[data-workspace-mode=modern] #modernLauncher .modern-kpi-grid{margin-top:15p
 html[data-workspace-mode=modern] #inhalt .dash-cell[data-modern-detail-hidden=true]{display:none!important}
 .modern-detail-settings-note{font-size:12px;color:var(--mut);margin:0 0 10px;line-height:1.45}
 .modern-detail-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}.modern-detail-actions button{white-space:normal}
+
+/* Immersive workspace — independent visual system, opt-in and theme-aware.
+   No image downloads, global palette mutations, persistent effects or layout animation. */
+html[data-workspace-mode=modern]{
+  --iv-ease:cubic-bezier(.16,1,.3,1);
+  --iv-surface:color-mix(in srgb,var(--panel) 90%,transparent);
+  --iv-solid:color-mix(in srgb,var(--panel) 96%,var(--bg));
+  --iv-float:color-mix(in srgb,var(--panel) 87%,var(--bg));
+  --iv-edge:color-mix(in srgb,var(--txt) 13%,var(--line));
+  --iv-sheen:rgba(255,255,255,.065);
+  --iv-shadow:0 12px 36px rgba(0,0,0,.18),inset 0 1px 0 var(--iv-sheen);
+  --iv-glow:rgba(94,147,230,.16);
+  --iv-accent:color-mix(in srgb,var(--acc) 75%,#9abfff);
+  --iv-radius:24px;
+  --iv-side:clamp(14px,3.8vw,60px);
+  scroll-padding-top:172px;
+}
+html[data-workspace-mode=modern][data-portal-mode=hell]{
+  --iv-surface:color-mix(in srgb,var(--panel) 91%,transparent);
+  --iv-solid:color-mix(in srgb,var(--panel) 95%,#f2f5fc);
+  --iv-float:color-mix(in srgb,var(--panel) 91%,#f4f7fc);
+  --iv-edge:color-mix(in srgb,var(--txt) 10%,#dce4ef);
+  --iv-sheen:rgba(255,255,255,.75);
+  --iv-shadow:0 12px 35px rgba(36,65,112,.09),inset 0 1px 0 var(--iv-sheen);
+  --iv-glow:rgba(80,137,221,.13);
+  --iv-accent:color-mix(in srgb,var(--acc) 82%,#193b73);
+}
+html[data-workspace-mode=modern] #app>main.workspace-main{
+  padding:0 var(--iv-side) 70px;max-width:1700px;
+  font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+html[data-workspace-mode=modern] .workspace-main::before{
+  opacity:.75;background-image:radial-gradient(ellipse at 74% -10%,var(--iv-glow),transparent 54%),radial-gradient(ellipse at 5% 80%,color-mix(in srgb,var(--acc) 8%,transparent),transparent 55%);
+  background-size:auto;mask-image:none;
+}
+html[data-workspace-mode=modern] #modernChrome{
+  top:10px;margin:10px 0 0;padding:10px 13px 8px;
+  border:1px solid var(--iv-edge);border-radius:24px;background:var(--iv-float);
+  background:color-mix(in srgb,var(--iv-float) 89%,transparent);
+  box-shadow:0 14px 45px rgba(0,0,0,.15),inset 0 1px 0 var(--iv-sheen);
+  backdrop-filter:blur(24px) saturate(155%);-webkit-backdrop-filter:blur(24px) saturate(155%);
+}
+html[data-workspace-mode=modern][data-portal-mode=hell] #modernChrome{box-shadow:0 12px 36px rgba(44,69,105,.09),inset 0 1px 0 var(--iv-sheen)}
+html[data-workspace-mode=modern] .modern-top{gap:15px;min-height:54px;padding:0 3px 8px}
+html[data-workspace-mode=modern] .modern-brand{gap:12px;min-width:0;flex:0 1 auto;padding:5px 6px;max-width:52%}
+html[data-workspace-mode=modern] .modern-brand img{width:63px;height:auto;flex:none;filter:drop-shadow(0 3px 7px rgba(0,0,0,.12))}
+html[data-workspace-mode=modern] .modern-brand strong{font-size:clamp(14px,1.5vw,19px);font-weight:770;letter-spacing:-.045em;line-height:1.13;text-wrap:balance}
+html[data-workspace-mode=modern] .modern-brand small{margin-top:3px;font-size:10px;letter-spacing:.015em;font-weight:550;color:var(--mut)}
+html[data-workspace-mode=modern] :is(.modern-search,.modern-icon-button,.modern-profile){min-height:41px;border-radius:14px;padding:8px 11px;background:color-mix(in srgb,var(--txt) 5%,transparent);border-color:transparent}
+html[data-workspace-mode=modern] .modern-search{min-width:clamp(100px,13vw,185px);justify-content:flex-start;background:color-mix(in srgb,var(--txt) 5%,var(--bg));border-color:var(--iv-edge)}
+html[data-workspace-mode=modern] .modern-search kbd{margin-left:auto;background:var(--iv-surface);border-color:var(--iv-edge);border-radius:5px;padding:3px 5px}
+html[data-workspace-mode=modern] .modern-profile{border-color:var(--iv-edge);padding:5px 10px 5px 5px}
+html[data-workspace-mode=modern] .modern-avatar{width:34px;height:34px;background:linear-gradient(145deg,color-mix(in srgb,var(--acc) 70%,#1e2b51),color-mix(in srgb,var(--acc) 32%,#131f37));color:#fff;border:1px solid rgba(255,255,255,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
+html[data-workspace-mode=modern] .modern-profile-text b{font-size:12px;font-weight:700}
+html[data-workspace-mode=modern] .modern-profile-text small{font-size:10px}
+html[data-workspace-mode=modern] .modern-groups{position:relative;isolation:isolate;gap:4px;padding:4px 3px 5px;border-top:1px solid var(--iv-edge);scrollbar-width:none}
+html[data-workspace-mode=modern] .modern-groups::-webkit-scrollbar{display:none}
+html[data-workspace-mode=modern] .modern-groups[data-indicator=on]::before{
+  content:"";position:absolute;pointer-events:none;z-index:0;top:4px;left:0;width:var(--iv-nav-width,0px);height:39px;
+  transform:translateX(var(--iv-nav-x,0px));border-radius:12px;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--acc) 22%,var(--panel)),color-mix(in srgb,var(--acc) 10%,var(--panel)));
+  border:1px solid color-mix(in srgb,var(--acc) 34%,var(--iv-edge));box-shadow:inset 0 1px 0 var(--iv-sheen),0 3px 10px #0001;
+}
+html[data-workspace-mode=modern] .modern-groups button{position:relative;z-index:1;min-height:39px;padding:10px 13px;border-radius:12px;font-size:12px;font-weight:630;line-height:1.15}
+html[data-workspace-mode=modern] .modern-groups[data-indicator=on] button.is-active{background:transparent!important;border-color:transparent!important;color:var(--txt)}
+html[data-workspace-mode=modern] .modern-groups button:not(.is-active):hover{background:color-mix(in srgb,var(--txt) 6%,transparent);border-color:transparent}
+html[data-workspace-mode=modern] .modern-subnav{border-top:1px solid var(--iv-edge);margin-top:4px;padding:7px 3px 2px;gap:5px;scrollbar-width:thin}
+html[data-workspace-mode=modern] .modern-subnav button{padding:7px 11px;border-radius:10px;min-height:32px;font-size:12px}
+html[data-workspace-mode=modern] .modern-subnav button.is-active{background:color-mix(in srgb,var(--acc) 15%,var(--panel));border-color:color-mix(in srgb,var(--acc) 29%,var(--iv-edge));box-shadow:inset 0 1px 0 var(--iv-sheen)}
+html[data-workspace-mode=modern] #app .workspace-topbar{min-height:61px;margin:10px 0 12px;padding:8px 1px;background:none;border:0}
+html[data-workspace-mode=modern] #app .workspace-topbar::after{display:none}
+html[data-workspace-mode=modern] #app .workspace-topbar-title span{font-size:19px;letter-spacing:-.02em;font-weight:700}
+html[data-workspace-mode=modern] #app .workspace-topbar-title strong{color:var(--mut);font-size:9px;letter-spacing:.12em}
+html[data-workspace-mode=modern] #app .workspace-topbar-icon{border-radius:13px;border-color:var(--iv-edge);background:var(--iv-surface)}
+html[data-workspace-mode=modern][data-modern-view=home] #app .workspace-topbar{min-height:40px;margin:3px 0 4px;padding:0}
+html[data-workspace-mode=modern][data-modern-view=home] #app .workspace-topbar :is(.workspace-topbar-title,.workspace-topbar-icon){display:none}
+html[data-workspace-mode=modern] #panelMotionToggle{border-radius:999px;background:transparent;border-color:var(--iv-edge);color:var(--mut);padding:6px 11px;font-size:11px}
+
+/* Start surface: restrained abstract light, the actual service controls stay front and center. */
+html[data-workspace-mode=modern] #modernLauncher{margin:0 0 20px}
+html[data-workspace-mode=modern] .modern-welcome{
+  position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:minmax(0,1.8fr) minmax(180px,.9fr);align-items:center;
+  min-height:270px;gap:18px;padding:clamp(24px,4vw,47px);border:1px solid var(--iv-edge);border-radius:30px;
+  background:radial-gradient(ellipse at 90% 60%,color-mix(in srgb,var(--acc) 28%,transparent),transparent 55%),linear-gradient(128deg,var(--iv-solid) 20%,color-mix(in srgb,var(--acc) 9%,var(--panel)) 100%);box-shadow:var(--iv-shadow);
+}
+html[data-workspace-mode=modern] .modern-welcome::after{content:"";pointer-events:none;position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at var(--iv-x,75%) var(--iv-y,50%),color-mix(in srgb,var(--acc) 12%,transparent),transparent 43%)}
+html[data-workspace-mode=modern] .modern-welcome-copy{min-width:0;position:relative;z-index:1}
+html[data-workspace-mode=modern] .modern-welcome .modern-eyebrow{font-size:12px;font-weight:650;letter-spacing:.025em;margin:0 0 12px;color:var(--mut)}
+html[data-workspace-mode=modern] .modern-welcome h1{font-size:clamp(35px,4.4vw,66px);font-weight:770;letter-spacing:-.065em;line-height:1.04;margin:0;overflow-wrap:anywhere;max-width:940px}
+html[data-workspace-mode=modern] .modern-welcome h1 span{color:var(--iv-accent)}
+.modern-welcome-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:27px}
+html[data-workspace-mode=modern] #modernLauncher .modern-launch-search{min-height:45px;padding:12px 16px;border:1px solid var(--iv-edge);border-radius:13px;font-size:13px;font-weight:680;gap:9px;background:color-mix(in srgb,var(--txt) 5%,transparent);color:var(--txt);margin:0;white-space:normal}
+html[data-workspace-mode=modern] #modernLauncher .modern-primary{background:linear-gradient(145deg,#4484d2,#2861b0);border-color:rgba(163,202,255,.38);color:#fff;box-shadow:0 7px 18px rgba(18,70,152,.28),inset 0 1px 0 rgba(255,255,255,.18)}
+.modern-primary kbd{font:10px system-ui;color:rgba(255,255,255,.84);padding:3px 5px;border-radius:5px;border:1px solid #ffffff46}
+.modern-welcome-art{position:relative;align-self:stretch;min-height:175px;display:grid;place-items:center;isolation:isolate;pointer-events:none}
+.modern-orb{position:absolute;width:min(100%,246px);aspect-ratio:1;border-radius:43%;transform:rotate(-25deg);border:1px solid color-mix(in srgb,var(--acc) 50%,transparent);background:linear-gradient(130deg,color-mix(in srgb,var(--acc) 20%,transparent),transparent 68%);box-shadow:inset 0 0 30px color-mix(in srgb,var(--acc) 14%,transparent),0 0 64px color-mix(in srgb,var(--acc) 11%,transparent)}
+.modern-orb-inner{width:min(78%,190px);border-radius:36%;transform:rotate(12deg);background:linear-gradient(155deg,color-mix(in srgb,var(--acc) 25%,transparent),transparent 78%)}
+.modern-orb-core{width:min(54%,130px);aspect-ratio:1;display:grid;place-items:center;position:relative;border-radius:33%;transform:rotate(-10deg);color:#eaf2ff;background:linear-gradient(145deg,#85b9fa,#457dc9 43%,#214d91);box-shadow:0 22px 48px rgba(16,54,125,.3),inset 0 1px 2px #ffffff91,inset 0 -7px 17px #143d8666;border:1px solid #a1c9ff80}
+.modern-orb-core svg{width:56%;height:56%;stroke-width:1.35;filter:drop-shadow(0 5px 4px rgba(16,44,91,.25));transform:rotate(10deg)}
+html[data-workspace-mode=modern][data-panel-motion=on] .modern-welcome-art{animation:iv-art-enter 800ms var(--iv-ease) both}
+@keyframes iv-art-enter{from{opacity:.6;transform:translateY(12px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+html[data-workspace-mode=modern] .modern-kpi-grid{gap:13px;margin:15px 0 30px}
+html[data-workspace-mode=modern] #modernLauncher .modern-kpi{isolation:isolate;overflow:hidden;min-height:126px;padding:18px 58px 18px 19px;gap:9px;border-radius:21px;border-color:var(--iv-edge);background:radial-gradient(ellipse at 100% 0,rgba(var(--group-rgb),.12),transparent 72%),var(--iv-surface);box-shadow:var(--iv-shadow)}
+html[data-workspace-mode=modern] .modern-kpi>span:first-child{font-size:12px;font-weight:640;line-height:1.45;color:var(--mut)}
+html[data-workspace-mode=modern] .modern-kpi strong{font-size:clamp(32px,3vw,40px);font-weight:760;letter-spacing:-.055em;line-height:1}
+html[data-workspace-mode=modern] .modern-kpi-icon{display:grid;place-items:center;right:13px;top:16px;bottom:auto;width:36px;height:36px;border-radius:12px;background:rgba(var(--group-rgb),.13);color:rgb(var(--group-rgb));border:1px solid rgba(var(--group-rgb),.20)}
+.modern-kpi-icon svg{width:19px;height:19px}
+html[data-workspace-mode=modern] .modern-section-heading{margin:28px 0 13px;align-items:center;gap:10px}
+html[data-workspace-mode=modern] .modern-section-heading h2{font-size:clamp(21px,2.1vw,26px);font-weight:760;letter-spacing:-.045em}
+html[data-workspace-mode=modern] .modern-section-heading>span{font-size:11px;font-weight:500;line-height:1.4;text-align:right;color:var(--mut)}
+html[data-workspace-mode=modern] .modern-bento{gap:16px}
+html[data-workspace-mode=modern] :is(.modern-tile,.modern-app-card){position:relative;isolation:isolate;overflow:hidden;min-width:0;border-color:var(--iv-edge);border-radius:var(--iv-radius);background:radial-gradient(ellipse at 95% -10%,rgba(var(--group-rgb),.15),transparent 70%),var(--iv-surface);box-shadow:var(--iv-shadow)}
+html[data-workspace-mode=modern] .modern-tile{padding:21px;min-height:222px}
+html[data-workspace-mode=modern] .modern-tile-head{position:relative;z-index:1;gap:13px;align-items:center;padding:0 0 18px}
+html[data-workspace-mode=modern] :is(.modern-tile-icon,.modern-app-icon,.modern-hub-icon){border:1px solid rgba(var(--group-rgb),.26);background:linear-gradient(145deg,rgba(var(--group-rgb),.24),rgba(var(--group-rgb),.075));color:rgb(var(--group-rgb));box-shadow:inset 0 1px 0 var(--iv-sheen),0 6px 15px rgba(0,0,0,.06)}
+html[data-workspace-mode=modern] .modern-tile-icon{width:49px;height:49px;border-radius:16px}
+html[data-workspace-mode=modern] .modern-tile-head strong{font-size:19px;font-weight:735;letter-spacing:-.04em;line-height:1.2}
+html[data-workspace-mode=modern] .modern-tile-head small{font-size:12px;line-height:1.4;margin-top:5px;color:var(--mut)}
+html[data-workspace-mode=modern] :is(.modern-arrow,.modern-app-arrow,.modern-result-arrow,.modern-empty-arrow){display:grid;place-items:center;flex:none;width:29px;height:29px;border-radius:50%;background:color-mix(in srgb,var(--txt) 5%,transparent);color:var(--mut);border:1px solid var(--iv-edge);margin-left:auto}
+html[data-workspace-mode=modern] :is(.modern-arrow,.modern-app-arrow,.modern-result-arrow,.modern-empty-arrow) svg{width:15px;height:15px}
+html[data-workspace-mode=modern] .modern-tile-apps{gap:7px;position:relative;z-index:1}
+html[data-workspace-mode=modern] .modern-app-link{min-height:43px;padding:9px 10px;border-color:var(--iv-edge);border-radius:12px;background:color-mix(in srgb,var(--bg) 42%,transparent);font-size:12px;font-weight:620}
+html[data-workspace-mode=modern] .modern-app-link:hover{background:color-mix(in srgb,var(--acc) 9%,var(--panel))}
+html[data-workspace-mode=modern] .modern-more{position:relative;z-index:1;font-weight:650;padding:14px 1px 0;color:var(--mut);gap:10px}
+html[data-workspace-mode=modern] .modern-more:hover{color:var(--txt)}
+html[data-workspace-mode=modern] .modern-detail-actions .modern-more{padding:8px 12px;border:1px solid var(--iv-edge);border-radius:12px;background:var(--iv-surface);font-size:11px}
+html[data-workspace-mode=modern] .modern-hub-hero{position:relative;isolation:isolate;margin:23px 0 22px;border-radius:28px;border-color:var(--iv-edge);background:radial-gradient(ellipse at 95% 0,rgba(var(--group-rgb),.23),transparent 68%),var(--iv-solid);box-shadow:var(--iv-shadow)}
+html[data-workspace-mode=modern] .modern-hub-hero h1{font-size:clamp(30px,4.5vw,56px);font-weight:760;letter-spacing:-.06em;overflow-wrap:anywhere}
+html[data-workspace-mode=modern] .modern-hub-hero-inner{position:relative;z-index:1}
+html[data-workspace-mode=modern] .modern-hub-count{position:relative;z-index:1;border:1px solid var(--iv-edge);background:color-mix(in srgb,var(--panel) 70%,transparent);padding:6px 10px;border-radius:999px;color:var(--txt);font-weight:600}
+.modern-hub-ambient{position:absolute;z-index:-1;pointer-events:none;width:clamp(230px,36vw,450px);aspect-ratio:1;right:3%;top:-50%;border:1px solid rgba(var(--group-rgb),.18);border-radius:39%;background:linear-gradient(135deg,rgba(var(--group-rgb),.15),transparent 68%);transform:rotate(-24deg)}
+.modern-hub-ambient::after{content:"";position:absolute;inset:18%;border-radius:35%;border:1px solid rgba(var(--group-rgb),.22);transform:rotate(37deg);background:linear-gradient(140deg,rgba(var(--group-rgb),.09),transparent)}
+html[data-workspace-mode=modern] .modern-app-grid{gap:13px}
+html[data-workspace-mode=modern] #modernLauncher .modern-app-card-open{position:relative;z-index:1;min-height:114px;padding:17px 46px 17px 17px;gap:13px}
+html[data-workspace-mode=modern] .modern-app-copy strong{font-size:16px;letter-spacing:-.025em;font-weight:730;line-height:1.25;color:var(--txt)}
+html[data-workspace-mode=modern] .modern-app-copy small{color:var(--mut);font-size:12px;line-height:1.45}
+html[data-workspace-mode=modern] .modern-pin{z-index:2;border-radius:10px;top:9px;right:9px}
+html[data-workspace-mode=modern] #modernLauncher .modern-empty-favorites{position:relative;isolation:isolate;border:1px dashed var(--iv-edge);padding:15px 18px;border-radius:20px;gap:13px;box-shadow:none;background:color-mix(in srgb,var(--panel) 76%,transparent)}
+html[data-workspace-mode=modern] .modern-empty-favorites .modern-empty-icon{display:grid;place-items:center;width:39px;height:39px;border-radius:13px;background:color-mix(in srgb,var(--acc) 10%,var(--panel));border:1px solid var(--iv-edge);color:var(--iv-accent);flex:none}
+.modern-empty-icon svg{width:20px;height:20px}
+html[data-workspace-mode=modern] .modern-empty-copy{flex:1;min-width:0;font-size:13px;color:var(--txt)}
+.modern-empty-copy strong,.modern-empty-copy small{display:block}.modern-empty-copy small{margin-top:4px;font-size:12px;line-height:1.3}
+html[data-workspace-mode=modern] .modern-shortcuts .modern-app-arrow{display:none}
+html[data-workspace-mode=modern][data-portal-mode=hell] :is(.modern-tile-icon,.modern-app-icon,.modern-hub-icon,.modern-kpi-icon){color:color-mix(in srgb,rgb(var(--group-rgb)) 56%,#243d67)}
+html[data-workspace-mode=modern][data-portal-mode=hell] .modern-groups svg{color:color-mix(in srgb,rgb(var(--group-rgb)) 58%,#243d67)}
+
+/* Coherent native surfaces (including existing server-rendered modules). */
+html[data-workspace-mode=modern] #inhalt :is(.box,.karte,.kachel,.hello,.dash-cell>.box,.exam-command,.exam-kpi,.review-summary){border-color:var(--iv-edge);border-radius:20px;box-shadow:var(--iv-shadow)}
+html[data-workspace-mode=modern] #inhalt :is(.box,.karte,.kachel):not(.modern-tile){background-color:var(--iv-solid)}
+html[data-workspace-mode=modern] #inhalt .tw{border-color:var(--iv-edge);border-radius:17px;box-shadow:0 8px 27px rgba(0,0,0,.06)}
+html[data-workspace-mode=modern] #inhalt :is(input:not([type=checkbox]):not([type=radio]),select,textarea){border-radius:11px;border-color:var(--iv-edge);background-color:color-mix(in srgb,var(--bg) 57%,var(--panel))}
+html[data-workspace-mode=modern] #inhalt :is(button,input,select,textarea):focus-visible,html[data-workspace-mode=modern] :is(#modernChrome,#modernLauncher,.modern-dialog) :is(button,input,a):focus-visible{outline:2px solid var(--iv-accent);outline-offset:3px}
+html[data-workspace-mode=modern] #inhalt :is(.exam-command,.review-summary){background-image:radial-gradient(ellipse at 100% 0,color-mix(in srgb,var(--acc) 15%,transparent),transparent 66%)}
+html[data-workspace-mode=modern] #inhalt .exam-nav{gap:10px}
+html[data-workspace-mode=modern] #personalDialog[data-modern-record=on] .modern-record-hero{border-radius:21px;background:radial-gradient(ellipse at 90% 0,color-mix(in srgb,var(--acc) 18%,transparent),transparent 65%),var(--iv-solid);box-shadow:inset 0 1px 0 var(--iv-sheen)}
+html[data-workspace-mode=modern] #personalDialog[data-modern-record=on] .modern-record-avatar{background:linear-gradient(140deg,color-mix(in srgb,var(--acc) 62%,#27406b),color-mix(in srgb,var(--acc) 30%,#101b31));color:#fff;border:1px solid #ffffff26;box-shadow:inset 0 1px 0 #ffffff35}
+html[data-workspace-mode=modern] dialog:is(.modern-dialog,#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,.review-handoff-dialog){border-color:var(--iv-edge);border-radius:25px;background:var(--iv-solid);box-shadow:0 30px 100px rgba(0,0,0,.38),inset 0 1px 0 var(--iv-sheen)}
+html[data-workspace-mode=modern] dialog.modern-dialog::backdrop{background:rgba(6,12,24,.56);backdrop-filter:blur(11px) saturate(.8)}
+html[data-workspace-mode=modern][data-portal-mode=hell] dialog.modern-dialog::backdrop{background:rgba(37,54,87,.34)}
+html[data-workspace-mode=modern] .modern-command-dialog{width:min(650px,calc(100vw - 28px));padding:20px 20px 14px;max-height:min(86dvh,740px)}
+html[data-workspace-mode=modern] .modern-dialog-head{gap:12px;margin-bottom:16px}
+html[data-workspace-mode=modern] .modern-dialog-head h2{font-size:24px;letter-spacing:-.045em;font-weight:760}
+html[data-workspace-mode=modern] .modern-dialog-head button{border:1px solid var(--iv-edge);border-radius:11px;background:transparent;font-size:12px;padding:8px 12px;color:var(--mut)}
+html[data-workspace-mode=modern] .modern-command-dialog>input{min-height:53px;padding:13px 16px;border:1px solid var(--iv-edge);background:color-mix(in srgb,var(--bg) 56%,var(--panel));color:var(--txt);font-size:16px;border-radius:14px;margin:0 0 13px}
+html[data-workspace-mode=modern] .modern-search-results{gap:5px;max-height:53dvh;padding:3px 4px 6px;scrollbar-width:thin}
+html[data-workspace-mode=modern] .modern-search-results .modern-search-row>button:first-child{border:1px solid transparent;min-height:55px;gap:13px;padding:10px 12px;background:color-mix(in srgb,var(--txt) 3%,transparent);border-radius:13px}
+html[data-workspace-mode=modern] .modern-search-results .modern-search-row>button:first-child:is(:hover,:focus-visible){background:color-mix(in srgb,var(--acc) 12%,var(--panel));border-color:var(--iv-edge);color:var(--txt)}
+.modern-search-results .modern-result-arrow svg{width:14px;height:14px}
+.modern-command-help{color:var(--mut);font-size:10px;padding:11px 3px 2px;border-top:1px solid var(--iv-edge);margin-top:10px;line-height:1.4}
+html[data-workspace-mode=modern] .modern-customize-dialog .modern-order-row{background:var(--iv-surface);border-radius:13px;border-color:var(--iv-edge)}
+html[data-workspace-mode=modern] .modern-customize-dialog .modern-order-row.is-drop-target{background:color-mix(in srgb,var(--acc) 17%,var(--panel));border-color:var(--iv-accent)}
+
+/* Dynamic illumination, hover lift, press and spatial transitions. No looping motion. */
+html[data-workspace-mode=modern] :is(.modern-tile,.modern-app-card,.modern-kpi)::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;opacity:0;background:radial-gradient(ellipse at var(--iv-x,50%) var(--iv-y,30%),rgba(var(--group-rgb),.20),transparent 57%)}
+html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-tile,.modern-app-card,.modern-kpi,.modern-launch-search,.modern-pin,.modern-app-link,.modern-profile,.modern-search,.modern-icon-button){transition:transform 300ms var(--iv-ease),border-color 230ms ease,background-color 220ms ease,color 180ms ease,box-shadow 240ms ease}
+html[data-workspace-mode=modern][data-panel-motion=on] .modern-groups[data-indicator=on]::before{transition:transform 410ms var(--iv-ease),width 410ms var(--iv-ease)}
+html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-tile,.modern-app-card,.modern-kpi)::after{transition:opacity 240ms ease}
+html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-arrow,.modern-app-arrow,.modern-result-arrow,.modern-empty-arrow){transition:transform 300ms var(--iv-ease),background 180ms ease,color 180ms ease}
+@media (hover:hover) and (pointer:fine){
+  html[data-workspace-mode=modern] :is(.modern-tile,.modern-app-card,.modern-kpi):hover{border-color:color-mix(in srgb,rgb(var(--group-rgb)) 43%,var(--iv-edge))}
+  html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-tile,.modern-app-card,.modern-kpi):hover{transform:translateY(-3px);box-shadow:0 17px 42px rgba(0,0,0,.17),inset 0 1px 0 var(--iv-sheen)}
+  html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-tile,.modern-app-card,.modern-kpi):hover::after{opacity:1}
+  html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-tile-head,.modern-app-card-open,.modern-search-row>button,.modern-empty-favorites):hover :is(.modern-arrow,.modern-app-arrow,.modern-result-arrow,.modern-empty-arrow){transform:translate(2px,-2px);color:var(--txt);background:color-mix(in srgb,var(--acc) 13%,var(--panel))}
+  html[data-workspace-mode=modern][data-panel-motion=on] .modern-launch-search:hover{transform:translateY(-2px)}
+}
+html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-kpi,.modern-launch-search,.modern-app-link,.modern-pin,.modern-search,.modern-icon-button,.modern-profile):active{transform:scale(.97);opacity:1}
+html[data-workspace-mode=modern][data-panel-motion=on] dialog:is(.modern-dialog,#personalDialog,.review-handoff-dialog)[open]{animation:iv-dialog-enter 360ms var(--iv-ease) both}
+html[data-workspace-mode=modern][data-panel-motion=on] dialog.modern-dialog[open]::backdrop{animation:iv-backdrop-enter 260ms ease both}
+@keyframes iv-dialog-enter{from{opacity:.55;transform:translateY(12px) scale(.965)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes iv-backdrop-enter{from{opacity:0}to{opacity:1}}
+html[data-workspace-mode=modern][data-panel-motion=off] :is(#modernChrome,#modernLauncher,.modern-dialog) *{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){html[data-workspace-mode=modern] :is(#modernChrome,#modernLauncher,.modern-dialog) *,html[data-workspace-mode=modern] :is(.modern-dialog,#personalDialog,.review-handoff-dialog)[open]{animation:none!important;transition:none!important;scroll-behavior:auto!important}html[data-workspace-mode=modern] :is(.modern-tile,.modern-app-card,.modern-kpi,.modern-launch-search,.modern-pin,.modern-app-link):hover{transform:none!important}}
+@media(max-width:1100px){html[data-workspace-mode=modern] .modern-welcome{grid-template-columns:minmax(0,1.7fr) minmax(140px,.7fr);min-height:240px}html[data-workspace-mode=modern] .modern-groups button{font-size:12px;padding-inline:11px}html[data-workspace-mode=modern] .modern-kpi{min-height:116px}}
+@media(max-width:730px){
+  html[data-workspace-mode=modern] #modernChrome{top:5px;margin-top:5px;border-radius:19px;padding:8px 8px 5px}
+  html[data-workspace-mode=modern] .modern-brand{max-width:60%;gap:6px;padding:4px 2px}
+  html[data-workspace-mode=modern] .modern-brand img{width:40px}
+  html[data-workspace-mode=modern] .modern-brand strong{font-size:clamp(12px,2.5vw,15px);line-height:1.15}
+  html[data-workspace-mode=modern] .modern-brand small{font-size:9px}
+  html[data-workspace-mode=modern] .modern-top{gap:5px;min-height:45px;padding:0 0 6px}
+  html[data-workspace-mode=modern] .modern-top-actions{gap:4px;flex:none}
+  html[data-workspace-mode=modern] :is(.modern-search,.modern-icon-button){min-width:35px;width:35px;min-height:35px;justify-content:center;padding:5px;border-radius:11px}
+  html[data-workspace-mode=modern] :is(.modern-search span,.modern-search kbd,.modern-icon-button span,.modern-profile-text){display:none}
+  html[data-workspace-mode=modern] .modern-profile{padding:3px;border-radius:12px;min-height:35px}
+  html[data-workspace-mode=modern] .modern-avatar{width:28px;height:28px;font-size:10px}
+  html[data-workspace-mode=modern] .modern-groups button{padding:9px 10px;min-height:38px}
+  html[data-workspace-mode=modern] .modern-groups[data-indicator=on]::before{height:38px}
+  html[data-workspace-mode=modern] .modern-welcome{grid-template-columns:minmax(0,1fr);padding:23px 20px;min-height:210px;border-radius:24px;overflow:hidden}
+  html[data-workspace-mode=modern] .modern-welcome-copy{max-width:100%}
+  html[data-workspace-mode=modern] .modern-welcome-art{position:absolute;inset:auto -27px -64px auto;width:190px;height:190px;opacity:.24;z-index:0}
+  html[data-workspace-mode=modern][data-panel-motion=on] .modern-welcome-art{animation:none}
+  html[data-workspace-mode=modern] .modern-welcome h1{font-size:clamp(30px,6.8vw,44px);max-width:100%}
+  .modern-welcome-actions{margin-top:21px;gap:7px}
+  html[data-workspace-mode=modern] #modernLauncher .modern-launch-search{padding:10px 11px;min-height:42px;font-size:12px}
+  html[data-workspace-mode=modern] .modern-primary kbd{display:none}
+  html[data-workspace-mode=modern] #modernLauncher .modern-kpi-grid{gap:9px;grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:20px}
+  html[data-workspace-mode=modern] #modernLauncher .modern-kpi{min-height:110px;padding:14px 12px;gap:8px;border-radius:18px}
+  html[data-workspace-mode=modern] .modern-kpi>span:first-child{padding-right:17px;line-height:1.3;font-size:11px}
+  html[data-workspace-mode=modern] .modern-kpi-icon{width:28px;height:28px;right:10px;top:auto;bottom:12px;border-radius:9px}
+  .modern-kpi-icon svg{width:15px;height:15px}
+  html[data-workspace-mode=modern] .modern-tile,html[data-workspace-mode=modern] .modern-tile:first-child,html[data-workspace-mode=modern] .modern-tile:nth-child(2){grid-column:span 12;padding:18px;min-height:0;border-radius:21px}
+  html[data-workspace-mode=modern] .modern-bento{gap:11px}
+  html[data-workspace-mode=modern] .modern-section-heading{margin-top:23px}
+  html[data-workspace-mode=modern] .modern-section-heading h2{font-size:21px}
+  html[data-workspace-mode=modern] .modern-hub-hero{margin:15px 0 20px;border-radius:23px;padding:22px 17px}
+  html[data-workspace-mode=modern] .modern-hub-hero-inner{gap:12px}
+  html[data-workspace-mode=modern] .modern-hub-hero h1{font-size:32px}
+  html[data-workspace-mode=modern] .modern-hub-icon{width:54px}
+  html[data-workspace-mode=modern] .modern-status-heading{align-items:flex-start;flex-wrap:wrap}
+  html[data-workspace-mode=modern] .modern-detail-actions{justify-content:flex-start}
+  html[data-workspace-mode=modern] .modern-command-dialog{padding:16px 13px 11px}
+}
+@media(max-width:380px){html[data-workspace-mode=modern] .modern-brand img{width:30px}html[data-workspace-mode=modern] .modern-brand small{display:none}html[data-workspace-mode=modern] .modern-brand strong{font-size:12px}html[data-workspace-mode=modern] .modern-kpi strong{font-size:29px}.modern-welcome-actions{gap:6px}}

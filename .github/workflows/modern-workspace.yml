@@ -38,3 +38,18 @@ jobs:
         run: node tests/modern-training-monitor.mjs
       - name: Examination review workflow
         run: node tests/modern-exam-review.mjs
+      - name: Install Chromium browser test
+        run: |
+          npm install --prefix "$RUNNER_TEMP/idv-browser" --no-audit --no-fund playwright@1.51.1
+          "$RUNNER_TEMP/idv-browser/node_modules/.bin/playwright" install chromium
+      - name: Desktop, mobile and accessible navigation in Chromium
+        env:
+          IDV_PLAYWRIGHT_PATH: ${{ runner.temp }}/idv-browser/node_modules/playwright/index.mjs
+        run: node tests/modern-workspace-browser.mjs
+      - name: Visual regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: modern-workspace-previews
+          path: browser-results/
+          if-no-files-found: ignore
