@@ -71,3 +71,6 @@ html[data-workspace-mode=modern][data-panel-motion=on] .modern-app-link:active{t
 @media(max-width:1100px){.modern-tile,.modern-tile:first-child,.modern-tile:nth-child(2){grid-column:span 6}}
 @media(max-width:650px){.modern-tile,.modern-tile:first-child,.modern-tile:nth-child(2){grid-column:span 12}.modern-welcome{align-items:flex-start;flex-direction:column;padding:17px 0}.modern-top-actions .modern-profile-text,.modern-search span,.modern-search kbd,.modern-icon-button span{display:none}.modern-top-actions{gap:5px}.modern-brand img{width:40px}.modern-brand strong{font-size:18px}.modern-top{gap:6px}.modern-groups button{font-size:12px}.modern-tile{padding:14px}.modern-section-heading>span{font-size:10px}}
 @media(prefers-reduced-motion:reduce){html[data-workspace-mode=modern] .modern-app-link:hover{transform:none!important}}
+
+html[data-workspace-mode=modern] #app.hide{display:none!important}
+html[data-workspace-mode=modern] .modern-brand[hidden]{display:none!important}

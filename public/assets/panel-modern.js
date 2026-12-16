@@ -24,10 +24,15 @@ function stored(id){try{return id&&localStorage.getItem(keyPrefix+id)==='modern'
 function save(id,value){try{if(id)localStorage.setItem(keyPrefix+id,value);return true}catch{return false}}
 function button(id,label,cls=''){return '<button type="button" class="'+cls+'" data-modern-module="'+esc(id)+'" data-t="'+esc(id)+'">'+navIcon(id)+'<span>'+esc(label)+'</span></button>';}
 function apply(){
+ const changed=root.dataset.workspaceMode!==mode;
  root.dataset.workspaceMode=mode;
  const app=el('app'),chrome=el('modernChrome'),launcher=el('modernLauncher');
- if(app){app.classList.remove('nav-open');root.classList.remove('nav-lock');}
- const toggle=el('navToggle');if(toggle){toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','Menü öffnen');}
+ // Do not close the classic mobile drawer on ordinary menu redraws.
+ if(changed){
+   if(app)app.classList.remove('nav-open');
+   root.classList.remove('nav-lock');
+   const toggle=el('navToggle');if(toggle){toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','Menü öffnen');}
+ }
  if(chrome)chrome.hidden=mode!=='modern';
  if(launcher)launcher.hidden=mode!=='modern'||current!=='dash';
  document.querySelectorAll('[data-workspace-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.workspaceMode===mode)));
@@ -66,7 +71,7 @@ function renderLauncher(gs){
  if(area.dataset.key===sig&&area.childElementCount)return;
  area.dataset.key=sig;
  const first=String(user?.anzeigename||'').trim().split(/\s+/)[0]||'';
- area.innerHTML='<div class="modern-welcome"><div><p class="modern-eyebrow">DEIN DIGITALER ARBEITSPLATZ</p><h1>Willkommen'+(first?', '+esc(first):'')+'.</h1><p>Alles, was du für deinen Dienst brauchst. An einem Ort.</p></div><button type="button" class="modern-launch-search" data-modern-action="search">'+searchIcon()+'<span>Funktion öffnen</span></button></div><div class="modern-section-heading"><h2>Arbeitsbereiche</h2><span>'+items.reduce((n,g)=>n+g.items.length,0)+' verfügbare Funktionen</span></div><div class="modern-bento">'+items.map(g=>'<section class="modern-tile" style="--group-rgb:'+colors[g.id]+'"><button type="button" class="modern-tile-head" data-modern-group="'+esc(g.id)+'"><span class="modern-tile-icon">'+navIcon(g.items[0][0])+'</span><span><strong>'+esc(g.titel)+'</strong><small>'+esc(descriptions[g.id]||'')+'</small></span><span class="modern-arrow" aria-hidden="true">↗</span></button><div class="modern-tile-apps">'+g.items.slice(0,4).map(m=>button(m[0],m[1],'modern-app-link')).join('')+'</div><button class="modern-more" type="button" data-modern-group="'+esc(g.id)+'">Alle '+g.items.length+' Funktionen <span aria-hidden="true">›</span></button></section>').join('')+'</div><div class="modern-section-heading modern-status-heading"><h2>Dienstlage</h2><span>Dein bestehendes Dashboard</span></div>';
+ area.innerHTML='<div class="modern-welcome"><div><p class="modern-eyebrow">DEIN DIGITALER ARBEITSPLATZ</p><h1>Willkommen'+(first?', '+esc(first):'')+'.</h1><p>Alles, was du für deinen Dienst brauchst. An einem Ort.</p></div><button type="button" class="modern-launch-search" data-modern-action="search">'+searchIcon()+'<span>Funktion öffnen</span></button></div><div class="modern-section-heading"><h2>Arbeitsbereiche</h2><span>'+items.reduce((n,g)=>n+g.items.length,0)+' verfügbare Funktionen</span></div><div class="modern-bento">'+items.map(g=>'<section class="modern-tile" style="--group-rgb:'+colors[g.id]+'"><button type="button" class="modern-tile-head" data-modern-group="'+esc(g.id)+'"><span class="modern-tile-icon">'+navIcon(g.items[0][0])+'</span><span><strong>'+esc(g.titel)+'</strong><small>'+esc(descriptions[g.id]||'')+'</small></span><span class="modern-arrow" aria-hidden="true">↗</span></button><div class="modern-tile-apps">'+g.items.slice(0,4).map(m=>button(m[0],m[1],'modern-app-link')).join('')+'</div><button class="modern-more" type="button" data-modern-action="group-search" data-group-id="'+esc(g.id)+'">Alle '+g.items.length+' Funktionen <span aria-hidden="true">›</span></button></section>').join('')+'</div><div class="modern-section-heading modern-status-heading"><h2>Dienstlage</h2><span>Dein bestehendes Dashboard</span></div>';
 }
 function sync(u,tab){
  const id=identity(u);
@@ -99,12 +104,12 @@ function navigate(id){
 function settingsHTML(){
  return '<section class="box workspace-mode-settings"><h3>Oberfläche</h3><p class="mut">Wähle, wie du CopNet bedienen möchtest. Die Einstellung gilt nur für dein Konto in diesem Browser.</p><div class="workspace-mode-options">'+['classic','modern'].map(v=>'<button type="button" data-workspace-mode="'+v+'" aria-pressed="'+(mode===v)+'"><span class="workspace-mode-preview '+v+'" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><strong>'+(v==='classic'?'Klassische Steuerung':'Moderne Steuerung')+'</strong><small>'+(v==='classic'?'Vertraute Seitenleiste und bisherige Oberfläche.':'App-Startseite, Arbeitsbereiche und moderne Navigation · Experiment')+'</small></span></button>').join('')+'</div><p class="mut" id="workspaceModeStatus" role="status">Du kannst jederzeit zurückwechseln.</p></section>';
 }
-function showSearch(accountMenu=false){
+function showSearch(accountMenu=false,groupId=null){
  if(!user||mode!=='modern')return;
  if(searchDialog?.open)searchDialog.close();
  const dialog=document.createElement('dialog');dialog.className='modern-dialog';dialog.setAttribute('aria-label',accountMenu?'Konto':'Funktionen suchen');searchDialog=dialog;
  const header=document.createElement('div');header.className='modern-dialog-head';
- const title=document.createElement('h2');title.textContent=accountMenu?'Mein Konto':'Funktion öffnen';header.append(title);
+ const title=document.createElement('h2');title.textContent=accountMenu?'Mein Konto':(groups(user).find(g=>g.id===groupId)?.titel||'Funktion öffnen');header.append(title);
  const close=document.createElement('button');close.type='button';close.textContent='Schließen';close.onclick=()=>dialog.close();header.append(close);dialog.append(header);
  if(accountMenu){
    const info=document.createElement('p');info.textContent=(user.anzeigename||'Dienstkonto')+' · '+(user.rolle||'');dialog.append(info);
@@ -115,7 +120,7 @@ function showSearch(accountMenu=false){
  }else{
    const input=document.createElement('input');input.type='search';input.placeholder='Personal, Prüfungen, Dienstzeiten …';input.setAttribute('aria-label','Funktionen filtern');dialog.append(input);
    const results=document.createElement('div');results.className='modern-search-results';dialog.append(results);
-   const draw=()=>{const q=input.value.toLocaleLowerCase('de-DE').trim();results.innerHTML=groups(user).flatMap(g=>g.items.filter(m=>(m[1]+' '+g.titel).toLocaleLowerCase('de-DE').includes(q)).map(m=>'<button type="button" data-modern-module="'+esc(m[0])+'" data-t="'+esc(m[0])+'">'+navIcon(m[0])+'<span><b>'+esc(m[1])+'</b><small>'+esc(g.titel)+'</small></span><span aria-hidden="true">↗</span></button>')).join('')||'<p class="mut">Keine passende Funktion gefunden.</p>';};
+   const draw=()=>{const q=input.value.toLocaleLowerCase('de-DE').trim();results.innerHTML=groups(user).filter(g=>!groupId||g.id===groupId).flatMap(g=>g.items.filter(m=>(m[1]+' '+g.titel).toLocaleLowerCase('de-DE').includes(q)).map(m=>'<button type="button" data-modern-module="'+esc(m[0])+'" data-t="'+esc(m[0])+'">'+navIcon(m[0])+'<span><b>'+esc(m[1])+'</b><small>'+esc(g.titel)+'</small></span><span aria-hidden="true">↗</span></button>')).join('')||'<p class="mut">Keine passende Funktion gefunden.</p>';};
    input.addEventListener('input',draw);input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();results.querySelector('button')?.click();}});draw();
  }
  dialog.addEventListener('close',()=>{if(searchDialog===dialog)searchDialog=null;dialog.remove();},{once:true});document.body.append(dialog);dialog.showModal();dialog.querySelector('input')?.focus();
@@ -126,7 +131,7 @@ document.addEventListener('click',e=>{
  if(mode!=='modern')return;
  if(target.dataset.modernModule){e.preventDefault();navigate(target.dataset.modernModule);return;}
  if(target.dataset.modernGroup){e.preventDefault();const g=groups(user).find(g=>g.id===target.dataset.modernGroup);if(g?.items.length){const id=g.module.includes(current)?current:g.items[0][0];navigate(id);}return;}
- if(target.dataset.modernAction){e.preventDefault();showSearch(target.dataset.modernAction==='account');}
+ if(target.dataset.modernAction){e.preventDefault();showSearch(target.dataset.modernAction==='account',target.dataset.modernAction==='group-search'?target.dataset.groupId:null);}
 });
 document.addEventListener('keydown',e=>{if(mode==='modern'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();showSearch();}});
 window.IDVModern={sync,clear,settingsHTML,choose,groups,mode:()=>mode};
