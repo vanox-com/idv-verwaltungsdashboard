@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 # Integration test for a pre-existing MySQL8 database lacking Ausbildung tables.
 base=http://127.0.0.1:18764
 temp="$(mktemp -d)"
 server=""
 cleanup(){ [[ -z "$server" ]] || kill "$server" 2>/dev/null || :; rm -rf "$temp"; }
 trap cleanup EXIT
+trap 'rc=$?; echo "Ausbildung setup fixture failed at line $LINENO (exit $rc)" >&2; tail -n 25 "$temp/php.log" >&2 || :; exit "$rc"' ERR
 mysql -h127.0.0.1 -uroot -ptraining-ci-password -e 'CREATE DATABASE idv_ausbildung_setup_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_bin'
 mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_ausbildung_setup_ci < scripts/mysql/IDV-MySQL8-phpMyAdmin-SETUP.sql
 hash="$(php -r 'echo password_hash("Setup-Admin-2026!",PASSWORD_BCRYPT);')"
@@ -57,7 +58,7 @@ police_after="$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_ausbil
 ")"
 [[ "$police_before" == "$police_after" ]] || { echo "Existing police records/roles/permissions changed during setup";exit 1; }
 after="$(curl -sS -b "$temp/admin.cookies" "$base/api/ausbildung/setup-status")"
-[[ "$after" == *'"bereit":true'* && "$after" == *'"ausbildungsmodule":11'* && "$after" == *'"personalbindungBereit":true'* && "$after" == *'"stimmenDetailsBereit":true'* ]] || { echo "Schema incomplete: $after";exit 1; }
+[[ "$after" == *'"bereit":true'* && "$after" == *'"ausbildungsmodule":12'* && "$after" == *'"dglBereit":true'* && "$after" == *'"personalbindungBereit":true'* && "$after" == *'"stimmenDetailsBereit":true'* ]] || { echo "Schema incomplete: $after";exit 1; }
 twice="$(curl -sS -b "$temp/admin.cookies" -H 'Content-Type: application/json' -X POST \
  --data '{"bestaetigung":"BACKUP_ERSTELLT_AUSBILDUNG"}' "$base/api/ausbildung/setup")"
 [[ "$twice" == *'"bereitsEingerichtet":true'* ]] || { echo "Setup not idempotent: $twice";exit 1; }

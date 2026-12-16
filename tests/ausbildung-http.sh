@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 # Synthetic authenticated integration test, no real accounts or personal data.
 base=http://127.0.0.1:18762
 temp="$(mktemp -d)"
 server=""
 cleanup(){ if [[ -n "$server" ]];then kill "$server" 2>/dev/null || :;fi;rm -rf "$temp"; }
 trap cleanup EXIT
+trap 'rc=$?; echo "Ausbildung HTTP fixture failed at line $LINENO (exit $rc)" >&2; tail -n 25 "$temp/php.log" >&2 || :; exit "$rc"' ERR
 hash="$(php -r 'echo password_hash("Leader-Test-2026!",PASSWORD_BCRYPT);')"
 mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "INSERT INTO users(dienstnummer,anzeigename,rolle,passwort_hash,muss_passwort_aendern,gesperrt) VALUES('TLEAD','Synthetic Training Lead','Ausbildungsleitung','$hash',0,0)"
 MYSQL_HOST=127.0.0.1 MYSQL_PORT=3306 MYSQL_DATABASE=idv_train_ci MYSQL_USER=root MYSQL_PASSWORD=training-ci-password php -S 127.0.0.1:18762 -t public public/api.php >"$temp/php.log" 2>&1 &
@@ -27,16 +28,34 @@ hash_police="$(php -r 'echo password_hash("Original-Police-2026!",PASSWORD_BCRYP
 # This role is part of the fixture BEFORE Ausbildung account creation, not
 # inserted by the real migration.
 mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "INSERT IGNORE INTO roles(name,farbe,sensibel) VALUES('Polizeirat','#6885a1',1)"
-mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "INSERT INTO users(dienstnummer,anzeigename,rolle,passwort_hash,muss_passwort_aendern,gesperrt) VALUES('TRAIN1','Existing police user','Polizeirat','$hash_police',0,0)"
-original_before="$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "SELECT CONCAT_WS('::',id,dienstnummer,anzeigename,rolle,passwort_hash,gesperrt) FROM users WHERE dienstnummer='TRAIN1'")"
-trainer='{"dienstnummer":"TRAIN1","name":"Synthetic Ausbilder","kuerzel":"SA","rang":"Test-Rang","funktion":"Ausbilder mittlerer Dienst","eintritt":"2026-11-24","email":"","notiz":"","kompetenzen":["PM.0","PM.1","PM.2","PM.3","PM.4","PM.5","PM.6"],"startpasswort":"Trainer-Test-2026!"}'
+mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "INSERT INTO users(dienstnummer,anzeigename,rolle,passwort_hash,muss_passwort_aendern,gesperrt) VALUES('34','Existing police user','Polizeirat','$hash_police',0,0)"
+original_before="$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "SELECT CONCAT_WS('::',id,dienstnummer,anzeigename,rolle,passwort_hash,gesperrt) FROM users WHERE dienstnummer='34'")"
+# Account creation must be backed by an eligible current personnel entry.
+mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "
+ INSERT INTO personal(personalnummer,vorname,nachname,dienstgrad,status,beschaeftigungsart,eintrittsdatum)
+ VALUES(34,'Synthetic','Ausbilder','Polizeiobermeister','Aktiv','Hauptberuf','2026-11-24');"
+candidate="$(req "$temp/lead" GET /api/ausbildung/bootstrap | php -r '
+$d=json_decode(stream_get_contents(STDIN),true);
+foreach($d["ausbilderKandidaten"]??[] as $p)if((int)$p["personalnummer"]===34){
+ if($p["sperrgrund"]!==""||$p["rang"]!=="Polizeiobermeister"||$p["dienstnummer"]!=="34")exit(2);
+ echo $p["quelle"];exit(0);
+}exit(1);')"
+[[ "$candidate" == 'personal:34:0' ]]
+# Missing and stale personnel identity must be rejected before creating any AUS login.
+trainer='{"dienstnummer":"34","name":"Synthetic Ausbilder","kuerzel":"SA","rang":"Polizeiobermeister","funktion":"Ausbilder mittlerer Dienst","eintritt":"2026-11-24","email":"trainer@example.test","notiz":"","kompetenzen":["PM.0","PM.1","PM.2","PM.3","PM.4","PM.5","PM.6"],"startpasswort":"Trainer-Test-2026!"}'
+code="$(curl -sS -o "$temp/no-person" -w '%{http_code}' -b "$temp/lead" -H 'Content-Type: application/json' -X POST --data "$trainer" "$base/api/ausbildung/ausbilder")"
+[[ "$code" == 400 ]] || { echo "Unlinked trainer accepted: $code";exit 1; }
+trainer="$(printf '%s' "$trainer" | php -r '$d=json_decode(stream_get_contents(STDIN),true);$d["personalnummer"]=34;$d["personal_quelle"]="personal:34:1";echo json_encode($d);')"
+code="$(curl -sS -o "$temp/stale-person" -w '%{http_code}' -b "$temp/lead" -H 'Content-Type: application/json' -X POST --data "$trainer" "$base/api/ausbildung/ausbilder")"
+[[ "$code" == 409 ]] || { echo "Stale trainer identity accepted: $code";exit 1; }
+trainer="$(printf '%s' "$trainer" | php -r '$d=json_decode(stream_get_contents(STDIN),true);$d["personal_quelle"]=$argv[1];echo json_encode($d);' "$candidate")"
 created="$(req "$temp/lead" POST /api/ausbildung/ausbilder "$trainer")"
 [[ "$created" == *'"ok":true'* ]] || { echo "$created";cat "$temp/php.log";exit 1; }
-original_after="$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "SELECT CONCAT_WS('::',id,dienstnummer,anzeigename,rolle,passwort_hash,gesperrt) FROM users WHERE dienstnummer='TRAIN1'")"
+original_after="$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "SELECT CONCAT_WS('::',id,dienstnummer,anzeigename,rolle,passwort_hash,gesperrt) FROM users WHERE dienstnummer='34'")"
 [[ "$original_before" == "$original_after" ]] || { echo 'Existing police account was modified';exit 1; }
-new_trainers="$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "SELECT COUNT(*) FROM users WHERE dienstnummer='AUS-TRAIN1' AND rolle='Ausbilder'")"
+new_trainers="$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "SELECT COUNT(*) FROM users WHERE dienstnummer='AUS-34' AND rolle='Ausbilder'")"
 [[ "$new_trainers" == 1 ]] || { echo 'Separate AUS- login was not created';exit 1; }
-login="$(curl -sS -c "$temp/trainer" -H 'Content-Type: application/json' -X POST --data '{"dienstnummer":"AUS-TRAIN1","passwort":"Trainer-Test-2026!"}' "$base/api/login")"
+login="$(curl -sS -c "$temp/trainer" -H 'Content-Type: application/json' -X POST --data '{"dienstnummer":"AUS-34","passwort":"Trainer-Test-2026!"}' "$base/api/login")"
 [[ "$login" == *'"mussPasswortAendern":true'* ]] || { echo "$login";exit 1; }
 pass="$(req "$temp/trainer" POST /api/passwort '{"alt":"Trainer-Test-2026!","neu":"Trainer-New-2026!"}')"
 [[ "$pass" == *'"ok":true'* ]] || { echo "$pass";exit 1; }
@@ -55,14 +74,17 @@ mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "
  (999997,'Synthetic','Anwärter','Polizeimeisteranwärter','Aktiv','Hauptberuf','2026-11-24'),
  (999998,'Synthetic','PKA','Polizeikommissaranwärter','Aktiv','Hauptberuf','2026-11-24'),
  (999999,'Synthetic','KKA','Kriminalkommissaranwärter','Aktiv','Hauptberuf','2026-11-24'),
- (999996,'Synthetic','Normalkraft','Polizeimeister','Aktiv','Hauptberuf','2026-11-24');"
+ (999996,'Synthetic','Normalkraft','Polizeimeister','Aktiv','Hauptberuf','2026-11-24'),
+ (999995,'Synthetic','Direkteinstieg','Polizeimeister','Aktiv','Hauptberuf','2026-11-24');
+ UPDATE personal SET letzte_befoerderung='2026-12-01' WHERE personalnummer=999996;"
 candidates="$(req "$temp/lead" GET /api/ausbildung/bootstrap)"
 # Bereits hochgeladene ZIP-Präsentationen müssen automatisch verlinkt werden
 # und bleiben durchgehend privat, ohne dass jemand sie einzeln erneut hochlädt.
 printf '%s' "$candidates" | php -r '
 $d=json_decode(stream_get_contents(STDIN),true);
 $materials=$d["materialien"]??[];
-if(count($materials)!==16) {fwrite(STDERR,"Expected 16 ZIP-matched Google decks, got ".count($materials));exit(1);}
+if(count($materials)!==17) {fwrite(STDERR,"Expected 17 private Google decks, got ".count($materials));exit(1);}
+if(count(array_filter($materials,fn($m)=>$m["modul_code"]==="WB"))!==6)exit(4);
 $codes=array_column($materials,"modul_code");
 foreach(["PM.0","PM.1","PM.2","PM.3","PM.4","PM.5","PM.6","PK.1","PK.2","PK.3","PK.4"] as $code)
  if(!in_array($code,$codes,true))exit(2);
@@ -70,14 +92,19 @@ foreach($materials as $m)if((int)($m["public_aktiv"]??-1)!==0)exit(3);'
 second="$(req "$temp/lead" GET /api/ausbildung/bootstrap)"
 printf '%s' "$second" | php -r '
 $d=json_decode(stream_get_contents(STDIN),true);
-if(count($d["materialien"]??[])!==16)exit(1);'
+if(count($d["materialien"]??[])!==17)exit(1);'
 id="$(printf '%s' "$candidates" | php -r '$d=json_decode(stream_get_contents(STDIN),true);foreach($d["anwaerter"]??[] as $p)if($p["personalnummer"]==999997)echo $p["id"];')"
 [[ "$id" =~ ^[0-9]+$ ]] || { echo "PMA not automatically linked: $candidates";exit 1; }
 printf '%s' "$candidates" | php -r '
 $d=json_decode(stream_get_contents(STDIN),true);
-$roles=[];foreach($d["anwaerter"]??[] as $p)$roles[$p["personalnummer"]]=$p["laufbahn"];
+$roles=[];$direct=null;foreach($d["anwaerter"]??[] as $p){
+ $roles[$p["personalnummer"]]=$p["laufbahn"];
+ if((int)$p["personalnummer"]===999995)$direct=$p;
+}
 if(($roles[999997]??null)!=="PMA"||($roles[999998]??null)!=="PKA"||
-   ($roles[999999]??null)!=="KKA"||isset($roles[999996])||count($roles)!==3)exit(1);'
+   ($roles[999999]??null)!=="KKA"||isset($roles[999996])||count($roles)!==4)exit(1);
+if(($roles[999995]??null)!=="PMA"||!($direct["pm_direkteinstieg"]??false)||
+   ($direct["fortschritt"]["rsaPflicht"]??true)||($direct["fortschritt"]["bereit"]??true))exit(2);'
 [[ "$(status "$id")" == 'Module unvollständig' ]] || exit 1
 # Ein zweiter Ausbildungs-Personalstamm darf nicht aufgebaut werden.
 code="$(curl -sS -o "$temp/no-duplicate" -w '%{http_code}' -b "$temp/lead" -H 'Content-Type: application/json' -X POST --data '{"name":"Duplicate","laufbahn":"PMA"}' "$base/api/ausbildung/anwaerter")"
@@ -99,10 +126,14 @@ if(($persons["PMA"]["moduleFertig"]??-1)!==0||
    count($persons["PKA"]["module"]??[])!==4||
    count($persons["KKA"]["module"]??[])!==4)exit(5);
 $allowed=["name","status","moduleFertig","moduleGesamt","moduleAbgeschlossen",
- "zurPruefungZugelassen","module","stimmenAnzahl"];
-foreach($persons as $p){
- if(array_diff(array_keys($p),$allowed))exit(6);
+ "zurPruefungZugelassen","module"];
+foreach($persons as $track=>$p){
+ $fields=array_merge($allowed,$track==="PMA"?["rsa","stimmenAnzahl"]:["dgl","mindestzeit"]);
+ if(array_diff(array_keys($p),$fields))exit(6);
  if(array_diff(array_keys($p["module"][0]),["code","titel","abgeschlossen"]))exit(7);
+ if($track==="PMA"&&($p["rsa"]??true))exit(10);
+ if($track!=="PMA"&&(array_diff(array_keys($p["dgl"]??[]),["dgl","assistenz","pruefung","pruefungMoeglich"])
+ ||array_diff(array_keys($p["mindestzeit"]??[]),["erfuellt","resttage","tage","ab"])))exit(11);
 }
 if(array_key_exists("stimmenPunkte",$persons["PMA"]) ||
    array_key_exists("stimmenSchwelle",$persons["PMA"]))exit(8);
@@ -111,12 +142,47 @@ if(str_contains(json_encode($d),"personalnummer") ||
    str_contains(json_encode($d),"ausbilder_user_id") ||
    str_contains(json_encode($d),"stimme\""))exit(9);'
 
+# PKA/KKA require the real seven-day minimum and both DGL practice confirmations.
+# No exam may be recorded before both practice modules are confirmed.
+for nr in 999998 999999; do
+  aid="$(printf '%s' "$candidates" | php -r '$d=json_decode(stream_get_contents(STDIN),true);foreach($d["anwaerter"]??[] as $p)if((int)$p["personalnummer"]===(int)$argv[1]){echo $p["id"];exit(0);}exit(1);' "$nr")"
+  [[ "$aid" =~ ^[0-9]+$ ]]
+  for module in PK.1 PK.2 PK.3 PK.4; do
+    rev="$(revision "$aid")"
+    done_module="$(req "$temp/trainer" PUT "/api/ausbildung/anwaerter/$aid/modul/$module" "{\"abgeschlossen\":true,\"revision\":$rev}")"
+    [[ "$done_module" == *'"ok":true'* ]] || { echo "PK module failed: $done_module";exit 1; }
+  done
+  [[ "$(status "$aid")" == 'DGL-Praxis ausstehend' ]]
+  rev="$(revision "$aid")"
+  code="$(curl -sS -o "$temp/early-dgl" -w '%{http_code}' -b "$temp/trainer" -H 'Content-Type: application/json' -X PUT --data "{\"bereich\":\"pruefung\",\"abgeschlossen\":true,\"punkte\":18,\"prozent\":90,\"revision\":$rev}" "$base/api/ausbildung/anwaerter/$aid/dgl")"
+  [[ "$code" == 409 ]] || { echo "DGL exam without practice accepted: $code";exit 1; }
+  for part in dgl assistenz; do
+    rev="$(revision "$aid")"
+    result="$(req "$temp/trainer" PUT "/api/ausbildung/anwaerter/$aid/dgl" "{\"bereich\":\"$part\",\"abgeschlossen\":true,\"revision\":$rev}")"
+    [[ "$result" == *'"ok":true'* ]] || { echo "DGL practice failed: $result";exit 1; }
+  done
+  [[ "$(status "$aid")" == 'DGL-Prüfung ausstehend' ]]
+  rev="$(revision "$aid")"
+  result="$(req "$temp/trainer" PUT "/api/ausbildung/anwaerter/$aid/dgl" "{\"bereich\":\"pruefung\",\"abgeschlossen\":true,\"punkte\":18,\"prozent\":90,\"revision\":$rev}")"
+  [[ "$result" == *'"ok":true'* ]] || { echo "DGL exam failed: $result";exit 1; }
+  [[ "$(status "$aid")" == 'Zugelassen' ]]
+done
+
 for module in PM.0 PM.1 PM.2 PM.3 PM.4 PM.5 PM.6;do
  rev="$(revision "$id")"
  answer="$(req "$temp/trainer" PUT "/api/ausbildung/anwaerter/$id/modul/$module" "{\"abgeschlossen\":true,\"revision\":$rev}")"
  [[ "$answer" == *'"ok":true'* ]] || { echo "$module: $answer";cat "$temp/php.log";exit 1; }
 done
+[[ "$(status "$id")" == 'RSA ausstehend' ]] || exit 1
+# RSA is a mandatory, revision-checked change to the canonical personnel value.
+rev="$(revision "$id")"
+rsa="$(req "$temp/trainer" PUT "/api/ausbildung/anwaerter/$id/rsa" "{\"abgeschlossen\":true,\"bisher\":false,\"revision\":$rev}")"
+[[ "$rsa" == *'"ok":true'* ]] || { echo "RSA test failed: $rsa";exit 1; }
 [[ "$(status "$id")" == 'Nicht bereit' ]] || exit 1
+[[ "$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "SELECT rsa FROM personal WHERE personalnummer=999997")" == 'Erhalten' ]]
+# Stale RSA writes cannot reset the just-confirmed training.
+code="$(curl -sS -o "$temp/stale-rsa" -w '%{http_code}' -b "$temp/trainer" -H 'Content-Type: application/json' -X PUT --data "{\"abgeschlossen\":false,\"bisher\":false,\"revision\":$rev}" "$base/api/ausbildung/anwaerter/$id/rsa")"
+[[ "$code" == 409 ]] || { echo "Stale RSA edit accepted: $code";exit 1; }
 # Modulabschluss ist nur die erste Voraussetzung für PMA. Ohne Stimmen darf
 # die öffentliche Ansicht noch KEINE endgültige Prüfungszulassung behaupten.
 beforeVotes="$(curl -sS "$base/api/ausbildung-oeffentlich/monitore")"
@@ -223,7 +289,7 @@ check_weight 3.0
 stored_weight="$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "
  SELECT s.gewicht FROM ausbildung_stimmen s
  JOIN users u ON u.id=s.ausbilder_user_id
- WHERE s.anwaerter_id=$id AND u.dienstnummer='AUS-TRAIN1'")"
+ WHERE s.anwaerter_id=$id AND u.dienstnummer='AUS-34'")"
 [[ "$stored_weight" == "1.00" || "$stored_weight" == "1.0" ]] || {
  echo "Existing vote unexpectedly rewritten: $stored_weight";exit 1; }
 
@@ -260,7 +326,10 @@ imp2="$(req "$temp/lead" POST /api/ausbildung/materialien/import "$imports")"
 [[ "$imp2" == *'"neu":0'* && "$imp2" == *'"vorhanden":1'* ]] || { echo "Import is not idempotent: $imp2";exit 1; }
 publicDoc="$(curl -sS "$base/api/ausbildung-oeffentlich")"
 [[ "$publicDoc" != *'Synthetic AuLK deck'* ]] || { echo "Private AuLK mapping became public";exit 1; }
-roomInfo="$(req "$temp/lead" POST /api/ausbildung/unterricht "{\"modul_code\":\"PM.1\",\"material_id\":$docId}")"
+# Room must select a valid person from the central personnel register.
+code="$(curl -sS -o "$temp/no-participant" -w '%{http_code}' -b "$temp/lead" -H 'Content-Type: application/json' -X POST --data "{\"modul_code\":\"PM.1\",\"material_id\":$docId}" "$base/api/ausbildung/unterricht")"
+[[ "$code" == 400 ]] || { echo "Classroom without participant accepted: $code";exit 1; }
+roomInfo="$(req "$temp/lead" POST /api/ausbildung/unterricht "{\"modul_code\":\"PM.1\",\"material_id\":$docId,\"teilnehmer\":\"personal:999997:0\"}")"
 roomId="$(printf '%s' "$roomInfo" | parse id)"
 token="$(printf '%s' "$roomInfo" | php -r '$x=json_decode(stream_get_contents(STDIN),true);echo explode("#",$x["einladung"]??"")[1]??"";')"
 [[ "$roomId" =~ ^[0-9]+$ && "$token" =~ ^[a-f0-9]{64}$ ]] || { echo "Classroom creation: $roomInfo";exit 1; }
@@ -272,7 +341,8 @@ $d=json_decode(stream_get_contents(STDIN),true);
 if(count($d["raeume"]??[])!==1)exit(1);
 $room=$d["raeume"][0];
 if(($room["erstellt_von"]??"")!=="Synthetic Training Lead")exit(2);
-if(!isset($room["erstellt"],$room["titel"],$room["modul_code"]))exit(3);'
+if(!isset($room["erstellt"],$room["titel"],$room["modul_code"]))exit(3);
+if(!str_contains($room["zuordnung"]??"","Synthetic Anwärter"))exit(4);'
 
 # Room without the instructor cookie is forbidden.
 code="$(curl -sS -o "$temp/no-trainer" -w '%{http_code}' "$base/api/ausbildung/unterricht/$roomId/details")"
@@ -280,7 +350,7 @@ code="$(curl -sS -o "$temp/no-trainer" -w '%{http_code}' "$base/api/ausbildung/u
 # The invitation is a bearer token: only one synthetic learner claims the seat.
 client=abcdefabcdefabcdefabcdefabcdefab
 join="$(curl -sS -H 'Content-Type: application/json' -X POST --data "{\"token\":\"$token\",\"client\":\"$client\"}" "$base/api/unterricht/beitreten")"
-[[ "$join" == *'"aktiv":true'* && "$join" != *'Synthetic Training Lead'* ]] || { echo "Learner join: $join";exit 1; }
+[[ "$join" == *'"aktiv":true'* && "$join" != *'Synthetic Training Lead'* && "$join" != *'Synthetic Anwärter'* ]] || { echo "Learner join: $join";exit 1; }
 code="$(curl -sS -o "$temp/seat" -w '%{http_code}' -H 'Content-Type: application/json' -X POST \
   --data "{\"token\":\"$token\",\"client\":\"11111111111111111111111111111111\"}" "$base/api/unterricht/beitreten")"
 [[ "$code" == 403 ]] || { echo "Second learner stole seat: $code";exit 1; }
@@ -317,7 +387,7 @@ foreach($d["anwaerter"]??[] as $p){
 link="$(req "$temp/lead" POST "/api/ausbildung/anwaerter/$id/link" '{}')"
 careerToken="$(printf '%s' "$link" | php -r '$d=json_decode(stream_get_contents(STDIN),true);echo explode("#",$d["pfad"]??"")[1]??"";')"
 mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "
- UPDATE personal SET dienstgrad='Polizeimeister' WHERE personalnummer=999997"
+ UPDATE personal SET dienstgrad='Polizeimeister',letzte_befoerderung='2026-12-01' WHERE personalnummer=999997"
 promoted="$(req "$temp/lead" GET /api/ausbildung/bootstrap)"
 printf '%s' "$promoted" | php -r '$d=json_decode(stream_get_contents(STDIN),true);foreach($d["anwaerter"]??[] as $p)if($p["personalnummer"]==999997)exit(1);'
 code="$(curl -sS -o "$temp/old-career" -w '%{http_code}' -H 'Content-Type: application/json'   -X POST --data "{\"token\":\"$careerToken\"}" "$base/api/ausbildung-extern/status")"
@@ -325,7 +395,7 @@ code="$(curl -sS -o "$temp/old-career" -w '%{http_code}' -H 'Content-Type: appli
 # Nach Rückkehr in den Anwärterdienst ist dieselbe Person wieder mit dem alten
 # Ausbildungsstand sichtbar – eine Beförderung vernichtet keine Module.
 mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "
- UPDATE personal SET dienstgrad='Polizeimeisteranwärter' WHERE personalnummer=999997"
+ UPDATE personal SET dienstgrad='Polizeimeisteranwärter',letzte_befoerderung=NULL WHERE personalnummer=999997"
 restored="$(req "$temp/lead" GET /api/ausbildung/bootstrap)"
 printf '%s' "$restored" | php -r '$d=json_decode(stream_get_contents(STDIN),true);foreach($d["anwaerter"]??[] as $p)if($p["personalnummer"]==999997){if($p["fortschritt"]["status"]!=="Zugelassen")exit(1);exit(0);}exit(1);'
 # DN-Neubelegung: neu eingestellte Person darf nie die alten Modulabschlüsse
@@ -333,7 +403,7 @@ printf '%s' "$restored" | php -r '$d=json_decode(stream_get_contents(STDIN),true
 mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "
  INSERT INTO personalnummer_neubelegungen(personalnummer,vergeben_von,vorher,folgedaten)
  SELECT 999997,id,'{}','{}' FROM users WHERE dienstnummer='TLEAD' LIMIT 1;
- UPDATE personal SET vorname='Another',nachname='Recruit',eintrittsdatum='2026-11-25'
+ UPDATE personal SET vorname='Another',nachname='Recruit',eintrittsdatum='2026-11-25',rsa='Offen'
  WHERE personalnummer=999997;"
 newperson="$(req "$temp/lead" GET /api/ausbildung/bootstrap)"
 printf '%s' "$newperson" | php -r '

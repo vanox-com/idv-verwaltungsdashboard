@@ -8,6 +8,7 @@ on:
       - 'php/AusbildungPersonal.php'
       - 'scripts/mysql/2026-11-24-ausbildung-personal.sql'
       - 'scripts/mysql/2026-11-24-ausbildung-vote-details.sql'
+      - 'scripts/mysql/2026-11-25-ausbildung-dgl.sql'
       - 'php/AusbildungDecks.php'
       - 'php/AusbildungUnterricht.php'
       - 'public/unterricht.html'
@@ -70,7 +71,9 @@ jobs:
           mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci < scripts/mysql/2026-11-24-ausbildung-personal.sql
           mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci < scripts/mysql/2026-11-24-ausbildung-vote-details.sql
           mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci < scripts/mysql/2026-11-24-ausbildung-vote-details.sql
-          test "$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='idv_train_ci' AND table_name LIKE 'ausbildung_%'")" -eq 7
+          mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci < scripts/mysql/2026-11-25-ausbildung-dgl.sql
+          mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci < scripts/mysql/2026-11-25-ausbildung-dgl.sql
+          test "$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='idv_train_ci' AND table_name LIKE 'ausbildung_%'")" -eq 8
           test "$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "SELECT COUNT(*) FROM ausbildung_module")" -eq 12
           test "$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "SELECT COUNT(*) FROM ausbildung_module WHERE code='WB' AND laufbahn='WB'")" -eq 1
           test "$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='idv_train_ci' AND table_name='ausbildung_anwaerter' AND column_name='personal_quelle'")" -eq 1
