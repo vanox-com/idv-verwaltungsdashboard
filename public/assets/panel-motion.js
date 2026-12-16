@@ -26,7 +26,7 @@ function play(target,kind='page'){
    title:{from:.78,y:4,ms:220}
  };
  const immersive=root.dataset.workspaceMode==='modern';
- const modernVariants={page:{from:.66,y:14,ms:410,scale:.988},tab:{from:.78,y:8,ms:300,scale:.995},menu:{from:.72,y:7,ms:300,scale:.99},title:{from:.75,y:5,ms:310,scale:.995}};
+ const modernVariants={page:{from:.88,y:7,ms:320,scale:1},tab:{from:.88,y:5,ms:270,scale:1},menu:{from:.85,y:5,ms:270,scale:1},title:{from:.85,y:4,ms:270,scale:1}};
  const v=(immersive?modernVariants:variants)[kind]||variants.tab;
  const frames=[{opacity:v.from,transform:'translateY('+v.y+'px)'+(immersive?' scale('+(v.scale||1)+')':'')},{opacity:1,transform:'translateY(0)'+(immersive?' scale(1)':'')}];
  const a=target.animate(frames,{duration:v.ms,easing:immersive?'cubic-bezier(.16,1,.3,1)':'cubic-bezier(.22,1,.36,1)'});
@@ -70,7 +70,7 @@ function swap(target,update,kind='page'){
  // Huge scrollable surfaces can produce expensive snapshots. Use one cheap
  // compositor animation instead, and never wait for an animation before rendering.
  const maxHeight=Math.max(700,window.innerHeight||800)*2.5;
- const canSnapshot=kind==='page'&&target.id==='inhalt'&&typeof document.startViewTransition==='function'
+ const canSnapshot=root.dataset.workspaceMode!=='modern'&&kind==='page'&&target.id==='inhalt'&&typeof document.startViewTransition==='function'
    &&target.scrollHeight<=maxHeight&&target.clientWidth<=2200;
  if(!canSnapshot){fallback();return;}
  for(const [el,a] of running)if(el===target||target.contains(el)){a.cancel();running.delete(el);}
