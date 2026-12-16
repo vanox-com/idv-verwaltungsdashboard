@@ -8,3 +8,6 @@ assert.ok(modern.groups(trainer).flatMap(g=>g.items).every(m=>!['users','pers','
 modern.sync(admin,'dash');assert.equal(modern.mode(),'classic');assert.ok(modern.groups(admin).flatMap(g=>g.items).some(m=>m[0]==='users'));
 modern.sync(trainer,'dash');assert.equal(modern.mode(),'modern');modern.choose('classic');assert.equal(modern.mode(),'classic');modern.clear();assert.equal(root.dataset.workspaceMode,'classic');
 assert.ok(modern.settingsHTML().includes('Moderne Steuerung'));console.log('Modern workspace: opt-in, account isolation and permission filtering OK');
+
+modern.sync(trainer,'dash');modern.choose('modern');assert.equal(modern.favorite('pers'),false);assert.equal(modern.favorite('ausbildung-unterricht'),true);modern.beforeNavigate('ausbildung-unterricht');assert.deepEqual(Array.from(modern.shortcuts().recent),['ausbildung-unterricht']);modern.sync(admin,'dash');assert.equal(modern.shortcuts().favorites.length,0);modern.sync(trainer,'dash');assert.deepEqual(Array.from(modern.shortcuts().favorites),['ausbildung-unterricht']);assert.equal(modern.metrics({aktiv:50,faelligeBef:4},trainer).length,0);assert.equal(modern.metrics({aktiv:0},admin)[0].value,0);assert.equal(modern.favorite('ausbildung-unterricht'),false);
+console.log('Modern shortcuts and permission-filtered metrics OK');

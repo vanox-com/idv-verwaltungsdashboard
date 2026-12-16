@@ -155,6 +155,7 @@
       if(!result?.user||!result?.daten)throw Error('Unvollständige Verwaltungsdaten');
       ME=result.user;
       D=result.daten;
+      window.IDVModern?.sync(ME,tab,D?.dashboard?.summary);
       const changed=tabSnapshot(D)!==before;
       if(JSON.stringify(ME.rechte||{})!==previousRights)zeichneMenue();
       const name=node('#meName'),role=node('#meRolle');

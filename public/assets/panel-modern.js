@@ -11,7 +11,7 @@ const descriptions={
  verwaltung:'System, Rechte und Organisation.'
 };
 const colors={uebersicht:'119,161,239',personal:'102,173,237',organisation:'170,149,240',vorgaenge:'239,172,111',ausbildung:'110,201,170',verwaltung:'153,173,206'};
-let account=null,mode='classic',user=null,current='dash',signature='',searchDialog=null;
+let account=null,mode='classic',user=null,current='dash',signature='',searchDialog=null,hub=null,favorites=[],recent=[],dashboard={};
 const el=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function identity(u){return u?.id!=null?String(u.id):u?.dienstnummer?'dn:'+String(u.dienstnummer):null}
@@ -22,6 +22,27 @@ function groups(u){
 }
 function stored(id){try{return id&&localStorage.getItem(keyPrefix+id)==='modern'?'modern':'classic'}catch{return 'classic'}}
 function save(id,value){try{if(id)localStorage.setItem(keyPrefix+id,value);return true}catch{return false}}
+const appDescriptions={pers:'Personalakten, Dienstgrade und Mitarbeiterverwaltung',bef:'Fällige Beförderungen und Rangänderungen',assessment:'Einstellungstests und Wiedereinstieg',dienstzeiten:'Dienststunden, Schichten und Anwesenheit',abm:'Abwesenheiten und Urlaubsübersicht',rout:'Regelmäßige Aufgaben und Rückgaben',statistik:'Entwicklung und Struktur der Mannschaft',chk:'Aufgaben und Checklisten verwalten',texte:'Vorlagen für den Dienstalltag',org:'Organisation und Zuständigkeiten',umfragen:'Abstimmungen erstellen und auswerten',bewerberportal:'Interne Stellen und Bewerbungen',kue:'Kündigungen und Rücknahmen',dis:'Disziplinarische Vorgänge bearbeiten',rl:'Richtlinien und Regelwerk',sperr:'Sperrfristen verwalten',bl:'Blacklist einsehen',ausbildung:'Ausbildungsstand und offene Module', 'ausbildung-pma':'Fortschritt der Polizeimeisteranwärter', 'ausbildung-pka':'Fortschritt im gehobenen Dienst','ausbildung-ausbilder':'Ausbilder und Kompetenzen verwalten','ausbildung-materialien':'Unterlagen und Präsentationen','ausbildung-unterricht':'Unterricht starten und dokumentieren','ausbildung-pruefungen':'Theorie- und Praxisprüfungen','ausbildung-statistik':'Ausbildungsaktivitäten und Ergebnisse',users:'Konten, Rollen und Rechte',design:'Oberfläche und persönliche Gestaltung',system:'Systemoptionen verwalten',backup:'Datensicherungen einsehen',log:'Änderungen nachvollziehen',benachrichtigungen:'Persönliche Hinweise einstellen'};
+const prefKey=()=>keyPrefix+account+':shortcuts';
+function cleanIds(ids,u,limit){const allowed=new Set(permitted(u).map(m=>m[0]));return Array.isArray(ids)?[...new Set(ids.filter(id=>typeof id==='string'&&id!=='dash'&&allowed.has(id)))].slice(0,limit):[];}
+function readShortcuts(){let value={};try{value=JSON.parse(localStorage.getItem(prefKey())||'{}')||{}}catch{}favorites=Array.isArray(value.favorites)?value.favorites:[];recent=Array.isArray(value.recent)?value.recent:[];}
+function writeShortcuts(){try{localStorage.setItem(prefKey(),JSON.stringify({favorites,recent}));}catch{}}
+function refreshShortcuts(){if(mode!=='modern'||!user)return;renderChrome(groups(user));renderLauncher(groups(user));}
+function favorite(id){if(mode!=='modern'||!user||!panelCan(user,id)||id==='dash')return false;favorites=cleanIds(favorites,user,24);if(favorites.includes(id))favorites=favorites.filter(x=>x!==id);else if(favorites.length<24)favorites.push(id);writeShortcuts();refreshShortcuts();return favorites.includes(id);}
+function beforeNavigate(id,options={}){
+ if(mode!=='modern')return;
+ if(!options.modernHub)hub=null;
+ if(id!=='dash'&&!options.modernHub&&user&&panelCan(user,id)){recent=cleanIds([id,...recent],user,8);writeShortcuts();}
+}
+function openGroup(id){
+ if(mode!=='modern'||!user)return false;
+ const g=groups(user).find(g=>g.id===id);if(!g)return false;
+ if(id==='uebersicht')return navigate('dash');
+ hub=id;
+ const route=panelCan(user,'dash')?'dash':g.items[0][0];
+ const result=wechsleZuModul(route,{modernHub:true});if(!result){hub=null;return false;}
+ window.IDVMotion?.play(el('modernLauncher'),'page');return true;
+}
 function button(id,label,cls=''){return '<button type="button" class="'+cls+'" data-modern-module="'+esc(id)+'" data-t="'+esc(id)+'">'+navIcon(id)+'<span>'+esc(label)+'</span></button>';}
 function apply(){
  const changed=root.dataset.workspaceMode!==mode;
@@ -34,12 +55,13 @@ function apply(){
    const toggle=el('navToggle');if(toggle){toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','Menü öffnen');}
  }
  if(chrome)chrome.hidden=mode!=='modern';
- if(launcher)launcher.hidden=mode!=='modern'||current!=='dash';
+ root.dataset.modernHub=mode==='modern'&&hub?'on':'off';
+ if(launcher)launcher.hidden=mode!=='modern'||(!hub&&current!=='dash');
  document.querySelectorAll('[data-workspace-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.workspaceMode===mode)));
 }
 function renderChrome(gs){
  const chrome=el('modernChrome');if(!chrome)return;
- const active=gs.find(g=>g.module.includes(current));
+ const active=gs.find(g=>hub?g.id===hub:g.module.includes(current));
  const activeId=active?.id||'';
  const structure=JSON.stringify([account,gs.map(g=>[g.id,g.items.map(m=>m[0])])]);
  if(signature!==structure||!chrome.childElementCount){
@@ -58,41 +80,65 @@ function renderChrome(gs){
  const sub=chrome.querySelector('.modern-subnav');
  const subKey=activeId+':'+(active?.items||[]).map(m=>m[0]).join(',');
  if(sub.dataset.key!==subKey){sub.dataset.key=subKey;sub.innerHTML=active&&active.id!=='uebersicht'?active.items.map(m=>button(m[0],m[1],'modern-subbutton')).join(''):'';}
- sub.hidden=!sub.childElementCount;
+ sub.hidden=!sub.childElementCount||Boolean(hub);
  for(const b of sub.querySelectorAll('[data-modern-module]')){
-   const on=b.dataset.modernModule===current;b.classList.toggle('is-active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+   const on=!hub&&b.dataset.modernModule===current;b.classList.toggle('is-active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
  }
 }
 function searchIcon(){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4" stroke-linecap="round"/></svg>';}
+function star(id){
+ const on=favorites.includes(id);
+ return '<button type="button" class="modern-pin" data-modern-favorite="'+esc(id)+'" aria-pressed="'+on+'" title="'+(on?'Aus Favoriten entfernen':'Als Favorit speichern')+'" aria-label="'+(on?'Aus Favoriten entfernen: ':'Als Favorit speichern: ')+esc(MODS.find(m=>m[0]===id)?.[1]||id)+'"><svg viewBox="0 0 24 24" fill="'+(on?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1 6.3L12 17.4l-5.6 3 1-6.3-4.5-4.4 6.3-.9z"/></svg></button>';
+}
+function appCard(m,g){
+ return '<article class="modern-app-card" style="--group-rgb:'+colors[g.id]+'"><button type="button" data-modern-module="'+esc(m[0])+'" data-t="'+esc(m[0])+'" class="modern-app-card-open"><span class="modern-app-icon">'+navIcon(m[0])+'</span><span class="modern-app-copy"><strong>'+esc(m[1])+'</strong><small>'+esc(appDescriptions[m[0]]||g.titel)+'</small></span><span class="modern-app-arrow" aria-hidden="true">↗</span></button>'+star(m[0])+'</article>';
+}
+function quickList(ids,gs){const map=new Map(gs.flatMap(g=>g.items.map(m=>[m[0],[m,g]])));return ids.map(id=>map.get(id)).filter(Boolean).map(([m,g])=>appCard(m,g)).join('');}
+function metrics(summary,u){
+ return [['pers','Aktive Beschäftigte','aktiv'],['bef','Fällige Beförderungen','faelligeBef'],['rout','Offene Rückgaben','offeneRueckgaben'],['dis','Disziplinarfälle','disziplinFaelle']].filter(([id,,key])=>panelCan(u,id)&&summary?.[key]!=null&&summary[key]!==''&&Number.isFinite(Number(summary[key]))).map(([id,label,key])=>({id,label,value:Number(summary[key])}));
+}
 function renderLauncher(gs){
  const area=el('modernLauncher');if(!area)return;
- const items=gs.filter(g=>g.id!=='uebersicht');
- const sig=JSON.stringify([account,user?.anzeigename,items.map(g=>[g.id,g.items.map(m=>m[0])])]);
+ const items=gs.filter(g=>g.id!=='uebersicht'),active=items.find(g=>g.id===hub);
+ if(hub&&!active)hub=null;
+ const stats=metrics(dashboard,user);
+ const sig=JSON.stringify([account,user?.anzeigename,hub,items.map(g=>[g.id,g.items.map(m=>m[0])]),favorites,recent,stats]);
  if(area.dataset.key===sig&&area.childElementCount)return;
  area.dataset.key=sig;
+ if(active){
+   area.innerHTML='<div class="modern-hub-hero" style="--group-rgb:'+colors[active.id]+'"><button class="modern-back" type="button" data-modern-module="dash" data-t="dash" '+(!panelCan(user,'dash')?'hidden':'')+'>‹ Alle Arbeitsbereiche</button><div class="modern-hub-hero-inner"><span class="modern-hub-icon">'+navIcon(active.items[0][0])+'</span><div><p class="modern-eyebrow">ARBEITSBEREICH</p><h1>'+esc(active.titel)+'</h1><p>'+esc(descriptions[active.id])+'</p></div></div><span class="modern-hub-count">'+active.items.length+' Funktionen</span></div><div class="modern-section-heading"><h2>Apps &amp; Funktionen</h2><span>Mit dem Stern zu Favoriten hinzufügen</span></div><div class="modern-app-grid">'+active.items.map(m=>appCard(m,active)).join('')+'</div>';
+   return;
+ }
  const first=String(user?.anzeigename||'').trim().split(/\s+/)[0]||'';
- area.innerHTML='<div class="modern-welcome"><div><p class="modern-eyebrow">DEIN DIGITALER ARBEITSPLATZ</p><h1>Willkommen'+(first?', '+esc(first):'')+'.</h1><p>Alles, was du für deinen Dienst brauchst. An einem Ort.</p></div><button type="button" class="modern-launch-search" data-modern-action="search">'+searchIcon()+'<span>Funktion öffnen</span></button></div><div class="modern-section-heading"><h2>Arbeitsbereiche</h2><span>'+items.reduce((n,g)=>n+g.items.length,0)+' verfügbare Funktionen</span></div><div class="modern-bento">'+items.map(g=>'<section class="modern-tile" style="--group-rgb:'+colors[g.id]+'"><button type="button" class="modern-tile-head" data-modern-group="'+esc(g.id)+'"><span class="modern-tile-icon">'+navIcon(g.items[0][0])+'</span><span><strong>'+esc(g.titel)+'</strong><small>'+esc(descriptions[g.id]||'')+'</small></span><span class="modern-arrow" aria-hidden="true">↗</span></button><div class="modern-tile-apps">'+g.items.slice(0,4).map(m=>button(m[0],m[1],'modern-app-link')).join('')+'</div><button class="modern-more" type="button" data-modern-action="group-search" data-group-id="'+esc(g.id)+'">Alle '+g.items.length+' Funktionen <span aria-hidden="true">›</span></button></section>').join('')+'</div><div class="modern-section-heading modern-status-heading"><h2>Dienstlage</h2><span>Dein bestehendes Dashboard</span></div>';
+ const pinned=quickList(favorites,gs),last=quickList(recent.filter(id=>!favorites.includes(id)).slice(0,4),gs);
+ area.innerHTML='<div class="modern-welcome"><div><p class="modern-eyebrow">DEIN DIGITALER ARBEITSPLATZ</p><h1>Willkommen'+(first?', '+esc(first):'')+'.</h1><p>Alles, was du für deinen Dienst brauchst. An einem Ort.</p></div><button type="button" class="modern-launch-search" data-modern-action="search">'+searchIcon()+'<span>Funktion öffnen</span></button></div>'+
+ (stats.length?'<div class="modern-kpi-grid">'+stats.map(s=>'<button type="button" class="modern-kpi" data-modern-module="'+esc(s.id)+'" data-t="'+esc(s.id)+'"><span>'+esc(s.label)+'</span><strong>'+esc(s.value)+'</strong><span class="modern-kpi-icon">'+navIcon(s.id)+'</span></button>').join('')+'</div>':'')+
+ '<div class="modern-section-heading"><h2>Meine Favoriten</h2><span>Persönliche Schnellzugriffe</span></div>'+(pinned?'<div class="modern-app-grid modern-shortcuts">'+pinned+'</div>':'<button type="button" class="modern-empty-favorites" data-modern-action="search"><span>☆</span><strong>Deinen Arbeitsplatz personalisieren</strong><small>Öffne einen Arbeitsbereich und markiere häufig genutzte Funktionen mit einem Stern.</small></button>')+
+ (last?'<div class="modern-section-heading"><h2>Zuletzt verwendet</h2></div><div class="modern-app-grid modern-shortcuts">'+last+'</div>':'')+
+ '<div class="modern-section-heading"><h2>Arbeitsbereiche</h2><span>'+items.reduce((n,g)=>n+g.items.length,0)+' verfügbare Funktionen</span></div><div class="modern-bento">'+items.map(g=>'<section class="modern-tile" style="--group-rgb:'+colors[g.id]+'"><button type="button" class="modern-tile-head" data-modern-group="'+esc(g.id)+'"><span class="modern-tile-icon">'+navIcon(g.items[0][0])+'</span><span><strong>'+esc(g.titel)+'</strong><small>'+esc(descriptions[g.id]||'')+'</small></span><span class="modern-arrow" aria-hidden="true">↗</span></button><div class="modern-tile-apps">'+g.items.slice(0,4).map(m=>button(m[0],m[1],'modern-app-link')).join('')+'</div><button class="modern-more" type="button" data-modern-group="'+esc(g.id)+'">Arbeitsbereich öffnen <span aria-hidden="true">›</span></button></section>').join('')+'</div><div class="modern-section-heading modern-status-heading"><h2>Dienstlage im Detail</h2><span>Deine bestehenden Dashboard-Widgets</span></div>';
 }
-function sync(u,tab){
+function sync(u,tab,summary){
  const id=identity(u);
- if(id!==account){account=id;mode=stored(id);signature='';}
- user=u;current=tab;
+ if(id!==account){account=id;mode=stored(id);signature='';hub=null;readShortcuts();dashboard={};}
+ user=u;current=tab;if(summary)dashboard=summary;
  if(!u){clear();return;}
+ favorites=cleanIds(favorites,u,24);recent=cleanIds(recent,u,8);
  if(mode==='modern'){
-   const gs=groups(u);renderChrome(gs);if(current==='dash')renderLauncher(gs);
+   const gs=groups(u);if(hub&&!gs.some(g=>g.id===hub))hub=null;
+   renderChrome(gs);if(current==='dash'||hub)renderLauncher(gs);
  }
  apply();
 }
 function choose(next){
  if(!account||!['modern','classic'].includes(next)||mode===next)return;
- mode=next;const persisted=save(account,mode);
+ mode=next;if(mode==='classic')hub=null;const persisted=save(account,mode);
  if(searchDialog?.open)searchDialog.close();
  sync(user,current);
  const status=el('workspaceModeStatus');if(status)status.textContent=persisted?'Für dieses Konto in diesem Browser gespeichert.':'Für diese Sitzung aktiv. Browserspeicher nicht verfügbar.';
  if(mode==='modern')window.IDVMotion?.play(el('modernChrome'),'page');
 }
 function clear(){
- user=null;account=null;mode='classic';signature='';current='dash';
+ user=null;account=null;mode='classic';signature='';current='dash';hub=null;favorites=[];recent=[];dashboard={};
  if(searchDialog?.open)searchDialog.close();apply();
  for(const id of ['modernChrome','modernLauncher']){const n=el(id);if(n){n.replaceChildren();delete n.dataset.key;}}
 }
@@ -120,19 +166,20 @@ function showSearch(accountMenu=false,groupId=null){
  }else{
    const input=document.createElement('input');input.type='search';input.placeholder='Personal, Prüfungen, Dienstzeiten …';input.setAttribute('aria-label','Funktionen filtern');dialog.append(input);
    const results=document.createElement('div');results.className='modern-search-results';dialog.append(results);
-   const draw=()=>{const q=input.value.toLocaleLowerCase('de-DE').trim();results.innerHTML=groups(user).filter(g=>!groupId||g.id===groupId).flatMap(g=>g.items.filter(m=>(m[1]+' '+g.titel).toLocaleLowerCase('de-DE').includes(q)).map(m=>'<button type="button" data-modern-module="'+esc(m[0])+'" data-t="'+esc(m[0])+'">'+navIcon(m[0])+'<span><b>'+esc(m[1])+'</b><small>'+esc(g.titel)+'</small></span><span aria-hidden="true">↗</span></button>')).join('')||'<p class="mut">Keine passende Funktion gefunden.</p>';};
+   const draw=()=>{const q=input.value.toLocaleLowerCase('de-DE').trim();results.innerHTML=groups(user).filter(g=>!groupId||g.id===groupId).flatMap(g=>g.items.filter(m=>(m[1]+' '+g.titel+' '+(appDescriptions[m[0]]||'')).toLocaleLowerCase('de-DE').includes(q)).map(m=>'<div class="modern-search-row"><button type="button" data-modern-module="'+esc(m[0])+'" data-t="'+esc(m[0])+'">'+navIcon(m[0])+'<span><b>'+esc(m[1])+'</b><small>'+esc(g.titel)+'</small></span><span aria-hidden="true">↗</span></button>'+(m[0]==='dash'?'':star(m[0]))+'</div>')).join('')||'<p class="mut">Keine passende Funktion gefunden.</p>';};dialog._redraw=draw;
    input.addEventListener('input',draw);input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();results.querySelector('button')?.click();}});draw();
  }
  dialog.addEventListener('close',()=>{if(searchDialog===dialog)searchDialog=null;dialog.remove();},{once:true});document.body.append(dialog);dialog.showModal();dialog.querySelector('input')?.focus();
 }
 document.addEventListener('click',e=>{
- const target=e.target.closest?.('[data-workspace-mode],[data-modern-module],[data-modern-group],[data-modern-action]');if(!target||!user)return;
+ const target=e.target.closest?.('[data-workspace-mode],[data-modern-module],[data-modern-group],[data-modern-action],[data-modern-favorite]');if(!target||!user)return;
  if(target.dataset.workspaceMode){e.preventDefault();choose(target.dataset.workspaceMode);return;}
  if(mode!=='modern')return;
+ if(target.dataset.modernFavorite){e.preventDefault();favorite(target.dataset.modernFavorite);searchDialog?._redraw?.();return;}
  if(target.dataset.modernModule){e.preventDefault();navigate(target.dataset.modernModule);return;}
- if(target.dataset.modernGroup){e.preventDefault();const g=groups(user).find(g=>g.id===target.dataset.modernGroup);if(g?.items.length){const id=g.module.includes(current)?current:g.items[0][0];navigate(id);}return;}
+ if(target.dataset.modernGroup){e.preventDefault();openGroup(target.dataset.modernGroup);return;}
  if(target.dataset.modernAction){e.preventDefault();showSearch(target.dataset.modernAction==='account',target.dataset.modernAction==='group-search'?target.dataset.groupId:null);}
 });
 document.addEventListener('keydown',e=>{if(mode==='modern'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();showSearch();}});
-window.IDVModern={sync,clear,settingsHTML,choose,groups,mode:()=>mode};
+window.IDVModern={sync,clear,settingsHTML,choose,groups,beforeNavigate,openGroup,favorite,metrics,shortcuts:()=>({favorites:[...favorites],recent:[...recent]}),hub:()=>hub,mode:()=>mode};
 })();

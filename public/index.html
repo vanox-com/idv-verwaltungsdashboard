@@ -1934,7 +1934,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 <link rel="stylesheet" href="/assets/duty-times.css?v=2">
 <link rel="stylesheet" href="/assets/abm-hinweise.css?v=1">
 <link rel="stylesheet" href="/assets/panel-motion.css?v=5">
-<link rel="stylesheet" href="/assets/panel-modern.css?v=2">
+<link rel="stylesheet" href="/assets/panel-modern.css?v=3">
 <style>
 .exam-countdown{display:flex;flex-direction:column;align-items:flex-start;gap:3px;white-space:normal;min-width:100px}
 .exam-countdown strong{font-size:19px;font-variant-numeric:tabular-nums;letter-spacing:.03em;line-height:1.15;color:var(--text,inherit)}
@@ -1997,7 +1997,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 
 <script src="/assets/panel-navigation.js?v=20261202-16"></script>
 <script src="/assets/panel-motion.js?v=5"></script>
-<script src="/assets/panel-modern.js?v=2"></script>
+<script src="/assets/panel-modern.js?v=3"></script>
 <script>
 const NAV_OFFEN = new Set(['uebersicht','personal','ausbildung']);
 let ME = null, D = null, tab = 'dash';
@@ -2348,6 +2348,7 @@ function showLogin() {
 function wechsleZuModul(id,optionen={}){
   if(!MODS.some(m=>m[0]===id)||!can(id))return false;
   if(id==='kue'&&!optionen.fokus){KUE_FOKUS_NR=null;KUE_VIEW_MODE='aktuell';}
+  window.IDVModern?.beforeNavigate(id,optionen);
   const moduleChanged=tab!==id;
   tab=id;
   if(id==='dash')void window.IDVDashboardFigur?.refresh();
@@ -2363,7 +2364,7 @@ function wechsleZuModul(id,optionen={}){
   return true;
 }
 function zeichneMenue() {
-  window.IDVModern?.sync(ME,tab);
+  window.IDVModern?.sync(ME,tab,D?.dashboard?.summary);
   const aktuellesModul=MODS.find(m=>m[0]===tab);
   const aktuellerTitel=$('#workspaceBereich');
   const neuerTitel=aktuellesModul?.[1]||'Dashboard';
@@ -6770,7 +6771,7 @@ document.addEventListener('click',async e=>{
 </script>
 <script src="/dokumentUI.js?v=20261129-1"></script>
 <script src="/befRichtUI.js"></script>
-<script src="/liveUpdates.js?v=20261216-1"></script>
+<script src="/liveUpdates.js?v=20261216-2"></script>
 <script src="/notificationSettings.js?v=20261201-4"></script>
 <script src="/assets/dashboard-figur.js?v=20261126-4"></script>
 <script src="/porHinweise.js?v=20261125-3"></script>
