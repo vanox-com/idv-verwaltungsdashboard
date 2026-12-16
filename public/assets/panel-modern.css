@@ -523,3 +523,12 @@ html[data-workspace-mode=modern][data-panel-motion=off] :is(#modernChrome,#moder
   html[data-workspace-mode=modern] .modern-command-dialog{padding:16px 13px 11px}
 }
 @media(max-width:380px){html[data-workspace-mode=modern] .modern-brand img{width:30px}html[data-workspace-mode=modern] .modern-brand small{display:none}html[data-workspace-mode=modern] .modern-brand strong{font-size:12px}html[data-workspace-mode=modern] .modern-kpi strong{font-size:29px}.modern-welcome-actions{gap:6px}}
+
+/* Shared leadership character in the modern welcome card. */
+html[data-workspace-mode=modern] .modern-welcome{grid-template-columns:minmax(0,1fr) minmax(290px,1fr)}
+html[data-workspace-mode=modern] .modern-welcome-figur{position:relative;align-self:stretch;min-width:0;display:grid;align-items:center;z-index:1}
+html[data-workspace-mode=modern] .modern-welcome-figur .hello-jonas{min-height:190px;margin:0;align-items:center}
+html[data-workspace-mode=modern] .modern-welcome-figur .hello-jonas-message{margin:0 135px 0 0;max-width:calc(100% - 135px)}
+html[data-workspace-mode=modern] .modern-welcome-figur .hello-jonas-portrait{right:-10px;bottom:-12px}
+html[data-workspace-mode=modern] .modern-welcome-figur .hello-jonas-bubble{box-shadow:0 5px 18px #0002;border-radius:17px 17px 5px 17px}
+@media(max-width:850px){html[data-workspace-mode=modern] .modern-welcome{grid-template-columns:minmax(0,1fr)}html[data-workspace-mode=modern] .modern-welcome-figur .hello-jonas{min-height:170px}html[data-workspace-mode=modern] .modern-welcome-figur .hello-jonas-portrait{bottom:-10px;right:0}}
