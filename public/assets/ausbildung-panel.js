@@ -79,13 +79,22 @@ function setTab(next,nextTrack){
  render();
  if(changed)window.IDVMotion?.play(el('#root'),'tab');
 }
-async function load(){
+let loadRevision=0;
+async function load(background=false){
+ const revision=++loadRevision;
  try{
-   data=await request('bootstrap');
+   const next=await request('bootstrap');
+   if(revision!==loadRevision||!host.isConnected)return;
+   if(next.unterrichtBereit){
+     try{const rooms=await request('unterricht');next.raeume=rooms.raeume||[];next.teilnehmerAuswahl=rooms.teilnehmerAuswahl||[];next.raumProtokoll=rooms.raumProtokoll||[];next.raumProtokollErlaubt=rooms.protokollErlaubt===true;}catch(err){next.raeume=[];next.teilnehmerAuswahl=[];next.raumProtokoll=[];next.raumProtokollErlaubt=false;next.unterrichtLadefehler=err.message||'Teilnehmer konnten nicht geladen werden.';}
+   }else next.raeume=[];
+   if(revision!==loadRevision||!host.isConnected)return;
+   // Do not tear down forms/scroll positions after an unchanged background poll.
+   if(background&&(busy||editing||selected||shadow.activeElement?.closest?.('form')||shadow.activeElement?.closest?.('#roomLog')))return;
+   const unchanged=background&&data&&JSON.stringify(data)===JSON.stringify(next);
+   data=next;
    if(Array.isArray(data.pmaHinweise))window.IDVPMA?.observe(data.pmaHinweise);
-   if(data.unterrichtBereit){
-     try{const rooms=await request('unterricht');data.raeume=rooms.raeume||[];data.teilnehmerAuswahl=rooms.teilnehmerAuswahl||[];data.raumProtokoll=rooms.raumProtokoll||[];data.raumProtokollErlaubt=rooms.protokollErlaubt===true;}catch(err){data.raeume=[];data.teilnehmerAuswahl=[];data.raumProtokoll=[];data.raumProtokollErlaubt=false;data.unterrichtLadefehler=err.message||'Teilnehmer konnten nicht geladen werden.';}
-   }else data.raeume=[];
+   if(unchanged&&!window.IDVTrainerPreset)return;
    if(!lessonInvite)for(const room of data.raeume){
      if(!Number(room.aktiv))continue;
      const link=sessionStorage.getItem('idvLesson:'+room.id);
@@ -100,6 +109,8 @@ async function load(){
    if(window.IDVTrainerPreset){if(data.leitung){tab='ausbilder';editing={type:'trainer',id:null,personal:window.IDVTrainerPreset};selected=null;}window.IDVTrainerPreset=null;}
    render();
  }catch(e){
+   if(revision!==loadRevision||!host.isConnected)return;
+   if(background&&data){console.warn('Ausbildung: Hintergrundabgleich fehlgeschlagen',e);return;}
    data=null;
    if(e.status===401){
      el('#root').innerHTML='<div class="card"><h2>Deine Sitzung ist abgelaufen</h2>'+
@@ -691,10 +702,10 @@ shadow.addEventListener('change',e=>{
 load();
 const refreshTimer=setInterval(()=>{
  if(host.isConnected && document.visibilityState==='visible' && !busy && !editing && !selected && !(tab==='unterricht'&&(el('#lessonParticipant')?.value||el('#lessonCreateForm')?.contains(shadow.activeElement)||el('#roomLog')?.contains(shadow.activeElement))) && ['uebersicht','monitore','unterricht','ausbilder'].includes(tab))
-   void load();
+   void load(true);
 },25000);
 const selectedTimer=setInterval(()=>{
- if(document.visibilityState==='visible')void syncOpenTrainee();
+ if(host.isConnected&&document.visibilityState==='visible')void syncOpenTrainee();
 },10000);
 
     return {host,refresh:load,navigate:setTab,destroy:()=>{clearInterval(refreshTimer);clearInterval(selectedTimer);}};

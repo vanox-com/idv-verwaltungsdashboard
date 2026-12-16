@@ -1933,7 +1933,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 <link rel="stylesheet" href="/assets/forms-admin.css?v=3">
 <link rel="stylesheet" href="/assets/duty-times.css?v=2">
 <link rel="stylesheet" href="/assets/abm-hinweise.css?v=1">
-<link rel="stylesheet" href="/assets/panel-motion.css?v=3">
+<link rel="stylesheet" href="/assets/panel-motion.css?v=4">
 <style>
 .exam-countdown{display:flex;flex-direction:column;align-items:flex-start;gap:3px;white-space:normal;min-width:100px}
 .exam-countdown strong{font-size:19px;font-variant-numeric:tabular-nums;letter-spacing:.03em;line-height:1.15;color:var(--text,inherit)}
@@ -1995,7 +1995,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 <dialog id="personalDialog" aria-label="Personalakte"></dialog><dialog id="sfDialog" aria-label="Sonderfunktionen bearbeiten"></dialog><dialog id="porDialog" aria-label="POR-Freigabe"></dialog>
 
 <script src="/assets/panel-navigation.js?v=20261202-16"></script>
-<script src="/assets/panel-motion.js?v=3"></script>
+<script src="/assets/panel-motion.js?v=4"></script>
 <script>
 const NAV_OFFEN = new Set(['uebersicht','personal','ausbildung']);
 let ME = null, D = null, tab = 'dash';
@@ -2367,6 +2367,23 @@ function zeichneMenue() {
   }
   const menu=$('#menu');
   const module=new Map(MODS.map(m=>[m[0],m]));
+  const signature=JSON.stringify(NAV_GRUPPEN.map(g=>g.module.filter(id=>module.has(id)&&can(id))));
+  if(menu.dataset.structure===signature&&menu.childElementCount){
+    for(const section of menu.querySelectorAll('[data-sidebar-group]')){
+      const id=section.dataset.sidebarGroup,open=NAV_OFFEN.has(id);
+      const button=section.querySelector('[data-nav-group]'),items=section.querySelector('.sidebar-gruppe-inhalt');
+      const active=Array.from(section.querySelectorAll('[data-t]')).some(link=>link.dataset.t===tab);
+      button.classList.toggle('active',active);button.setAttribute('aria-expanded',String(open));
+      const wasHidden=items.hidden;items.hidden=!open;
+      if(open&&wasHidden)window.IDVMotion?.play(items,'menu');
+      for(const link of section.querySelectorAll('[data-t]')){
+        const current=link.dataset.t===tab;link.classList.toggle('on',current);
+        if(current)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
+      }
+    }
+    return;
+  }
+  menu.dataset.structure=signature;
   menu.innerHTML=NAV_GRUPPEN.map(g=>{
     const sichtbar=g.module.filter(id=>module.has(id)&&can(id));
     if(!sichtbar.length)return ''; // Keine leeren Kategorien ohne Berechtigung.
@@ -6736,7 +6753,7 @@ document.addEventListener('click',async e=>{
 </script>
 <script src="/dokumentUI.js?v=20261129-1"></script>
 <script src="/befRichtUI.js"></script>
-<script src="/liveUpdates.js?v=20261125-exam-oauth"></script>
+<script src="/liveUpdates.js?v=20261216-1"></script>
 <script src="/notificationSettings.js?v=20261201-4"></script>
 <script src="/assets/dashboard-figur.js?v=20261126-4"></script>
 <script src="/porHinweise.js?v=20261125-3"></script>
@@ -6748,7 +6765,7 @@ document.addEventListener('click',async e=>{
 <script src="/abmHinweise.js?v=1"></script>
 <script src="/botKonfiguration.js"></script>
 <script src="/responsiveNav.js"></script>
-<script src="/assets/ausbildung-panel.js?v=20261216-1" defer></script>
+<script src="/assets/ausbildung-panel.js?v=20261216-2" defer></script>
 <script src="/assets/ausbildung-statistik.js?v=4" defer></script>
 <script src="/assets/personal-statistik-diagramme.js?v=4" defer></script>
 <script src="/assets/pruefungen-praxis.js?v=5" defer></script>

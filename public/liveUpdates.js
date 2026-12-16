@@ -3,7 +3,7 @@
   const clientId=globalThis.crypto?.randomUUID?.()||
     (Math.random().toString(16).slice(2).padEnd(32,'0'));
   let stream=null,timer=null,loading=false,banner=null,dirty=false,connected=false;
-  let pending=0,conflictFlag=false;
+  let pending=0,conflictFlag=false,failures=0;
   const filters=['persSuche','persGruppe','persArt','persStatus','disSuche','routineSuche'];
   const editorOpen=()=>Boolean(document.querySelector('dialog[open]'))||dirty;
   const node=(selector)=>document.querySelector(selector);
@@ -144,7 +144,7 @@
     return JSON.stringify(keys.map(k=>data[k]??null));
   }
   async function backgroundSync(){
-    if(loading||!ME||!D)return;
+    if(loading||!ME||!D||document.hidden)return;
     loading=true;const marker=pending;
     try{
       const before=tabSnapshot(D);
@@ -166,15 +166,17 @@
       if(changed&&rsaChanged&&tab==='pers'&&!editorOpen()&&!conflictFlag){
         if(updateView())hide();else show();
       }else if(changed||conflictFlag)show();
-      pending=Math.max(0,pending-marker);
+      pending=Math.max(0,pending-marker);failures=0;
     }catch(err){
+      failures=Math.min(5,failures+1);
       console.warn('IDV: Hintergrundabgleich fehlgeschlagen',err);
       if(conflictFlag)show();
     }finally{loading=false;if(pending>0)schedule();}
   }
   function schedule(){
     clearTimeout(timer);
-    timer=setTimeout(()=>void backgroundSync(),400);
+    if(document.hidden)return;
+    timer=setTimeout(()=>void backgroundSync(),failures?Math.min(30000,1000*2**failures):400);
   }
   function changed(){
     pending++;
@@ -191,7 +193,7 @@
     }
   },true);
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden&&connected)changed();
+    if(!document.hidden&&connected)changed();else if(document.hidden)clearTimeout(timer);
   });
   window.IDVLive={
     clientId,
@@ -216,6 +218,6 @@
     synced(){dirty=false;pending=0;conflictFlag=false;hide();},
     conflict(){conflictFlag=true;changed();show();},
     updateView,
-    disconnect(){if(stream)stream.close();stream=null;connected=false;}
+    disconnect(){if(stream)stream.close();stream=null;connected=false;clearTimeout(timer);pending=0;failures=0;}
   };
 })();
