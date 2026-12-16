@@ -203,3 +203,63 @@ html[data-workspace-mode=modern] #inhalt .review-content .review-solution{border
 html[data-workspace-mode=modern] #inhalt .review-question-grid{gap:7px}
 html[data-workspace-mode=modern] #inhalt .review-question-grid button{border-radius:9px}
 @media(max-width:850px){html[data-workspace-mode=modern] #inhalt .review-layout{grid-template-columns:1fr}}
+
+/* Modern native dialogs: keep the original form, actions, focus and close handlers. */
+html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog){
+  box-sizing:border-box;
+  max-width:calc(100vw - 28px);
+  max-height:88dvh;
+  overflow:auto;
+  overscroll-behavior:contain;
+  border:1px solid var(--line);
+  border-radius:20px;
+  padding:clamp(16px,2.4vw,27px);
+  color:var(--txt);
+  background:var(--panel);
+  box-shadow:0 24px 80px #0007;
+  scrollbar-width:thin;
+}
+html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog)::backdrop,
+html[data-workspace-mode=modern] #dashboardFigurDialog::backdrop {
+  background:rgba(5,12,24,.72);
+  backdrop-filter:blur(7px);
+}
+html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog)>h2,html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog)>form>h2 {
+  margin:0 0 16px;
+  font-size:clamp(20px,2.2vw,26px);
+  letter-spacing:-.025em;
+  line-height:1.28;
+  overflow-wrap:anywhere;
+}
+html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){
+  max-width:100%;
+  border-radius:10px;
+}
+html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog) :is(button,input,select,textarea):focus-visible {
+  outline:2px solid var(--acc);
+  outline-offset:2px;
+}
+html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog) > :is(.actions,.por-actions,.review-handoff-actions,.dialog-actions),
+html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog) > form > :is(.actions,.por-actions,.review-handoff-actions,.dialog-actions) {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  margin-top:20px;
+  padding-top:14px;
+  border-top:1px solid var(--line);
+}
+html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog) :is(.actions,.por-actions,.review-handoff-actions,.dialog-actions)>button {
+  min-height:36px;
+  border-radius:10px;
+  white-space:normal;
+}
+html[data-workspace-mode=modern] #dashboardFigurDialog {border-radius:20px;border-color:var(--line);box-shadow:0 24px 80px #0007}
+@media(max-width:600px){
+  html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog){max-width:calc(100vw - 20px);padding:16px;border-radius:16px;max-height:90dvh}
+  html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog) :is(.actions,.por-actions,.review-handoff-actions,.dialog-actions)>button{flex:1 1 auto}
+}
+@media(prefers-reduced-motion:reduce){
+  html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog),html[data-workspace-mode=modern] dialog:is(#personalDialog,#sfDialog,#porDialog,#dnAntragDialog,#textEditorDialog,#orgDialog,#userRightsDialog,#userDialog,#checkEditDialog,#disDialog,#extraDialog,#kueDialog,#kueDocsDialog,#personalKuendigungDialog,#rlEditDialog,#zahlungDialog,.review-handoff-dialog,.modern-dialog)::backdrop{animation:none!important;transition:none!important}
+}
