@@ -92,3 +92,43 @@ html[data-workspace-mode=modern] #modernLauncher .modern-kpi{position:relative;d
 html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-app-card,.modern-kpi,.modern-pin){transition:transform .24s cubic-bezier(.22,1,.36,1),border-color .2s ease,background-color .2s ease}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-app-card,.modern-kpi):hover{transform:translateY(-2px)}}
 @media(max-width:650px){.modern-hub-hero{margin:18px 0 22px}.modern-hub-hero-inner{gap:14px}.modern-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.modern-kpi strong{font-size:25px}}
+
+/* Dashboard preferences are local to the opt-in workspace. */
+html[data-workspace-mode=modern][data-modern-detail=hidden]:not([data-modern-hub=on]) #modernLauncher:not([hidden]) ~ #inhalt{display:none!important}
+.modern-welcome .modern-customize{margin-left:-9px}.modern-customize svg{width:18px;height:18px}
+.modern-preference{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:14px 0;border-bottom:1px solid var(--line);margin:0}.modern-preference strong,.modern-preference small{display:block}.modern-preference small{color:var(--mut);margin-top:5px}.modern-preference input{width:20px;height:20px;accent-color:var(--acc)}
+/* Personnel list and cards use the exact same rows, filters and permission-gated actions. */
+.modern-personal-tools{display:inline-flex;gap:4px;padding:3px;border:1px solid var(--line);border-radius:11px;background:var(--panel)}.modern-personal-tools button{border:0;background:transparent;color:var(--mut);padding:7px 10px;font-size:12px;white-space:nowrap}.modern-personal-tools button[aria-pressed=true]{background:var(--portal-highlight);color:var(--txt)}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table{overflow:visible;border:0;background:transparent;box-shadow:none}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table table{display:block;min-width:0;width:100%;border:0}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table thead{display:none}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table tbody{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table .pers-row{display:grid;grid-template-columns:1fr auto;align-content:start;gap:8px 12px;border:1px solid var(--line);border-radius:19px;padding:16px;background:var(--panel);box-shadow:0 6px 20px #00000012;min-width:0}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table .pers-row[hidden]{display:none!important}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table .pers-row td{display:block;padding:0!important;border:0;background:none!important;white-space:normal;min-width:0;overflow-wrap:anywhere;font-size:12px}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table td:nth-child(1){grid-column:2;grid-row:1;text-align:right}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table td:nth-child(2){grid-column:1;grid-row:1}.modern-personal-table .pers-link{max-width:100%}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table .pers-link{font-size:17px;font-weight:720;text-align:left;white-space:normal}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table td:nth-child(3){grid-column:1/-1;margin-bottom:5px}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table td:nth-child(4),html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table td:nth-child(5),html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table td:nth-child(6),html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table td:nth-child(7){grid-column:1/-1;color:var(--mut)}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table td:nth-child(4)::before{content:'Gruppe · '}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table td:nth-child(5)::before{content:'Beschäftigung · '}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table td:nth-child(6)::before{content:'Eintritt · '}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table td:nth-child(7)::before{content:'Handy · '}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table td:nth-child(8){grid-column:1/-1;margin-top:3px}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table td:nth-child(9){grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid var(--line);padding-top:12px!important;margin-top:6px}
+html[data-workspace-mode=modern][data-modern-personal=cards] .modern-personal-table td:nth-child(9) button{font-size:11px;min-height:30px;white-space:normal}
+/* Read-only dossier tabs; actual editor and permissions remain unchanged. */
+html[data-workspace-mode=modern] #personalDialog[data-modern-record=on]{width:min(980px,calc(100vw - 32px));max-width:980px;max-height:90dvh;padding:clamp(16px,2.4vw,30px);border-radius:25px;overflow:auto}
+.modern-record-hero{display:flex;align-items:center;gap:20px;position:relative;padding:22px;border:1px solid var(--line);border-radius:20px;background:radial-gradient(ellipse at 90% 0,rgba(113,153,222,.13),transparent 65%),var(--panel)}
+.modern-record-avatar{display:grid;place-items:center;flex:none;width:76px;height:76px;border-radius:22px;background:var(--portal-highlight);color:var(--txt);font-size:27px;font-weight:720;letter-spacing:-.04em}
+.modern-record-copy{min-width:0;flex:1;padding-right:25px}.modern-record-copy h2{font-size:clamp(24px,3vw,34px)!important;letter-spacing:-.04em;line-height:1.15;margin:6px 0!important;overflow-wrap:anywhere}.modern-record-eyebrow{font-size:10px;font-weight:700;letter-spacing:.13em;color:var(--mut);margin:0}.modern-record-copy .pers-rank-preview{margin:5px 0 10px}.modern-record-badges{display:flex;gap:8px;flex-wrap:wrap}.modern-record-badges span{font-size:11px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;color:var(--mut)}.modern-record-status.is-active{color:#69bd97;border-color:#69bd9755;background:#69bd9711}
+#personalDialog .modern-record-close{position:absolute;top:12px;right:12px;padding:0;width:32px;height:32px;font-size:23px;border-radius:50%;background:var(--bg);color:var(--txt);line-height:1}
+.modern-record-tabs{display:flex;gap:5px;margin:17px 0;overflow-x:auto;border-bottom:1px solid var(--line);padding:0 0 10px;scrollbar-width:thin}
+#personalDialog .modern-record-tab{flex:none;padding:9px 13px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--mut);font-size:12px;white-space:nowrap}
+#personalDialog .modern-record-tab[aria-selected=true]{background:var(--portal-highlight);color:var(--txt);border-color:var(--line)}
+.modern-record-pane[hidden]{display:none!important}.modern-record-pane>.box,.modern-record-pane>.copnet-box{margin:0}
+#personalDialog[data-modern-record=on] .pers-detail{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:0}
+#personalDialog[data-modern-record=on] .pers-detail .item{border:1px solid var(--line);border-radius:13px;padding:13px;background:var(--panel);min-width:0}
+#personalDialog[data-modern-record=on]>.actions{margin-top:20px;padding-top:13px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:650px){.modern-record-hero{padding:16px;gap:13px}.modern-record-avatar{width:48px;height:48px;font-size:20px;border-radius:14px}.modern-welcome .modern-customize{margin:0}}
