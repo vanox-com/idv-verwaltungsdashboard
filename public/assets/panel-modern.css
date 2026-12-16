@@ -184,3 +184,22 @@ html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exa
 html[data-workspace-mode=modern][data-modern-exam=cards] #inhalt .exam-list .exam-table tbody td:last-child button:first-child {
   flex:1 1 auto; background:color-mix(in srgb,var(--exam-accent) 12%,var(--panel)); border-color:color-mix(in srgb,var(--exam-accent) 40%,var(--exam-line));
 }
+
+/* Shared correction workspace — only modern mode exposes extra navigation. */
+.review-modern-tools{display:none!important}
+html[data-workspace-mode=modern] #inhalt .review-modern-tools{display:grid!important;gap:8px;margin:12px 0 15px;padding:12px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--acc) 6%,var(--panel))}
+html[data-workspace-mode=modern] #inhalt .review-modern-label{margin:0;color:var(--txt);font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
+html[data-workspace-mode=modern] #inhalt .review-modern-tools progress{display:block;width:100%;height:8px;accent-color:var(--ok);border:0;border-radius:20px;overflow:hidden}
+html[data-workspace-mode=modern] #inhalt .review-modern-tools progress::-webkit-progress-bar{background:color-mix(in srgb,var(--mut) 15%,var(--panel));border-radius:20px}
+html[data-workspace-mode=modern] #inhalt .review-modern-tools progress::-webkit-progress-value{background:var(--ok);border-radius:20px}
+html[data-workspace-mode=modern] #inhalt .review-modern-tools .review-next-open{font-size:12px;white-space:normal;min-height:36px;width:100%;background:var(--portal-highlight);color:var(--txt);border:1px solid var(--line)}
+html[data-workspace-mode=modern] #inhalt .review-modern-tools .review-next-open:disabled{opacity:.5;cursor:default}
+html[data-workspace-mode=modern] #inhalt .review-summary{position:relative;top:auto;border-radius:16px;padding:18px}
+html[data-workspace-mode=modern] #inhalt .review-sidebar{position:relative;top:auto}
+html[data-workspace-mode=modern] #inhalt .review-layout{gap:16px;grid-template-columns:clamp(210px,23%,270px) minmax(0,1fr)}
+html[data-workspace-mode=modern] #inhalt .review-content h2{scroll-margin-top:160px}
+html[data-workspace-mode=modern] #inhalt .review-content .review-answer,
+html[data-workspace-mode=modern] #inhalt .review-content .review-solution{border-radius:14px;padding:16px}
+html[data-workspace-mode=modern] #inhalt .review-question-grid{gap:7px}
+html[data-workspace-mode=modern] #inhalt .review-question-grid button{border-radius:9px}
+@media(max-width:850px){html[data-workspace-mode=modern] #inhalt .review-layout{grid-template-columns:1fr}}

@@ -16,6 +16,10 @@ function scoreSummary(questions,values,threshold){
  const percent=max>0?total/max*100:0;
  return {total:Math.round(total*100)/100,max,open,percent,passed:percent>=Number(threshold)};
 }
+function nextOpenIndex(questions,values,threshold,active){
+ for(let offset=1;offset<=questions.length;offset++){const i=(active+offset)%questions.length;if(scoreSummary([questions[i]],[values[i]],threshold).open)return i;}
+ return -1;
+}
 function image(parent,src){if(typeof src!=='string'||!/^data:image\/(?:png|jpeg|webp|gif);base64,/.test(src))return;const i=el('img');i.src=src;i.alt='Prüfungsabbildung';i.className='review-image';parent.append(i)}
 function eventsPanel(p){
  const f=p.fokus||{},events=Array.isArray(f.events)?f.events:[],c=box('Prüfungsereignisse');
@@ -54,6 +58,15 @@ function render(host,r,ctx){
  if(!q.length){host.append(box('Antworten werden erst nach Abgabe angezeigt'));return;}
  const layout=el('div',undefined,'review-layout'),side=box('Fragen','review-sidebar'),content=el('div',undefined,'review-content');layout.append(side,content);host.append(layout);
  const search=el('input');search.type='search';search.placeholder='Frage suchen …';const sel=el('select');for(const [k,v] of [['all','Alle Fragen'],['open','Nur offene Bewertungen'],['text','Nur Freitext'],['ai','Mit KI-Vorschlag']]){const o=el('option',v);o.value=k;sel.append(o)}side.append(search,sel);
+ const modernTools=el('div',undefined,'review-modern-tools'),modernLabel=el('p','','review-modern-label'),modernProgress=el('progress');
+ modernProgress.max=q.length;modernProgress.setAttribute('aria-label','Gültig bewertete Fragen');
+ const nextOpen=btn('Zur nächsten offenen Bewertung',()=>{
+  if(!editable())return;
+  const i=nextOpenIndex(q,draft.map(d=>d.score),p.grenze,active);if(i<0)return;
+  active=i;filter='all';query='';sel.value='all';search.value='';renderQuestion();refresh();
+  const heading=content.querySelector('h2');if(heading){heading.tabIndex=-1;heading.focus();}
+ },'review-next-open');
+ modernTools.append(modernLabel,modernProgress,nextOpen);side.append(modernTools);
  const grid=el('div',undefined,'review-question-grid');side.append(grid);const legend=el('p','Offen · bewertet · aktuelle Frage','mut');side.append(legend);
  const aiBox=el('div',undefined,'review-ai-controls'),aiStatus=el('p','','mut');aiStatus.setAttribute('role','status');
  const aiEnabled=Boolean(r.kiBereit&&first);
@@ -67,6 +80,7 @@ function render(host,r,ctx){
  function matches(i){const x=q[i];return (filter==='all'||filter==='open'&&draft[i].score===''||filter==='text'&&x.typ==='text'||filter==='ai'&&draft[i].suggestion)&&String(x.titel||'').toLocaleLowerCase('de-DE').includes(query.toLocaleLowerCase('de-DE'));}
  function refresh(){
   const s=scoreSummary(q,draft.map(x=>x.score),p.grenze);kpis.points.textContent=fmt(s.total)+' / '+fmt(s.max);kpis.percent.textContent=fmt(s.percent)+' %';kpis.status.textContent=(s.open?'Vorläufig: ':'')+(s.passed?'Bestanden':'Nicht bestanden');kpis.status.dataset.pass=String(s.passed);kpis.open.textContent=s.open+' / '+q.length;
+  modernProgress.value=q.length-s.open;modernLabel.textContent=(q.length-s.open)+' von '+q.length+' gültig bewertet';nextOpen.disabled=!editable()||s.open===0;
   grid.replaceChildren();q.forEach((x,i)=>{if(!matches(i))return;const b=btn(String(i+1),()=>{active=i;renderQuestion();refresh();},'review-question-button');b.dataset.done=String(draft[i].score!=='');b.dataset.active=String(i===active);b.title='Frage '+(i+1)+' · '+x.titel;b.setAttribute('aria-label','Frage '+(i+1)+(draft[i].score===''?' offen':' bewertet'));grid.append(b)});
  }
  function changed(){ctx.dirty();refresh();}
@@ -97,5 +111,5 @@ function render(host,r,ctx){
  host.append(bottom);
  const history=box('Änderungsverlauf');const h=el('details');h.append(el('summary',(p.protokoll||[]).length+' Einträge anzeigen'));for(const e of p.protokoll||[]){h.append(el('p',date(e.am)+' · '+e.aktion+' · '+(e.user?reviewer(e.user):'System')+(e.notiz?' · '+e.notiz:'')+(e.prueferNachher?' · Erstprüfer: '+reviewer(e.prueferVorher.erst)+' → '+reviewer(e.prueferNachher.erst)+' · Zweitprüfer: '+reviewer(e.prueferVorher.zweit)+' → '+reviewer(e.prueferNachher.zweit)+' · '+e.prueferVorher.status+' → '+e.prueferNachher.status:e.zweitNachher?' · Zweitprüfer: '+reviewer(e.zweitVorher)+' → '+reviewer(e.zweitNachher):'')));if(e.vorher&&e.nachher){const d=el('details');d.append(el('summary','Bewertungsänderung: '+(e.vorher.ergebnis??'offen')+' → '+(e.nachher.ergebnis??'offen')+' Punkte'));for(let i=0;i<Math.max(e.vorher.bewertung?.length||0,e.nachher.bewertung?.length||0);i++){const a=e.vorher.bewertung?.[i],b=e.nachher.bewertung?.[i];if(JSON.stringify(a)!==JSON.stringify(b))d.append(el('p','Frage '+(i+1)+': '+(a?.punkte??'offen')+' → '+(b?.punkte??'offen')+' Punkte · '+(a?.notiz||'—')+' → '+(b?.notiz||'—')));}h.append(d)}}history.append(h);host.append(history);renderQuestion();refresh();
 }
-window.IDVAssessmentReview={render,scoreSummary,duration};
+window.IDVAssessmentReview={render,scoreSummary,duration,nextOpenIndex};
 })();
