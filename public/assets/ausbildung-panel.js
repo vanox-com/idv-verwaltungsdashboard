@@ -16,6 +16,7 @@
     style.textContent+="\nbutton.exam-row{width:100%;text-align:left;color:inherit;line-height:inherit;cursor:pointer}button.exam-row:hover{border-color:var(--track);filter:brightness(1.09)}button.exam-row:focus-visible{outline:2px solid var(--track);outline-offset:3px}button.exam-row .exam-name,button.exam-row .exam-meter{display:block}button.exam-row .exam-side{display:flex;align-items:center;gap:9px}button.exam-row .exam-arrow{font-size:20px;color:var(--track);line-height:1} @media(max-width:540px){button.exam-row .exam-side{justify-content:space-between}}";
     style.textContent+="\n.overview-grid{align-items:start}.overview-side{display:grid;gap:14px;min-width:0}.overview-side>.card{margin-bottom:0}.structure-compact{padding:16px!important}.structure-compact h2,.pma-reminders h2{font-size:17px;margin:0 0 10px}.structure-track{display:grid;grid-template-columns:74px minmax(0,1fr);gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #ffffff12;font-size:12px}.structure-track:last-of-type{border:0}.structure-track b{color:#a9c9f2;font-size:12px}.structure-track span{color:var(--mut)}.structure-compact .structure-link{display:inline-block;font-size:12px;margin-top:8px}\n.pma-reminders{padding:16px!important;border-color:#8d56644d!important}.pma-reminders .reminder-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:11px}.pma-reminders .reminder-head h2{margin:0}.reminder-count{color:#e9a2ad;border:1px solid #b46f8055;border-radius:6px;padding:2px 7px;font-size:11px;white-space:nowrap}.reminder-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:12px}.reminder-stat{display:grid;gap:2px;padding:8px;border:1px solid #ffffff14;border-radius:8px;background:#ffffff03}.reminder-stat strong{font-size:19px;line-height:1.2;color:#e9c1cc;font-variant-numeric:tabular-nums}.reminder-stat span{font-size:10px;color:var(--mut)}.reminder-list{display:grid;gap:7px}.reminder-row{--urgency:#8095ab;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;text-align:left;width:100%;border:1px solid #ffffff16;border-left:3px solid var(--urgency);border-radius:8px;background:#101c2c;padding:9px 10px;color:var(--text);line-height:1.4}.reminder-row[data-stage=\"dringend\"]{--urgency:#ed8293}.reminder-row[data-stage=\"stimmen\"]{--urgency:#cc8496}.reminder-row[data-stage=\"warnung\"]{--urgency:#d4ac73}button.reminder-row:hover{border-color:var(--urgency);background:#1b293c}button.reminder-row:focus-visible{outline:2px solid var(--urgency);outline-offset:2px}.reminder-row .reminder-person{min-width:0;display:grid;gap:3px}.reminder-name{font-size:13px;font-weight:700;overflow-wrap:anywhere}.reminder-meta{font-size:11px;color:var(--mut)}.reminder-stage{font-size:10px;color:var(--urgency);font-weight:650}.reminder-right{display:grid;justify-items:end;align-content:center;gap:3px;min-width:0}.reminder-right strong{font-size:15px;color:#f0c4ce;font-variant-numeric:tabular-nums;white-space:nowrap}.reminder-own{font-size:10px;color:var(--mut);text-align:right}.reminder-note{font-size:11px;color:var(--mut);margin:10px 0 0}.reminder-empty{font-size:12px;color:#99d7bd;margin:0}\n@media(max-width:480px){.reminder-stat{padding:6px}.reminder-row{gap:6px}.structure-track{grid-template-columns:66px minmax(0,1fr)}}\n";
     style.textContent+="\n.roomlog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}\n.roomlog-head h2{margin-bottom:4px}.roomlog-head p{margin:0 0 12px}\n.roomlog-filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(140px,1fr);gap:10px;margin:12px 0}\n.roomlog-list{display:grid;gap:9px}.roomlog-entry{border:1px solid var(--edge);border-radius:10px;background:#ffffff03;overflow:hidden}\n.roomlog-entry[open]{border-color:#6385a8}.roomlog-entry summary{cursor:pointer;list-style:none;padding:13px 15px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:center}\n.roomlog-entry summary::-webkit-details-marker{display:none}.roomlog-entry summary:hover{background:#ffffff07}.roomlog-entry summary:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}\n.roomlog-cell{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.roomlog-cell b{font-size:13px}.roomlog-cell small{font-size:11px}.roomlog-side{display:grid;justify-items:end;gap:5px}.roomlog-arrow{color:var(--blue)}.roomlog-entry[open] .roomlog-arrow{transform:rotate(90deg)}\n.roomlog-events{padding:0 15px 12px;border-top:1px solid var(--edge)}.roomlog-event{display:grid;grid-template-columns:145px minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid #ffffff12}.roomlog-event:last-child{border:0}.roomlog-event p{margin:4px 0 0;overflow-wrap:anywhere;font-size:12px}.roomlog-event time{font-size:12px;color:var(--mut)}\n@media(max-width:850px){.roomlog-entry summary{grid-template-columns:repeat(2,minmax(0,1fr))}.roomlog-side{justify-items:start}}@media(max-width:480px){.roomlog-filters,.roomlog-event{grid-template-columns:1fr}.roomlog-entry summary{gap:9px;padding:11px}.roomlog-events{padding:0 11px 9px}}\n";
+    style.textContent+="\n.monitor-modern{margin-top:19px}\n.monitor-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}\n.monitor-kpi{padding:14px;border:1px solid var(--edge);border-radius:13px;background:var(--panel2);min-width:0}\n.monitor-kpi strong{display:block;font-size:26px;font-weight:750;line-height:1.25;font-variant-numeric:tabular-nums}\n.monitor-kpi span{color:var(--mut);font-size:12px;overflow-wrap:anywhere}\n.monitor-kpi.ready strong{color:#9ce8bc}.monitor-kpi.pending strong{color:#ffd28c}\n.monitor-toolbar{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;align-items:end;margin-bottom:13px}\n.monitor-toolbar.has-career{grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr))}\n.monitor-toolbar input,.monitor-toolbar select{border-radius:10px;min-width:0}\n.monitor-results{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;color:var(--mut);font-size:12px}\n.monitor-results button{padding:6px 10px;font-size:12px}\n.monitor-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:12px;align-items:stretch}\n.monitor-card{--track-accent:#83a9e3;display:flex;flex-direction:column;gap:14px;padding:17px;border-radius:16px;background:linear-gradient(145deg,#ffffff06,transparent 65%),var(--panel);border:1px solid var(--edge);border-top:3px solid var(--track-accent);min-width:0}\n.monitor-card[data-monitor-career=PKA]{--track-accent:#6ddccc}.monitor-card[data-monitor-career=KKA]{--track-accent:#c1a4f4}\n.monitor-card[hidden],.monitor-empty[hidden]{display:none!important}.monitor-card:focus-within{border-color:var(--track-accent)}\n.monitor-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}\n.monitor-person{min-width:0;display:grid;gap:3px}.monitor-person strong{font-size:17px;line-height:1.25;overflow-wrap:anywhere}\n.monitor-person small{font-size:11px;overflow-wrap:anywhere}\n.monitor-career{flex:none;padding:3px 8px;border:1px solid var(--track-accent);color:var(--track-accent);border-radius:7px;line-height:1.3;font-size:12px;font-weight:750}\n.monitor-module-head{display:flex;justify-content:space-between;gap:6px;font-size:12px;margin-bottom:6px}\n.monitor-module-head b{font-variant-numeric:tabular-nums;color:var(--text)}\n.monitor-card .meter{height:8px;min-width:0}.monitor-card .meter i{background:var(--track-accent)}\n.monitor-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}\n.monitor-check{display:grid;align-content:start;justify-items:start;gap:5px;border:1px solid var(--edge);border-radius:10px;padding:9px;min-width:0}\n.monitor-check small{font-size:11px;overflow-wrap:anywhere}.monitor-check .exam-status{max-width:100%;overflow-wrap:anywhere}\n.monitor-check strong{font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}\n.monitor-card-foot{display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin-top:auto;border-top:1px solid var(--edge);padding-top:12px}\n.monitor-card-foot .exam-status{max-width:100%;overflow-wrap:anywhere}.monitor-card-foot button{width:100%;border-radius:10px;min-height:38px;text-align:center}\n.monitor-empty{padding:24px;text-align:center;border:1px dashed var(--edge);border-radius:12px;color:var(--mut)}\n@media(max-width:600px){.monitor-toolbar,.monitor-toolbar.has-career{grid-template-columns:1fr}.monitor-kpis{gap:6px}.monitor-kpi{padding:10px}.monitor-kpi strong{font-size:22px}.monitor-kpi span{font-size:11px}}\n";
     shadow.append(style);
     const surface=document.createElement('div');surface.innerHTML=template;
     shadow.append(surface);
@@ -60,6 +61,8 @@ try{
    tab='unterricht';
  }
 }catch(_){/* Standardansicht ohne sessionStorage. */}
+const monitorFilters={PMA:{query:'',status:'all',career:'all'},'PKA-KKA':{query:'',status:'all',career:'all'}};
+const currentMonitorFilter=()=>monitorFilters[track]||monitorFilters.PMA;
 const ROUTES=[['uebersicht','Übersicht'],['monitore','Anwärtermonitore'],['ausbilder','Ausbilderverwaltung'],['materialien','Ausbildungsunterlagen'],['unterricht','Unterrichtsräume']];
 async function request(path,opt={}){
  const headers={'Accept':'application/json'};
@@ -218,7 +221,13 @@ function render(){
  navRender();
  const r=el('#root');
  if(tab==='uebersicht')r.innerHTML=overview();
- if(tab==='monitore'){r.innerHTML=monitors();updateVoteForm();}
+ if(tab==='monitore'){
+   const active=shadow.activeElement,focusId=active?.id,wasSearch=focusId==='monitorSearch',start=wasSearch?active.selectionStart:null,end=wasSearch?active.selectionEnd:null;
+   r.innerHTML=monitors();updateVoteForm();filterModernMonitor();
+   if(['monitorSearch','monitorStatus','monitorCareer'].includes(focusId)){
+     const control=el('#'+focusId);if(control){control.focus({preventScroll:true});if(wasSearch&&start!==null)control.setSelectionRange(start,end);}
+   }
+ }
  if(tab==='ausbilder')r.innerHTML=trainers();
  if(tab==='materialien')r.innerHTML=materials();
  if(tab==='unterricht'){
@@ -284,12 +293,59 @@ function directPmSection(list){
  list.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'de')).map(x=>'<tr><td>'+esc(x.personalnummer??'—')+'</td><td><b>'+esc(x.name)+'</b><br><small>PM · Direkteinstieg</small></td><td>'+fmt(x.beginn)+'</td><td>'+x.fortschritt.moduleFertig+' / '+x.fortschritt.moduleGesamt+meter(x.fortschritt.moduleFertig,x.fortschritt.moduleGesamt)+'</td><td>'+pill(x.fortschritt.status)+'</td><td><button class="compact" data-action="open" data-id="'+Number(x.id)+'">Öffnen</button></td></tr>').join('')+
  '</tbody></table></div>'+(list.length?'':'<p class="muted">Keine direkt eingestellten Polizeimeister.</p>')+'</section>';
 }
+
+function modernMonitorCard(x){
+ const f=x.fortschritt||{},career=String(x.laufbahn||''),ready=Boolean(f.bereit);
+ const total=Math.max(0,Number(f.moduleGesamt)||0),done=Math.max(0,Math.min(total,Number(f.moduleFertig)||0));
+ const pct=total?Math.round(done/total*100):0;
+ const search=[x.name,x.personalnummer,x.nebenberuf,career,f.status].filter(v=>v!=null).join(' ').toLocaleLowerCase('de-DE');
+ const check=(name,value)=>'<div class="monitor-check"><small>'+esc(name)+'</small>'+value+'</div>';
+ const dateLabel=x.beginn?fmt(x.beginn):'—';
+ const votes=f.stimmenSaldo!=null&&Number.isFinite(Number(f.stimmenSaldo))?Number(f.stimmenSaldo).toLocaleString('de-DE')+' Pkt.':'—';
+ const time=f.mindestzeit||{},dgl=f.dgl||{};
+ return '<article class="monitor-card" data-monitor-career="'+esc(career)+'" data-monitor-status="'+(ready?'ready':'pending')+'" data-monitor-search="'+esc(search)+'">'+
+ '<div class="monitor-card-head"><div class="monitor-person"><strong>'+esc(x.name)+'</strong><small>DN '+esc(x.personalnummer??'—')+(x.nebenberuf?' · '+esc(x.nebenberuf):'')+'</small><small>Beginn: '+esc(dateLabel)+'</small></div><span class="monitor-career">'+esc(career)+'</span></div>'+
+ '<div><div class="monitor-module-head"><span>Ausbildungsmodule</span><b>'+done+' / '+total+' · '+pct+' %</b></div><div class="meter" role="progressbar" aria-label="Modulfortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'"><i style="width:'+pct+'%"></i></div></div>'+
+ '<div class="monitor-checks">'+(career==='PMA'?check('RSA-Schulung',dglBadge(f.rsa,f.rsa?'Erhalten':'Offen'))+check('Stimmenpunkte (Saldo)','<strong>'+esc(votes)+'</strong>'):
+ check('Mindestzeit',dglBadge(time.erfuellt,time.tage==null?'Datum fehlt':Math.min(7,time.tage)+' / 7 Tage')+(time.ab?'<small>Ab '+esc(fmt(time.ab))+'</small>':''))+
+ check('DGL-Praxis',dglBadge(dgl.pruefungMoeglich,((dgl.dgl?1:0)+(dgl.assistenz?1:0))+' / 2'))+
+ check('DGL-Prüfung',dglBadge(dgl.pruefung,dgl.pruefung?'Abgeschlossen':'Offen'))+
+ check('Stimmenpunkte (Saldo)','<strong>'+esc(votes)+'</strong>'))+'</div>'+
+ '<div class="monitor-card-foot">'+dglBadge(ready,f.status||'Unbekannt')+'<button type="button" class="primary" data-action="open" data-id="'+Number(x.id)+'" aria-label="'+esc(x.name+' – Ausbildungsakte öffnen')+'">Ausbildungsakte öffnen ›</button></div></article>';
+}
+function monitorCardVisible(card,filter){
+ return (!filter.query.trim()||card.dataset.monitorSearch.includes(filter.query.trim().toLocaleLowerCase('de-DE')))&&
+ (filter.status==='all'||card.dataset.monitorStatus===filter.status)&&
+ (filter.career==='all'||card.dataset.monitorCareer===filter.career);
+}
+function modernMonitorList(list){
+ const filter=currentMonitorFilter(),ready=list.filter(x=>Boolean(x.fortschritt?.bereit)).length;
+ const stat=(value,label,cls='')=>'<div class="monitor-kpi '+cls+'"><strong>'+value+'</strong><span>'+label+'</span></div>';
+ const opts=(pairs,value)=>pairs.map(([v,label])=>'<option value="'+v+'" '+(v===value?'selected':'')+'>'+label+'</option>').join('');
+ return '<section class="monitor-modern" aria-label="Anwärterübersicht">'+
+ '<div class="monitor-kpis">'+stat(list.length,'Anwärter')+stat(ready,'Prüfungsbereit','ready')+stat(list.length-ready,'Noch nicht zugelassen','pending')+'</div>'+
+ '<div class="monitor-toolbar '+(track==='PMA'?'':'has-career')+'"><label>Name oder Dienstnummer<input id="monitorSearch" type="search" placeholder="Anwärter suchen …" value="'+esc(filter.query)+'"></label>'+
+ '<label>Prüfungsstatus<select id="monitorStatus">'+opts([['all','Alle'],['ready','Prüfungsbereit'],['pending','Noch nicht zugelassen']],filter.status)+'</select></label>'+
+ (track==='PMA'?'':'<label>Laufbahn<select id="monitorCareer">'+opts([['all','PKA und KKA'],['PKA','Nur PKA'],['KKA','Nur KKA']],filter.career)+'</select></label>')+'</div>'+
+ '<div class="monitor-results"><span id="monitorCount" role="status" aria-live="polite"></span><button type="button" id="monitorReset">Filter zurücksetzen</button></div>'+
+ '<div class="monitor-cards">'+list.map(modernMonitorCard).join('')+'</div><p id="monitorEmpty" class="monitor-empty" hidden>Keine passenden Anwärter gefunden.</p></section>';
+}
+function filterModernMonitor(){
+ const result=el('#monitorCount');if(!result)return;
+ const cards=Array.from(shadow.querySelectorAll('.monitor-card')),filter=currentMonitorFilter();let shown=0;
+ for(const card of cards){const visible=monitorCardVisible(card,filter);card.hidden=!visible;if(visible)shown++;}
+ result.textContent=shown+' von '+cards.length+' Anwärtern';
+ el('#monitorEmpty').hidden=shown!==0;
+ el('#monitorReset').disabled=!filter.query&&filter.status==='all'&&filter.career==='all';
+}
+
 function monitors(){
  let list=data.anwaerter.filter(a=>!a.pm_direkteinstieg&&monitorMatches(a.laufbahn,track)).sort((a,b)=>String(a.name).localeCompare(String(b.name),'de'));
+ const modern=window.IDVModern?.mode?.()==='modern';
  let html=(track==='PMA'?pmaReminderSection():'')+'<div class="card"><div class="flex space"><div class="flex">'+['PMA','PKA-KKA'].map(t=>'<button data-track="'+t+'" class="'+(track===t?'primary':'')+'">'+(t==='PMA'?'PMA':'PKA / KKA')+' ('+data.anwaerter.filter(x=>!x.pm_direkteinstieg&&monitorMatches(x.laufbahn,t)).length+')</button>').join('')+'</div>'+
- '<span class="pill good">Live aus dem zentralen Personalstamm</span></div><div class="tablewrap"><table><thead><tr><th>Dienstnr.</th><th>Anwärter</th>'+(track!=='PMA'?'<th>Laufbahn</th>':'')+'<th>Beginn</th>'+(track!=='PMA'?'<th>Mindestzeit (7 Tage)</th>':'')+'<th>Module</th>'+(track==='PMA'?'<th>RSA</th>':'<th>DGL-Praxis</th><th>DGL-Prüfung</th>')+'<th>Prüfungsstand</th><th></th></tr></thead><tbody>'+
+ '<span class="pill good">Live aus dem zentralen Personalstamm</span></div>'+(modern?modernMonitorList(list):'<div class="tablewrap"><table><thead><tr><th>Dienstnr.</th><th>Anwärter</th>'+(track!=='PMA'?'<th>Laufbahn</th>':'')+'<th>Beginn</th>'+(track!=='PMA'?'<th>Mindestzeit (7 Tage)</th>':'')+'<th>Module</th>'+(track==='PMA'?'<th>RSA</th>':'<th>DGL-Praxis</th><th>DGL-Prüfung</th>')+'<th>Prüfungsstand</th><th></th></tr></thead><tbody>'+
  list.map(x=>'<tr><td>'+esc(x.personalnummer??'—')+'</td><td><b>'+esc(x.name)+'</b><br><small>'+esc(x.nebenberuf||'')+'</small></td>'+(track!=='PMA'?'<td><span class="exam-row '+esc(x.laufbahn.toLowerCase())+'" style="display:inline-block;padding:0;border:0;background:none"><span class="exam-track">'+esc(x.laufbahn)+'</span></span></td>':'')+'<td>'+fmt(x.beginn)+'</td>'+(track!=='PMA'?'<td>'+dglBadge(x.fortschritt.mindestzeit?.erfuellt,x.fortschritt.mindestzeit?.tage==null?'Datum fehlt':Math.min(7,x.fortschritt.mindestzeit.tage)+' / 7 Tage')+(x.fortschritt.mindestzeit?.ab?'<br><small>Ab '+fmt(x.fortschritt.mindestzeit.ab)+'</small>':'')+'</td>':'')+'<td>'+x.fortschritt.moduleFertig+'/'+x.fortschritt.moduleGesamt+meter(x.fortschritt.moduleFertig,x.fortschritt.moduleGesamt)+'</td>'+(track==='PMA'?'<td><span class="exam-status '+(x.fortschritt.rsa?'ready':'incomplete')+'">'+(x.fortschritt.rsa?'Erhalten':'Offen')+'</span></td>':'<td>'+dglBadge(x.fortschritt.dgl?.pruefungMoeglich,((x.fortschritt.dgl?.dgl?1:0)+(x.fortschritt.dgl?.assistenz?1:0))+' / 2')+'</td><td>'+dglBadge(x.fortschritt.dgl?.pruefung,x.fortschritt.dgl?.pruefung?'Abgeschlossen':'Offen')+'</td>')+'<td>'+pill(x.fortschritt.status)+'</td><td><button class="compact" data-action="open" data-id="'+x.id+'">Öffnen</button></td></tr>').join('')+
- '</tbody></table></div>'+(list.length?'':'<p class="muted">Für diese Laufbahn sind noch keine Datensätze angelegt.</p>')+'</div>';
+ '</tbody></table></div>'+(list.length?'':'<p class="muted">Für diese Laufbahn sind noch keine Datensätze angelegt.</p>'))+'</div>';
  if(track==='PMA')html+=directPmSection(data.anwaerter.filter(x=>x.pm_direkteinstieg));
  // Anwärter werden nur im Personalstamm angelegt.
  if(selected?.anwaerter && monitorMatches(selected.anwaerter.laufbahn,track))html+=traineeDetails(selected);
@@ -683,9 +739,19 @@ el('#reload').addEventListener('click',()=>{
  if(voteDraftDirty()&&!confirm('Nicht gespeicherte Prüfungs- oder Stimmangaben verwerfen und aktuelle Daten laden?'))return;
  void act(refreshSelected);
 });
-shadow.addEventListener('input',e=>{if(e.target?.id==='roomLogSearch'){roomLogSearch=e.target.value;filterClassroomLog();}});
+shadow.addEventListener('input',e=>{
+ if(e.target?.id==='monitorSearch'){currentMonitorFilter().query=e.target.value;filterModernMonitor();}
+ if(e.target?.id==='roomLogSearch'){roomLogSearch=e.target.value;filterClassroomLog();}
+});
+shadow.addEventListener('click',e=>{
+ if(e.target?.id!=='monitorReset')return;
+ const filter=currentMonitorFilter();filter.query='';filter.status='all';filter.career='all';
+ el('#monitorSearch').value='';el('#monitorStatus').value='all';if(el('#monitorCareer'))el('#monitorCareer').value='all';filterModernMonitor();el('#monitorSearch').focus();
+});
 shadow.addEventListener('toggle',e=>{const key=e.target?.dataset?.roomlogKey;if(key&&e.target.isConnected){if(e.target.open)roomLogOpen.add(key);else roomLogOpen.delete(key);}},true);
 shadow.addEventListener('change',e=>{
+ if(e.target?.id==='monitorStatus'){currentMonitorFilter().status=e.target.value;filterModernMonitor();}
+ if(e.target?.id==='monitorCareer'){currentMonitorFilter().career=e.target.value;filterModernMonitor();}
  if(e.target?.id==='roomLogStatus'){roomLogStatus=e.target.value;filterClassroomLog();}
  if(['vote','voteReason'].includes(e.target?.id))updateVoteForm();
  if(e.target?.id==='trainerPerson'){
