@@ -34,6 +34,23 @@ const fmtTimestamp=v=>{
 const modName=(m)=>m.code==='WB'?'Weiterbildungen':m.code+' · '+m.titel;
 const lessonCodeLabel=code=>code==='WB'?'Weiterbildung':code;
 const lessonParticipantFits=(code,track)=>code==='WB'||(code?.startsWith('PM.')&&['PMA','PM'].includes(track))||(code?.startsWith('PK.')&&['PKA','KKA'].includes(track));
+function lessonSyncParticipants(root,participants,previous=''){
+ const deck=root.querySelector('#lessonDeck'),person=root.querySelector('#lessonParticipant');
+ if(!deck||!person)return;
+ const code=deck.selectedOptions[0]?.dataset.code;
+ const chosen=previous||person.value;
+ const matches=(Array.isArray(participants)?participants:[]).filter(p=>p&&p.key&&lessonParticipantFits(code,p.laufbahn));
+ const make=(value,label,laufbahn='')=>{
+   const option=document.createElement('option');option.value=String(value);option.textContent=label;option.dataset.laufbahn=laufbahn||'';return option;
+ };
+ person.replaceChildren(make('', 'Bitte auswählen'),...matches.map(p=>make(p.key,'DN '+p.dn+' · '+p.name+(p.laufbahn?' · '+(p.laufbahn==='PM'?'PM (Direkteinstieg)':p.laufbahn):''),p.laufbahn)));
+ person.value=matches.some(p=>String(p.key)===chosen)?chosen:'';
+ person.disabled=!matches.length;
+ const submit=root.querySelector('#lessonCreateForm button[type="submit"]');
+ if(submit)submit.disabled=!person.value;
+ const hint=root.querySelector('#lessonParticipantHint');
+ if(hint)hint.textContent=matches.length?matches.length+' passende Teilnehmer verfügbar.':'Für dieses Modul sind aktuell keine passenden aktiven oder abgemeldeten Teilnehmer vorhanden.';
+}
 const pill=(s)=>'<span class="pill '+(['Zugelassen','PM-Module abgeschlossen'].includes(s)?'good':/ausstehend|unvollständig|Nicht bereit|Mindestzeit/.test(s)?'warn':'')+'">'+esc(s)+'</span>';
 const meter=(n,d)=>'<div class="meter" title="'+n+' von '+d+'"><i style="width:'+Math.min(100,Math.max(0,d?n/d*100:0))+'%"></i></div>';
 let data=null,tab=initial.route||'uebersicht',track=initial.track||'PMA',selected=null,editing=null,busy=false,lessonInvite=null;
@@ -193,7 +210,19 @@ function render(){
  if(tab==='monitore'){r.innerHTML=monitors();updateVoteForm();}
  if(tab==='ausbilder')r.innerHTML=trainers();
  if(tab==='materialien')r.innerHTML=materials();
- if(tab==='unterricht'){r.innerHTML=classroom();filterClassroomLog();const deck=r.querySelector('#lessonDeck'),person=r.querySelector('#lessonParticipant');if(deck&&person){const sync=()=>{const code=deck.selectedOptions[0]?.dataset.code;for(const opt of person.options){if(!opt.value)continue;const allowed=lessonParticipantFits(code,opt.dataset.track);opt.hidden=!allowed;opt.disabled=!allowed;}if(person.selectedOptions[0]?.disabled)person.value='';const available=Array.from(person.options).filter(opt=>opt.value&&!opt.disabled).length;person.disabled=!available;const submit=r.querySelector('#lessonCreateForm button[type="submit"]');if(submit)submit.disabled=!available;const hint=r.querySelector('#lessonParticipantHint');if(hint)hint.textContent=available?available+' passende Teilnehmer verfügbar.':'Für dieses Modul sind aktuell keine passenden aktiven oder abgemeldeten Teilnehmer vorhanden.';};deck.addEventListener('change',sync);sync();}}
+ if(tab==='unterricht'){
+   const oldDeck=r.querySelector('#lessonDeck')?.value||'',oldPerson=r.querySelector('#lessonParticipant')?.value||'';
+   r.innerHTML=classroom();filterClassroomLog();
+   const deck=r.querySelector('#lessonDeck'),person=r.querySelector('#lessonParticipant');
+   if(deck&&person){
+     const wanted=editing?.material?String(editing.material):oldDeck;
+     if(wanted&&Array.from(deck.options).some(opt=>opt.value===wanted))deck.value=wanted;
+     const sync=()=>lessonSyncParticipants(r,data.teilnehmerAuswahl);
+     deck.addEventListener('change',()=>{if(editing?.type==='lesson-setup')editing.material=Number(deck.value);sync();});
+     person.addEventListener('change',()=>{const submit=r.querySelector('#lessonCreateForm button[type="submit"]');if(submit)submit.disabled=!person.value;});
+     lessonSyncParticipants(r,data.teilnehmerAuswahl,oldPerson);
+   }
+ }
  if(data.stimmenDetailsBereit===false){
    const warning='<section class="card" style="border-color:#aa8051"><h3>Erweiterung für Stimmabgaben fehlt noch</h3>'+
      '<p>Für die neuen Pflichtangaben (Streifenfahrt, Datum, sonstige Leistungen, Bemerkung) muss ein Administrator nach einer gesicherten Datenbanksicherung eine rein additive SQL-Erweiterung installieren. Bestehende Stimmen bleiben erhalten.</p>'+
@@ -454,7 +483,7 @@ function classroom(){
  const decks=(data.materialien||[]).filter(d=>d.modul_code && /^https:\/\/docs\.google\.com\/presentation\//.test(d.url||'') &&
    (data.leitung||data.eigeneKompetenzen.includes(d.modul_code)));
  const ready=data.unterrichtBereit!==false;
- const deckOptions=items=>items.map(d=>'<option value="'+Number(d.id)+'" data-code="'+esc(d.modul_code)+'" '+(Number(editing?.material)===Number(d.id)?'selected':'')+'>'+esc((d.modul_code==='WB'?'':d.modul_code+' · ')+d.titel)+'</option>').join('');
+ const deckOptions=items=>items.map(d=>'<option value="'+Number(d.id)+'" data-code="'+esc(d.modul_code)+'" '+(Number(editing?.material)===Number(d.id)?'selected':'')+'>'+esc((d.modul_code==='WB'?'':d.modul_code+' · ')+d.titel)+' ('+(data.teilnehmerAuswahl||[]).filter(p=>lessonParticipantFits(d.modul_code,p.laufbahn)).length+' Teilnehmer)</option>').join('');
  const groups=[['PMA – Grundausbildung',decks.filter(d=>d.modul_code.startsWith('PM.'))],['PKA / KKA – Ausbildung',decks.filter(d=>d.modul_code.startsWith('PK.'))],['Weiterbildungen',decks.filter(d=>d.modul_code==='WB')]];
  let out='<div class="card"><div class="flex space"><div><span class="eyebrow">Digitale Ausbildung · 1:1 Live</span>'+
  '<h2>Unterrichtsraum erstellen</h2></div><span class="pill '+(ready?'good':'warn')+'">'+(ready?'Bereit':'Einrichtung erforderlich')+'</span></div>'+
@@ -467,7 +496,7 @@ function classroom(){
  else if(!decks.length)out+='<p class="muted">Für deine freigegebenen Module ist noch keine Google-Präsentation hinterlegt. Bitte die Ausbildungsleitung um Zuordnung bitten.</p>';
  else out+='<form id="lessonCreateForm" class="formgrid"><label class="full">Ausbildungsmodul oder Weiterbildung<select id="lessonDeck" required>'+
  groups.filter(([,items])=>items.length).map(([label,items])=>'<optgroup label="'+esc(label)+'">'+deckOptions(items)+'</optgroup>').join('')+
- '</select></label><label class="full">Teilnehmer aus dem Personalstamm<select id="lessonParticipant" required><option value="">Bitte auswählen</option>'+ (data.teilnehmerAuswahl||[]).map(p=>'<option value="'+esc(p.key)+'" data-track="'+esc(p.laufbahn||'')+'">'+esc('DN '+p.dn+' · '+p.name+(p.laufbahn?' · '+(p.laufbahn==='PM'?'PM (Direkteinstieg)':p.laufbahn):''))+'</option>').join('')+'</select><small id="lessonParticipantHint" class="muted" role="status"></small><small class="muted">Bei PM-Modulen stehen auch direkt eingestellte Polizeimeister zur Auswahl; bei Weiterbildungen auch andere aktive Mitarbeiter. Der Link ist für eine Person vorgesehen.</small></label><div class="full flex"><button type="submit" class="primary">+ Unterrichtsraum erstellen</button>'+(data.leitung?'<button type="button" data-tab="materialien">Unterlagen verwalten</button>':'')+'</div></form>';
+ '</select></label><label class="full">Teilnehmer aus dem Personalstamm<select id="lessonParticipant" required><option value="">Bitte auswählen</option></select><small id="lessonParticipantHint" class="muted" role="status"></small><small class="muted">Bei PM-Modulen stehen auch direkt eingestellte Polizeimeister zur Auswahl; bei Weiterbildungen auch andere aktive Mitarbeiter. Der Link ist für eine Person vorgesehen.</small></label><div class="full flex"><button type="submit" class="primary">+ Unterrichtsraum erstellen</button>'+(data.leitung?'<button type="button" data-tab="materialien">Unterlagen verwalten</button>':'')+'</div></form>';
  if(lessonInvite)out+='<section class="card" style="margin-top:16px;border-color:#5b9bc8"><h3>Neuer Unterrichtsraum · '+esc(lessonCodeLabel(lessonInvite.modul_code))+'</h3>'+
  '<p>Dieser persönliche Einladungslink ist jetzt für den Anwärter freigegeben. Nicht öffentlich veröffentlichen.</p>'+
  '<label>Einladung ohne Login<input id="lessonLink" readonly value="'+esc(lessonInvite.link)+'"></label>'+
@@ -490,7 +519,7 @@ async function act(fn){
 }
 shadow.addEventListener('click',async(e)=>{
  const tabBtn=e.target.closest('[data-tab]');if(tabBtn){setTab(tabBtn.dataset.tab);return}
- const trackBtn=e.target.closest('[data-track]');if(trackBtn){track=trackBtn.dataset.track;selected=null;editing=null;render();return}
+ const trackBtn=e.target.closest('button[data-track]');if(trackBtn){track=trackBtn.dataset.track;selected=null;editing=null;render();return}
  const btn=e.target.closest('[data-action]');if(!btn)return;
  const mode=btn.dataset.action,id=Number(btn.dataset.id);
  if(mode==='retry-bootstrap'){await load();return}
@@ -608,7 +637,7 @@ shadow.addEventListener('submit',async(e)=>{
      const deck=f.querySelector('#lessonDeck')?.selectedOptions[0];
      if(!deck)throw Error('Bitte eine Präsentation auswählen.');
      const participant=f.querySelector('#lessonParticipant')?.selectedOptions[0];
-     if(!participant?.value||!lessonParticipantFits(deck.dataset.code,participant.dataset.track))throw Error('Bitte einen passenden Teilnehmer auswählen.');
+     if(!participant?.value||!lessonParticipantFits(deck.dataset.code,participant.dataset.laufbahn))throw Error('Bitte einen passenden Teilnehmer auswählen.');
      const r=await request('unterricht',{method:'POST',body:JSON.stringify({modul_code:deck.dataset.code,material_id:Number(deck.value),teilnehmer:participant.value})});
      const link=location.origin+r.einladung;
      sessionStorage.setItem('idvLesson:'+r.id,link);

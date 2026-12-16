@@ -40,9 +40,13 @@ function unterrichtClient(array $input): string {
 /** Snapshot the assigned person's name and service number, not a mutable DN reference. */
 function unterrichtTeilnehmerListe(array $u): array {
     $codes=ausbildungUnterrichtsFreigaben($u)['codes'];
+    return $codes?unterrichtTeilnehmerAusPersonal(ausbildungPersonalZeilen(),$codes):[];
+}
+/** Shared eligibility calculation, independent of the requesting account and room history. */
+function unterrichtTeilnehmerAusPersonal(array $people,array $codes): array {
     if(!$codes)return [];
     $result=[];
-    foreach(ausbildungPersonalZeilen() as $p){
+    foreach($people as $p){
         if(!in_array($p['status'],['Aktiv','Abgemeldet'],true))continue;
         $nr=(int)$p['personalnummer'];$name=trim((string)$p['vorname'].' '.(string)$p['nachname']);
         if($nr<1||$name===''||trim((string)$p['vorname'])===''||trim((string)$p['nachname'])===''||in_array(trim((string)$p['vorname']),['-','–'],true)||in_array(trim((string)$p['nachname']),['-','–'],true))continue;

@@ -38,3 +38,21 @@ eq(ausbildungDirektPm(array_replace($direct,['dienstgrad'=>'Polizeikommissar']))
 require_once dirname(__DIR__).'/php/AusbildungUnterricht.php';
 eq(unterrichtTeilnehmerPasst('PM.1','PM'),true,'direct PM classroom');
 eq(unterrichtTeilnehmerPasst('PK.1','PM'),false,'direct PM not PK classroom');
+
+$people=[];
+foreach([
+ [1,'Polizeimeisteranwärter','Aktiv',0],
+ [2,'Polizeimeister','Aktiv',0],
+ [3,'Polizeikommissaranwärter','Abgemeldet',0],
+ [4,'Kriminalkommissaranwärter','Aktiv',0],
+ [5,'Polizeimeister','Aktiv',1],
+ [6,'Polizeiobermeister','Aktiv',0],
+ [7,'Polizeimeisteranwärter','Suspendiert',0],
+ [8,'Polizeimeisteranwärter','Inaktiv',0]
+] as [$nr,$rank,$status,$promoted]){
+ $people[]=['personalnummer'=>$nr,'vorname'=>'Test','nachname'=>(string)$nr,'dienstgrad'=>$rank,'status'=>$status,'belegungen'=>0,'eintrittsdatum'=>'2026-12-01','letzte_befoerderung'=>null,'pm_rangwechsel'=>$promoted];
+}
+eq(array_column(unterrichtTeilnehmerAusPersonal($people,['PM.1']),'dn'),[1,2],'normal PM trainer sees PMA and direct PM');
+eq(array_column(unterrichtTeilnehmerAusPersonal($people,['PK.1']),'dn'),[3,4],'normal PK trainer sees PKA and KKA');
+eq(array_column(unterrichtTeilnehmerAusPersonal($people,['WB']),'dn'),[1,2,3,4,5,6],'WB trainer sees active and absent staff only');
+eq(unterrichtTeilnehmerAusPersonal($people,[]),[],'no competencies no participants');
