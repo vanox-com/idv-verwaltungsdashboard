@@ -17,14 +17,7 @@ if printf '%s\n' "$entries" | grep -Eq '(^|/)(src|node_modules|migration-output)
  rm -f "$out"
  exit 1
 fi
-if printf '%s\n' "$entries" | grep '^scripts/' | grep -Ev '^scripts/$|^scripts/hosting/$|^scripts/hosting/preflight.php$|^scripts/mysql/$|^scripts/mysql/2026-11-25-pruefungszentrum.sql;then
- echo "Unexpected tools in staging package" >&2
- rm -f "$out"
- exit 1
-fi
-echo "Staging package created: $out"
-echo "Use public/ as DocumentRoot. No passwords or database exports are included."
-;then
+if printf '%s\n' "$entries" | grep '^scripts/' | grep -Ev '^scripts/$|^scripts/hosting/$|^scripts/hosting/preflight\.php$|^scripts/mysql/$|^scripts/mysql/2026-11-25-pruefungszentrum\.sql$';then
  echo "Unexpected tools in staging package" >&2
  rm -f "$out"
  exit 1

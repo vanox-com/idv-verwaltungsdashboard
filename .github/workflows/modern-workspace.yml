@@ -1,0 +1,40 @@
+name: Modern workspace regression
+on:
+  push:
+    paths:
+      - 'public/index.html'
+      - 'public/assets/**'
+      - 'tests/panel-modern.mjs'
+      - 'tests/modern-*.mjs'
+      - '.github/workflows/modern-workspace.yml'
+  pull_request:
+    paths:
+      - 'public/index.html'
+      - 'public/assets/**'
+      - 'tests/panel-modern.mjs'
+      - 'tests/modern-*.mjs'
+      - '.github/workflows/modern-workspace.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Syntax checks for modern panel assets
+        run: |
+          node --check public/assets/panel-modern.js
+          node --check public/assets/panel-modern-record.js
+          node --check public/assets/ausbildung-panel.js
+          node --check public/assets/pruefungen-korrektur.js
+          node --check public/assets/assessment-korrektur.js
+      - name: Workspace, roles and personal layouts
+        run: node tests/panel-modern.mjs
+      - name: Training monitors and trainee detail
+        run: node tests/modern-training-monitor.mjs
+      - name: Examination review workflow
+        run: node tests/modern-exam-review.mjs
