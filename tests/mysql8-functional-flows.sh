@@ -72,13 +72,15 @@ req GET /api/kuendigungen/1/akte 200
 assert_json 'any(.dokumente[]; .name=="Arbeitsvertrag" and (.wert|fromjson|.u)=="https://example.test/ci-contract")' "Termination document link was not stored"
 echo "Termination document link workflow OK"
 
-# User-defined Dienstnummer occupancy: freihalten is free; Gekündigt is not.
+# Dienstnummer occupancy: freihalten is free, active is blocked, confirmed termination frees the number.
 req POST /api/personal 200 '{"personalnummer":7,"vorname":"Free","nachname":"Fixture","status":"freihalten"}'
 req POST /api/personal 200 '{"personalnummer":8,"vorname":"Leaving","nachname":"Fixture","status":"Aktiv"}'
+req GET /api/personal/freie-nummern 200
+assert_json '(.hauptberuf | index(7))!=null and (.hauptberuf | index(8))==null and (.gesperrt["8"] | type)=="string"' "Free vs active DN wrong"
 req PATCH /api/personal/8 200 '{"status":"Gekündigt","kuendigungsgrund":"CI controlled termination"}' 1
 assert_json '.kuendigung_angelegt==true' "Automatic termination was not created"
 req GET /api/personal/freie-nummern 200
-assert_json '(.hauptberuf | index(7))!=null and (.hauptberuf | index(8))==null' "Free vs occupied DN wrong"
+assert_json '(.hauptberuf | index(7))!=null and (.hauptberuf | index(8))!=null and (.gesperrt | has("8") | not)' "Confirmed terminated DN is not reusable"
 req GET /api/bootstrap 200
 assert_json 'any(.daten.kuendigungen[]; .personalnummer==8)' "Termination absent from dashboard"
 echo "Dienstnummer free/occupied and automatic termination workflow OK"
