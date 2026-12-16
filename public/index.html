@@ -1934,7 +1934,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 <link rel="stylesheet" href="/assets/duty-times.css?v=2">
 <link rel="stylesheet" href="/assets/abm-hinweise.css?v=1">
 <link rel="stylesheet" href="/assets/panel-motion.css?v=5">
-<link rel="stylesheet" href="/assets/panel-modern.css?v=8">
+<link rel="stylesheet" href="/assets/panel-modern.css?v=9">
 <style>
 .exam-countdown{display:flex;flex-direction:column;align-items:flex-start;gap:3px;white-space:normal;min-width:100px}
 .exam-countdown strong{font-size:19px;font-variant-numeric:tabular-nums;letter-spacing:.03em;line-height:1.15;color:var(--text,inherit)}
@@ -1997,7 +1997,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 
 <script src="/assets/panel-navigation.js?v=20261202-16"></script>
 <script src="/assets/panel-motion.js?v=5"></script>
-<script src="/assets/panel-modern.js?v=7"></script>
+<script src="/assets/panel-modern.js?v=8"></script>
 <script src="/assets/panel-modern-record.js?v=1"></script>
 <script>
 const NAV_OFFEN = new Set(['uebersicht','personal','ausbildung']);
@@ -2796,6 +2796,7 @@ function vDash(){
         '<span class="mut">Keine Neueintritte in den letzten 30 Tagen</span>')+'</section>'
   };
   const alle=dashboardItems(),lookup=new Map(DASH_WIDGETS.map(w=>[w.id,w]));
+  if(!bearbeiten)window.IDVModern?.setDetailCatalog?.(alle.filter(x=>x.sichtbar&&dashboardWidgetErlaubt(lookup.get(x.id))).map(x=>({id:x.id,label:lookup.get(x.id).titel})));
   const editorListe=bearbeiten?'<section class="dash-editor"><div class="dash-editor-head">'+
     '<div><strong>Dashboard gestalten</strong><p>Widgets anzeigen, ausblenden oder sortieren. '+
     'Am Computer kannst du die sichtbaren Karten auch ziehen.</p></div>'+
@@ -2819,7 +2820,9 @@ function vDash(){
           (i===alle.length-1?'disabled':'')+' aria-label="'+esc(def.titel)+' nach unten">↓</button>'+
         '</div></div>';
     }).join('')+'</div></section>':'';
-  const cells=alle.filter(x=>x.sichtbar).map(x=>{
+  const sichtbare=alle.filter(x=>x.sichtbar);
+  const widgetReihenfolge=!bearbeiten?(window.IDVModern?.orderDetails?.(sichtbare)||sichtbare):sichtbare;
+  const cells=widgetReihenfolge.map(x=>{
     const def=lookup.get(x.id);
     if(!dashboardWidgetErlaubt(def))return '';
     if(x.id==='panel-inaktiv'&&!off.length&&!bearbeiten)return '';
@@ -2829,6 +2832,7 @@ function vDash(){
     return '<div class="dash-cell '+(def.typ==='kpi'?'dash-cell-kpi':'dash-cell-panel')+
       (bearbeiten?' dash-editing':'')+(navigierbar?' dash-navigierbar':'')+
       '" data-dash-widget="'+esc(x.id)+'" '+
+      (!bearbeiten&&window.IDVModern?.detailVisible?.(x.id)===false?'data-modern-detail-hidden="true" ':'')+
       (bearbeiten?'draggable="true"':'')+
       (navigierbar?' data-dash-ziel="'+esc(ziel)+'" role="link" tabindex="0"'+
        ' aria-label="'+esc(def.titel+' – '+zielName+' öffnen')+'" title="'+esc(zielName+' öffnen')+'"':'')+'>'+
@@ -2846,7 +2850,7 @@ function vDash(){
     '<span class="hello-date">'+esc(datum)+'</span></div>'+dashboardJonasHtml()+'</section>';
   return willkommen+(dashboardEditierbar()&&!bearbeiten?
     '<div class="dash-toolbar"><span class="mut">Deine Dienstübersicht</span>'+
-    '<button type="button" id="dashEdit">Dashboard anpassen</button></div>':'')+
+    '<button type="button" id="dashEdit">'+(window.IDVModern?.mode?.()==='modern'?'Zentrales Dashboard anpassen':'Dashboard anpassen')+'</button></div>':'')+
     editorListe+'<div id="mitteilungenDashboard"></div><div class="dash-layout-grid">'+cells+'</div>';
 }
 

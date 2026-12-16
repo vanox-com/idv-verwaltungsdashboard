@@ -13,7 +13,7 @@ const descriptions={
 const colors={uebersicht:'119,161,239',personal:'102,173,237',organisation:'170,149,240',vorgaenge:'239,172,111',ausbildung:'110,201,170',verwaltung:'153,173,206'};
 const widgetKeys=['metrics','favorites','recent','workspaces'],metricKeys=['pers','bef','rout','dis'];
 const widgetNames={metrics:'Dienstlage',favorites:'Meine Favoriten',recent:'Zuletzt verwendet',workspaces:'Arbeitsbereiche'};
-let account=null,mode='classic',user=null,current='dash',signature='',searchDialog=null,hub=null,favorites=[],recent=[],dashboard={},preferences=normalizePreferences(null);
+let account=null,mode='classic',user=null,current='dash',signature='',searchDialog=null,hub=null,favorites=[],recent=[],dashboard={},detailCatalog=[],preferences=normalizePreferences(null);
 const el=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function identity(u){return u?.id!=null?String(u.id):u?.dienstnummer?'dn:'+String(u.dienstnummer):null}
@@ -40,8 +40,39 @@ function normalizePreferences(value){return {
  personal:value?.personal==='cards'?'cards':'list',metrics:value?.metrics!==false,recent:value?.recent!==false,
  detail:value?.detail!==false,examCards:value?.examCards!==false,showFavorites:value?.showFavorites!==false,
  widgetOrder:normalizeOrder(value?.widgetOrder,widgetKeys),metricOrder:normalizeOrder(value?.metricOrder,metricKeys),
- hiddenMetrics:Array.isArray(value?.hiddenMetrics)?[...new Set(value.hiddenMetrics.filter(id=>metricKeys.includes(id)))]:[]
+ hiddenMetrics:Array.isArray(value?.hiddenMetrics)?[...new Set(value.hiddenMetrics.filter(id=>metricKeys.includes(id)))]:[],
+ detailOrder:cleanDetailIds(value?.detailOrder),detailHidden:cleanDetailIds(value?.detailHidden)
 };}
+function cleanDetailIds(value){return Array.isArray(value)?[...new Set(value.filter(id=>typeof id==='string'&&/^(?:kpi|panel)-[a-z0-9-]{1,60}$/.test(id)))].slice(0,60):[]; }
+function setDetailCatalog(items){
+ detailCatalog=Array.isArray(items)?items.filter(item=>item&&cleanDetailIds([item.id]).length).filter((item,i,all)=>all.findIndex(x=>x.id===item.id)===i).map(item=>({id:item.id,label:String(item.label||item.id),locked:item.id==='panel-bekanntmachungen'})):[];
+}
+function detailOrder(){const ids=detailCatalog.map(item=>item.id);return mode==='modern'?normalizeOrder(preferences.detailOrder,ids):ids;}
+function detailVisible(id){const item=detailCatalog.find(item=>item.id===id);return mode!=='modern'||!item||item.locked||!preferences.detailHidden.includes(id);}
+function orderDetails(items){
+ if(mode!=='modern')return items;
+ const byId=new Map(items.map(item=>[item.id,item]));
+ return normalizeOrder(detailOrder(),items.map(item=>item.id)).map(id=>byId.get(id)).filter(Boolean);
+}
+function applyDetailLayout(){
+ if(current!=='dash'||!detailCatalog.length)return;
+ const content=el('inhalt');if(!content||content.querySelector('.dash-editor'))return;
+ const grid=content.querySelector('.dash-layout-grid');if(!grid)return;
+ const cells=Array.from(grid.children).filter(node=>node.dataset.dashWidget);
+ const byId=new Map(cells.map(node=>[node.dataset.dashWidget,node]));
+ const sorted=normalizeOrder(detailOrder(),cells.map(node=>node.dataset.dashWidget)).map(id=>byId.get(id)).filter(Boolean);
+ for(const cell of sorted){
+   if(mode==='modern'&&!detailVisible(cell.dataset.dashWidget))cell.dataset.modernDetailHidden='true';
+   else delete cell.dataset.modernDetailHidden;
+ }
+ // Only move original nodes when necessary; keep their events, values and DOM order.
+ if(sorted.some((cell,i)=>cell!==cells[i]))for(const cell of sorted)grid.append(cell);
+}
+function toggleDetailWidget(id,visible){
+ if(!account||mode!=='modern'||!detailCatalog.some(item=>item.id===id&&!item.locked))return false;
+ const hidden=preferences.detailHidden.filter(key=>key!==id);if(!visible)hidden.push(id);
+ return setPreference('detailHidden',hidden);
+}
 function readShortcuts(){let value={};try{value=JSON.parse(localStorage.getItem(prefKey())||'{}')||{}}catch{}favorites=Array.isArray(value.favorites)?value.favorites:[];recent=Array.isArray(value.recent)?value.recent:[];preferences=normalizePreferences(value.preferences);}
 function writeShortcuts(){try{localStorage.setItem(prefKey(),JSON.stringify({favorites,recent,preferences}));}catch{}}
 function refreshShortcuts(){if(mode!=='modern'||!user)return;const gs=groups(user);renderChrome(gs);if(current==='dash'||hub)renderLauncher(gs);}
@@ -76,6 +107,7 @@ function apply(){
  }
  if(chrome)chrome.hidden=mode!=='modern';
  root.dataset.modernHub=mode==='modern'&&hub?'on':'off';
+ applyDetailLayout();
  if(launcher)launcher.hidden=mode!=='modern'||(!hub&&current!=='dash');
  document.querySelectorAll('button[data-workspace-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.workspaceMode===mode)));
 }
@@ -140,11 +172,11 @@ function renderLauncher(gs){
  };
  area.innerHTML='<div class="modern-welcome"><div><p class="modern-eyebrow">DEIN DIGITALER ARBEITSPLATZ</p><h1>Willkommen'+(first?', '+esc(first):'')+'.</h1><p>Alles, was du für deinen Dienst brauchst. An einem Ort.</p></div><button type="button" class="modern-launch-search" data-modern-action="search">'+searchIcon()+'<span>Funktion öffnen</span></button><button type="button" class="modern-launch-search modern-customize" data-modern-action="customize">'+navIcon('design')+'<span>Anpassen</span></button></div>'+
  preferences.widgetOrder.map(id=>sections[id]||'').join('')+
- '<div class="modern-section-heading modern-status-heading"><h2>Dienstlage im Detail</h2><button class="modern-more" type="button" data-modern-action="detail">'+(preferences.detail?'Ausblenden':'Einblenden')+'</button></div>';
+ '<div class="modern-section-heading modern-status-heading"><h2>Dienstlage im Detail</h2><div class="modern-detail-actions"><button class="modern-more" type="button" data-modern-action="customize">Widgets anpassen</button><button class="modern-more" type="button" data-modern-action="detail">'+(preferences.detail?'Ausblenden':'Einblenden')+'</button></div></div>';
 }
 function sync(u,tab,summary){
  const id=identity(u);
- if(id!==account){if(searchDialog?.open)searchDialog.close();searchDialog=null;account=id;mode=stored(id);signature='';hub=null;readShortcuts();dashboard={};}
+ if(id!==account){if(searchDialog?.open)searchDialog.close();searchDialog=null;account=id;mode=stored(id);signature='';hub=null;detailCatalog=[];readShortcuts();dashboard={};}
  user=u;current=tab;if(summary)dashboard=summary;
  if(!u){clear();return;}
  if(mode==='classic'){apply();return;}
@@ -164,7 +196,7 @@ function choose(next){
  if(mode==='modern')window.IDVMotion?.play(el('modernChrome'),'page');
 }
 function clear(){
- user=null;account=null;mode='classic';signature='';current='dash';hub=null;favorites=[];recent=[];dashboard={};preferences=normalizePreferences(null);
+ user=null;account=null;mode='classic';signature='';current='dash';hub=null;favorites=[];recent=[];dashboard={};detailCatalog=[];preferences=normalizePreferences(null);
  if(searchDialog?.open)searchDialog.close();apply();
  for(const id of ['modernChrome','modernLauncher']){const n=el(id);if(n){n.replaceChildren();delete n.dataset.key;}}
 }
@@ -193,6 +225,10 @@ function moveWidget(kind,id,target){
    const order=preferences[kind];if(!order.includes(id)||!order.includes(target)||id===target)return false;
    return setPreference(kind,moveOrder(order,id,target));
  }
+ if(kind==='detailOrder'){
+   const order=detailOrder();if(!order.includes(id)||!order.includes(target)||id===target)return false;
+   return setPreference(kind,moveOrder(order,id,target));
+ }
  if(kind==='favorites'){
    const allowed=cleanIds(favorites,user,24);
    if(!allowed.includes(id)||!allowed.includes(target)||id===target)return false;
@@ -207,7 +243,7 @@ function toggleMetric(id,visible){
  return setPreference('hiddenMetrics',hidden);
 }
 function resetWidgets(){
- return updatePreferences({...preferences,widgetOrder:widgetKeys,metricOrder:metricKeys,hiddenMetrics:[],metrics:true,showFavorites:true,recent:true});
+ return updatePreferences({...preferences,widgetOrder:widgetKeys,metricOrder:metricKeys,hiddenMetrics:[],detailOrder:[],detailHidden:[],metrics:true,showFavorites:true,recent:true});
 }
 function personalControls(){
  if(mode!=='modern')return '';
@@ -261,7 +297,13 @@ function showCustomize(){
    const favoritesBox=section('Favoritenreihenfolge');
    orderEditor(favoritesBox,{kind:'favorites',items:()=>permitted(user).filter(m=>favorites.includes(m[0])).map(m=>({id:m[0],label:m[1]})),getOrder:()=>favorites});
  }
- const reset=document.createElement('button');reset.type='button';reset.className='modern-widget-reset';reset.textContent='Standard-Widgetlayout wiederherstellen';reset.onclick=()=>{if(resetWidgets()){redrawSections();redrawMetrics();}};dialog.append(reset);
+ let redrawDetails=()=>{};
+ if(detailCatalog.length){
+   const detailBox=section('Widgets der ausführlichen Dienstlage');
+   const note=document.createElement('p');note.className='modern-detail-settings-note';note.textContent='Nur die zentral freigegebenen Widgets. Deine Reihenfolge und Sichtbarkeit ändern nicht das Administrator-Layout.';detailBox.append(note);
+   redrawDetails=orderEditor(detailBox,{kind:'detailOrder',items:()=>detailCatalog,getOrder:detailOrder,getVisible:detailVisible,onVisible:toggleDetailWidget});
+ }
+ const reset=document.createElement('button');reset.type='button';reset.className='modern-widget-reset';reset.textContent='Standard-Widgetlayout wiederherstellen';reset.onclick=()=>{if(resetWidgets()){redrawSections();redrawMetrics();redrawDetails();}};dialog.append(reset);
  const viewBox=section('Weitere Ansichten');
  for(const [key,label,desc] of [['detail','Ausführliche Dienstlage','Bisheriges Dashboard unter der modernen Startseite'],['examCards','Prüfungen als Karten','Prüfungszentrum und Assessment Center als Karten statt Tabelle']]){
    const row=document.createElement('label');row.className='modern-preference';const text=document.createElement('span');const title=document.createElement('strong');title.textContent=label;const small=document.createElement('small');small.textContent=desc;text.append(title,small);
@@ -303,5 +345,5 @@ document.addEventListener('click',e=>{
  if(target.dataset.modernAction){e.preventDefault();if(target.dataset.modernAction==='customize'){showCustomize();return;}if(target.dataset.modernAction==='detail'){setPreference('detail',!preferences.detail);return;}showSearch(target.dataset.modernAction==='account',target.dataset.modernAction==='group-search'?target.dataset.groupId:null);}
 });
 document.addEventListener('keydown',e=>{if(mode==='modern'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();showSearch();}});
-window.IDVModern={sync,clear,settingsHTML,choose,groups,beforeNavigate,openGroup,favorite,metrics,personalControls,setPreference,moveWidget,toggleMetric,resetWidgets,preferences:()=>normalizePreferences(preferences),shortcuts:()=>({favorites:[...favorites],recent:[...recent]}),hub:()=>hub,mode:()=>mode};
+window.IDVModern={sync,clear,settingsHTML,choose,groups,beforeNavigate,openGroup,favorite,metrics,personalControls,setPreference,moveWidget,toggleMetric,resetWidgets,setDetailCatalog,orderDetails,detailVisible,toggleDetailWidget,preferences:()=>normalizePreferences(preferences),shortcuts:()=>({favorites:[...favorites],recent:[...recent]}),hub:()=>hub,mode:()=>mode};
 })();
