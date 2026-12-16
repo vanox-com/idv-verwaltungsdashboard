@@ -1,0 +1,73 @@
+/* All workspace changes opt in. Classic layout is untouched. */
+#modernChrome[hidden],#modernLauncher[hidden]{display:none!important}
+.workspace-mode-settings .workspace-mode-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:15px 0}
+.workspace-mode-options>button{display:flex;align-items:center;text-align:left;gap:14px;min-height:100px;padding:12px;border-radius:14px;white-space:normal;background:var(--panel);color:var(--txt);border:1px solid var(--line)}
+.workspace-mode-options>button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.workspace-mode-options strong,.workspace-mode-options small{display:block}.workspace-mode-options small{color:var(--mut);margin-top:5px;font-weight:400}
+.workspace-mode-preview{width:88px;height:60px;flex:none;border:1px solid var(--line);border-radius:8px;display:grid;gap:4px;padding:5px;background:var(--bg)}
+.workspace-mode-preview.classic{grid-template-columns:21px 1fr;grid-template-rows:12px 1fr 1fr}
+.workspace-mode-preview.classic i:first-child{grid-row:span 3}.workspace-mode-preview.classic i:nth-child(2){grid-column:2}
+.workspace-mode-preview.modern{grid-template-columns:1fr 1fr;grid-template-rows:12px 1fr 1fr}.workspace-mode-preview.modern i:first-child{grid-column:span 2}
+.workspace-mode-preview i{border-radius:3px;background:var(--acc);opacity:.28}.workspace-mode-preview i:first-child{opacity:.65}
+html[data-workspace-mode=modern] #app{display:block;min-height:100dvh;background-attachment:scroll!important}
+html[data-workspace-mode=modern] #app>aside,html[data-workspace-mode=modern] #app .nav-backdrop,html[data-workspace-mode=modern] #app #navToggle{display:none!important}
+html[data-workspace-mode=modern] #app>main.workspace-main{width:100%;margin:0 auto;padding:0 clamp(16px,4vw,70px) 48px;max-width:1800px}
+html[data-workspace-mode=modern] .workspace-main::before{inset:0}
+html[data-workspace-mode=modern] #app .workspace-topbar{position:relative;top:auto;background:transparent;backdrop-filter:none;min-height:62px;padding:12px 0;margin:0 0 18px;z-index:auto}
+html[data-workspace-mode=modern] .workspace-topbar:after{opacity:.35}
+html[data-workspace-mode=modern] #app .workspace-topbar-caption{display:none}
+html[data-workspace-mode=modern] #app .workspace-topbar #panelMotionToggle{margin-left:auto}
+html[data-workspace-mode=modern] #app .workspace-topbar-title strong{letter-spacing:.13em}
+html[data-workspace-mode=modern] #app .workspace-topbar-title span{font-size:17px}
+html[data-workspace-mode=modern] #modernChrome{position:sticky;top:0;z-index:90;padding:11px 0 8px;background:var(--modern-chrome,#121c29f5);border-bottom:1px solid var(--line);margin:0 calc(-1 * clamp(16px,4vw,70px));padding-inline:clamp(16px,4vw,70px)}
+html[data-workspace-mode=modern][data-portal-mode=hell] #modernChrome{--modern-chrome:#f4f7fbf7}
+html[data-workspace-mode=modern] .modern-top{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding-bottom:10px}
+html[data-workspace-mode=modern] .modern-top-actions{display:flex;align-items:center;gap:8px;min-width:0}
+html[data-workspace-mode=modern] #modernChrome button,html[data-workspace-mode=modern] #modernLauncher button{font-family:inherit;text-transform:none;letter-spacing:normal;box-shadow:none}
+html[data-workspace-mode=modern] .modern-brand{display:flex;align-items:center;gap:10px;border:0;background:transparent;color:var(--txt);padding:3px 4px;flex:none;text-align:left}
+.modern-brand img{object-fit:contain;display:block}.modern-brand strong{display:block;font-size:21px;letter-spacing:-.7px;line-height:1.1}.modern-brand small{display:block;font-size:10px;color:var(--mut)}
+html[data-workspace-mode=modern] .modern-search,html[data-workspace-mode=modern] .modern-icon-button,html[data-workspace-mode=modern] .modern-profile{display:flex;align-items:center;gap:8px;min-height:39px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 11px;color:var(--txt)}
+.modern-search svg,.modern-icon-button svg,.modern-launch-search svg{width:19px;height:19px;flex:none}.modern-search kbd{font:10px system-ui;border:1px solid var(--line);border-radius:4px;padding:2px 4px;color:var(--mut)}
+.modern-avatar{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--portal-highlight,#243c59);font-size:11px;font-weight:750;color:var(--txt);flex:none}.modern-profile-text{min-width:0;text-align:left}.modern-profile-text b,.modern-profile-text small{display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.modern-profile-text small{font-size:10px;color:var(--mut);font-weight:400}
+.modern-groups,.modern-subnav{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:thin;padding:5px 0;overscroll-behavior-inline:contain}
+.modern-subnav[hidden]{display:none!important}
+html[data-workspace-mode=modern] .modern-groups button,html[data-workspace-mode=modern] .modern-subnav button{display:inline-flex;align-items:center;gap:7px;flex:none;white-space:nowrap;border:1px solid transparent;background:transparent;color:var(--mut);padding:10px 13px;border-radius:11px;min-height:38px;font-size:13px;font-weight:650}
+html[data-workspace-mode=modern] .modern-groups button:hover,html[data-workspace-mode=modern] .modern-groups button.is-active{color:var(--txt);background:rgba(var(--group-rgb),.14);border-color:rgba(var(--group-rgb),.26)}
+.modern-groups svg,.modern-subnav svg{width:17px;height:17px;flex:none}.modern-groups svg{color:rgb(var(--group-rgb))}
+.modern-subnav{border-top:1px solid var(--line);margin-top:5px;padding-top:8px}
+html[data-workspace-mode=modern] .modern-subnav button{font-weight:500;min-height:32px;padding:7px 10px;font-size:12px}
+html[data-workspace-mode=modern] .modern-subnav button.is-active{color:var(--txt);background:var(--portal-highlight,#263d55);border-color:var(--acc)}
+html[data-workspace-mode=modern] #modernLauncher{margin:0 0 18px}
+.modern-welcome{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;padding:28px 0 24px}
+.modern-welcome .modern-eyebrow{letter-spacing:.18em;font-size:11px;font-weight:700;color:var(--mut);margin:0 0 9px}
+html[data-workspace-mode=modern] .modern-welcome h1{font-size:clamp(32px,4vw,58px);letter-spacing:-.055em;font-weight:720;line-height:1.06;margin:0 0 11px;color:var(--txt)}
+.modern-welcome p{margin:0;color:var(--mut);font-size:15px}
+html[data-workspace-mode=modern] .modern-launch-search{display:flex;align-items:center;gap:9px;border:1px solid var(--line);background:var(--panel);border-radius:13px;padding:13px 15px;color:var(--txt);flex:none}
+.modern-section-heading{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:14px 0}
+.modern-section-heading h2{font-size:21px;font-weight:700;letter-spacing:-.5px;margin:0}.modern-section-heading>span{font-size:12px;color:var(--mut)}
+.modern-bento{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:15px}
+.modern-tile{grid-column:span 4;display:flex;flex-direction:column;min-width:0;padding:17px;border-radius:21px;border:1px solid rgba(var(--group-rgb),.22);background:radial-gradient(ellipse at 90% 0,rgba(var(--group-rgb),.15),transparent 65%),var(--panel);box-shadow:0 10px 28px #00000014}
+.modern-tile:first-child,.modern-tile:nth-child(2){grid-column:span 6}
+html[data-workspace-mode=modern] .modern-tile-head{display:flex;align-items:center;gap:12px;text-align:left;width:100%;padding:0 0 15px;border:0;background:transparent;color:var(--txt);white-space:normal}
+.modern-tile-icon{display:grid;place-items:center;width:47px;height:47px;flex:none;background:rgba(var(--group-rgb),.17);border:1px solid rgba(var(--group-rgb),.35);border-radius:14px;color:rgb(var(--group-rgb))}
+.modern-tile-icon svg{width:25px;height:25px}.modern-tile-head strong{display:block;font-size:18px;letter-spacing:-.3px}.modern-tile-head small{display:block;margin-top:5px;font-weight:400;color:var(--mut);font-size:12px;line-height:1.4}.modern-arrow{margin-left:auto;font-size:19px;color:var(--mut)}
+.modern-tile-apps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;flex:1}
+html[data-workspace-mode=modern] .modern-app-link{display:flex;align-items:center;gap:7px;min-width:0;text-align:left;white-space:normal;min-height:43px;border:1px solid var(--line);border-radius:11px;padding:9px;background:var(--bg);color:var(--txt);font-size:12px;font-weight:550}
+.modern-app-link svg{width:17px;height:17px;flex:none;color:rgb(var(--group-rgb))}.modern-app-link span{overflow-wrap:anywhere}
+html[data-workspace-mode=modern] .modern-more{display:flex;justify-content:space-between;align-items:center;border:0;background:transparent;color:var(--mut);padding:13px 0 0;font-size:12px;text-align:left}
+html[data-workspace-mode=modern] .modern-app-link:hover,html[data-workspace-mode=modern] .modern-more:hover{color:var(--txt);border-color:var(--acc)}
+.modern-status-heading{margin-top:30px}
+/* Consistent surfaces in the existing application screens; no changes to forms or logic. */
+html[data-workspace-mode=modern] #inhalt :is(.box,.karte,.kachel,.hello,.dash-cell>.box){border-radius:18px;box-shadow:0 7px 24px #00000013}
+html[data-workspace-mode=modern] #inhalt .tw{border-radius:13px}
+html[data-workspace-mode=modern] #inhalt :is(button,input,select,textarea){border-radius:10px}
+html[data-workspace-mode=modern] #inhalt>h1{font-size:clamp(24px,2.4vw,34px);letter-spacing:-.035em;font-weight:700}
+html[data-workspace-mode=modern][data-panel-motion=on] :is(.modern-app-link,.modern-tile-head,.modern-more,.modern-groups button,.modern-subnav button,.modern-search,.modern-icon-button){transition:background-color .24s cubic-bezier(.22,1,.36,1),border-color .24s ease,color .2s ease,transform .24s cubic-bezier(.22,1,.36,1)}
+html[data-workspace-mode=modern][data-panel-motion=on] .modern-app-link:hover{transform:translateY(-2px)}
+html[data-workspace-mode=modern][data-panel-motion=on] .modern-app-link:active{transform:scale(.985)}
+.modern-dialog{box-sizing:border-box;width:min(580px,calc(100vw - 28px));max-height:80dvh;padding:22px;border-radius:20px;border:1px solid var(--line);background:var(--panel);color:var(--txt);box-shadow:0 20px 70px #0006}
+.modern-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}.modern-dialog h2{margin:0;font-size:22px;letter-spacing:-.5px}.modern-dialog>input{width:100%;border-radius:12px;padding:13px;margin:0 0 10px}.modern-dialog>button{display:block;width:100%;margin:8px 0;text-align:left}.modern-search-results{display:grid;gap:5px;max-height:55dvh;overflow:auto}
+.modern-search-results button{display:flex;align-items:center;gap:12px;text-align:left;padding:10px;border-radius:10px;background:transparent;border:1px solid var(--line);color:var(--txt);white-space:normal}.modern-search-results button svg{width:20px;height:20px;flex:none;color:var(--acc)}.modern-search-results button span:nth-child(2){flex:1}.modern-search-results button b,.modern-search-results button small{display:block}.modern-search-results button small{color:var(--mut);font-size:11px;margin-top:3px}.modern-search-results button:hover{border-color:var(--acc)}
+@media(max-width:1100px){.modern-tile,.modern-tile:first-child,.modern-tile:nth-child(2){grid-column:span 6}}
+@media(max-width:650px){.modern-tile,.modern-tile:first-child,.modern-tile:nth-child(2){grid-column:span 12}.modern-welcome{align-items:flex-start;flex-direction:column;padding:17px 0}.modern-top-actions .modern-profile-text,.modern-search span,.modern-search kbd,.modern-icon-button span{display:none}.modern-top-actions{gap:5px}.modern-brand img{width:40px}.modern-brand strong{font-size:18px}.modern-top{gap:6px}.modern-groups button{font-size:12px}.modern-tile{padding:14px}.modern-section-heading>span{font-size:10px}}
+@media(prefers-reduced-motion:reduce){html[data-workspace-mode=modern] .modern-app-link:hover{transform:none!important}}

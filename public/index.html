@@ -1934,6 +1934,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 <link rel="stylesheet" href="/assets/duty-times.css?v=2">
 <link rel="stylesheet" href="/assets/abm-hinweise.css?v=1">
 <link rel="stylesheet" href="/assets/panel-motion.css?v=5">
+<link rel="stylesheet" href="/assets/panel-modern.css?v=1">
 <style>
 .exam-countdown{display:flex;flex-direction:column;align-items:flex-start;gap:3px;white-space:normal;min-width:100px}
 .exam-countdown strong{font-size:19px;font-variant-numeric:tabular-nums;letter-spacing:.03em;line-height:1.15;color:var(--text,inherit)}
@@ -1990,12 +1991,13 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
     </div>
   </aside>
   <div class="nav-backdrop" id="navBackdrop" aria-hidden="true"></div>
-  <main class="workspace-main"><header class="workspace-topbar"><button type="button" class="nav-toggle" id="navToggle" aria-label="Menü öffnen" aria-controls="appSidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="workspace-topbar-icon" id="workspaceTopbarIcon" data-group="uebersicht" aria-hidden="true"></div><div class="workspace-topbar-title"><strong>VERWALTUNGSZENTRALE</strong><span id="workspaceBereich">Dashboard</span></div><span class="workspace-topbar-caption"><span class="workspace-status-dot" aria-hidden="true"></span>IDENTITYVALLEY · GTA RP</span><button type="button" id="panelMotionToggle" aria-pressed="true" aria-label="Weiche Übergänge ausschalten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h11m-8 4h15M3 16h11m3-11 4 3-4 3"/></svg><span>Übergänge an</span></button></header><div id="inhalt"></div></main>
+  <main class="workspace-main"><div id="modernChrome" hidden></div><header class="workspace-topbar"><button type="button" class="nav-toggle" id="navToggle" aria-label="Menü öffnen" aria-controls="appSidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="workspace-topbar-icon" id="workspaceTopbarIcon" data-group="uebersicht" aria-hidden="true"></div><div class="workspace-topbar-title"><strong>VERWALTUNGSZENTRALE</strong><span id="workspaceBereich">Dashboard</span></div><span class="workspace-topbar-caption"><span class="workspace-status-dot" aria-hidden="true"></span>IDENTITYVALLEY · GTA RP</span><button type="button" id="panelMotionToggle" aria-pressed="true" aria-label="Weiche Übergänge ausschalten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h11m-8 4h15M3 16h11m3-11 4 3-4 3"/></svg><span>Übergänge an</span></button></header><section id="modernLauncher" hidden aria-label="App-Übersicht"></section><div id="inhalt"></div></main>
 </div>
 <dialog id="personalDialog" aria-label="Personalakte"></dialog><dialog id="sfDialog" aria-label="Sonderfunktionen bearbeiten"></dialog><dialog id="porDialog" aria-label="POR-Freigabe"></dialog>
 
 <script src="/assets/panel-navigation.js?v=20261202-16"></script>
 <script src="/assets/panel-motion.js?v=5"></script>
+<script src="/assets/panel-modern.js?v=1"></script>
 <script>
 const NAV_OFFEN = new Set(['uebersicht','personal','ausbildung']);
 let ME = null, D = null, tab = 'dash';
@@ -2337,6 +2339,7 @@ function meldung(nachricht, istFehler) {
   console.log(nachricht);
 }
 function showLogin() {
+  window.IDVModern?.clear();
   window.IDVAbmHinweise?.stop();
   $('#app').classList.add('hide');
   $('#login').classList.remove('hide');
@@ -2360,6 +2363,7 @@ function wechsleZuModul(id,optionen={}){
   return true;
 }
 function zeichneMenue() {
+  window.IDVModern?.sync(ME,tab);
   const aktuellesModul=MODS.find(m=>m[0]===tab);
   const aktuellerTitel=$('#workspaceBereich');
   const neuerTitel=aktuellesModul?.[1]||'Dashboard';
@@ -6395,11 +6399,12 @@ function designPresetGruppe(spezial){
 
 async function ladeDesign(){
  const area=$('#inhalt');
- area.innerHTML='<h1>Dashboard-Designverwaltung</h1><p>Lade Gestaltung …</p>';
+ area.innerHTML='<h1>Dashboard-Designverwaltung</h1>'+(window.IDVModern?.settingsHTML()||'')+'<p>Lade Gestaltung …</p>';
  try{
   const d=await api('/portal-design');
   ausgewaehltesDesignPreset=['flori','schulzi','chem'].includes(d.extras?.preset)?d.extras.preset:'';
-  area.innerHTML='<h1>Dashboard-Designverwaltung</h1><p class="mut">Du kannst dein eigenes Design speichern. Administratoren können zusätzlich den Standard für alle vorgeben.</p>'+
+  if(tab!=='design'||!area.isConnected)return;
+  area.innerHTML='<h1>Dashboard-Designverwaltung</h1><p class="mut">Du kannst dein eigenes Design speichern. Administratoren können zusätzlich den Standard für alle vorgeben.</p>'+(window.IDVModern?.settingsHTML()||'')+
    '<section class="box"><h3>Farb-Presets</h3><p class="mut">Ein Preset übernimmt passende Farben. Über Vorschau testen und anschließend persönlich speichern.</p>'+
    '<div class="design-group"><div class="design-group-heading"><h4>Standarddesigns</h4><small>6 Stile</small></div>'+designPresetGruppe(false)+'</div><div class="design-group"><div class="design-group-heading"><h4>Sonderdesigns</h4><small>3 Stile mit Effekten</small></div>'+designPresetGruppe(true)+'</div>'+
    '<details class="design-special-audio"><summary>Soundeffekte testen</summary><div class="flori-audio-test"><button type="button" id="floriMuhTest">🐮 Kräftiges MUUUH testen 🔊</button><button type="button" id="schulziRetroTest">📼 80er-Computerstart testen 🔊</button><button type="button" id="chemMusikTest">🍗 Chem-Musik starten / pausieren 🔊</button>'+
@@ -6417,7 +6422,7 @@ async function ladeDesign(){
    '<div class="actions"><button type="button" id="designPreview">Vorschau</button><button type="button" class="p" id="designPersonalSave">Mein Design speichern</button><button type="button" id="designReset">Admin-Standard übernehmen</button>'+(ME.rolle==='Administrator'?'<button type="button" id="designSave">Standard für alle speichern</button>':'')+'</div>'+
    '<p class="mut">Das Hintergrundmotiv wird sofort für dein Konto gespeichert. Farben, Schleier und Weichzeichnung werden zunächst nur als Vorschau angezeigt. Über „Mein Design speichern“ übernimmst du auch diese dauerhaft.</p></section>';
   designMotivStatus();designMotivBilderPruefen();
- }catch(err){area.textContent='Design konnte nicht geladen werden: '+err.message;}
+ }catch(err){if(tab==='design')area.innerHTML='<h1>Dashboard-Designverwaltung</h1>'+(window.IDVModern?.settingsHTML()||'')+'<p class="fehler">'+esc('Design konnte nicht geladen werden: '+err.message)+'</p>';}
 }
 let ausgewaehltesDesignPreset='';
 let designSpeicherQueue=Promise.resolve();

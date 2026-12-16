@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import vm from 'node:vm';
+const storage=new Map(),root={dataset:{},classList:{remove(){}}},document={documentElement:root,getElementById:()=>null,querySelectorAll:()=>[],addEventListener(){}},window={};
+const ctx=vm.createContext({document,window,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});
+vm.runInContext(readFileSync('public/assets/panel-navigation.js','utf8')+'\n'+readFileSync('public/assets/panel-modern.js','utf8'),ctx);
+const modern=window.IDVModern,trainer={id:1,rolle:'Ausbilder',rechte:{ausbildung:1}},admin={id:2,rolle:'Administrator',rechte:{pers:2,ausbildung:2,dash:1}};
+modern.sync(trainer,'dash');assert.equal(modern.mode(),'classic');modern.choose('modern');assert.equal(modern.mode(),'modern');
+assert.ok(modern.groups(trainer).flatMap(g=>g.items).every(m=>!['users','pers','assessment','ausbildung-ausbilder'].includes(m[0])));
+modern.sync(admin,'dash');assert.equal(modern.mode(),'classic');assert.ok(modern.groups(admin).flatMap(g=>g.items).some(m=>m[0]==='users'));
+modern.sync(trainer,'dash');assert.equal(modern.mode(),'modern');modern.choose('classic');assert.equal(modern.mode(),'classic');modern.clear();assert.equal(root.dataset.workspaceMode,'classic');
+assert.ok(modern.settingsHTML().includes('Moderne Steuerung'));console.log('Modern workspace: opt-in, account isolation and permission filtering OK');
