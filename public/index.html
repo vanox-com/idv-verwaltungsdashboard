@@ -1998,7 +1998,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 <script src="/assets/panel-navigation.js?v=20261202-16"></script>
 <script src="/assets/panel-motion.js?v=6"></script>
 <script src="/assets/panel-modern.js?v=9"></script>
-<script src="/assets/panel-modern-record.js?v=1"></script>
+<script src="/assets/panel-modern-record.js?v=2"></script>
 <script>
 const NAV_OFFEN = new Set(['uebersicht','personal','ausbildung']);
 let ME = null, D = null, tab = 'dash';
@@ -3227,6 +3227,7 @@ function personalAnzeigen(nr) {
         ? personalDokumentLink(k,v,k==='Arbeitsvertrag'?p.arbeitsvertrag_url:p.ernennungsurkunde_url)
         : esc(v == null || v === '' ? '–' : v)) + '</div>'
     ).join('') + '</div>' +
+    (can('dienstzeiten')?'<details class="box pers-activity"><summary>Aktivität &amp; Dienstzeiten</summary><div data-record-activity-content style="margin-top:12px"></div></details>':'') +
     (can('pers',2)?'<section class="box pers-documents"><div class="pers-documents-head">'+
       '<div><h3>Dokumente & Vorlagen</h3><p class="mut">Neue Dokumente erstellen und vorhandene Unterlagen dieser Personalakte öffnen.</p></div></div>'+
       '<div class="pers-documents-actions">'+
@@ -3261,6 +3262,7 @@ function personalAnzeigen(nr) {
       '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 5 3 3M4 20l4.5-1 10.8-10.8a2.12 2.12 0 0 0-3-3L5.5 16 4 20z"/><path d="M4 20h16"/></svg>'+
       '<span>Bearbeiten</span></button>' : '') + '</div>';
   window.IDVModernRecord?.decorate(dialog,p);
+  if(can('dienstzeiten'))window.IDVDutyTimes?.mountRecord(dialog.querySelector('.pers-activity'),p,D.personal||[]);
   dialog.showModal();
   if(can('pers',2))void dgArchivLaden(nr,'dgAkteArchiv');
   $('#persAbbrechen').addEventListener('click',personalDialogSchliessen);
@@ -6801,6 +6803,6 @@ document.addEventListener('click',async e=>{
 <script src="/assets/assessment-center.js?v=11" defer></script>
 <script src="/assets/form-text.js?v=1" defer></script>
 <script src="/assets/surveys.js?v=11" defer></script>
-<script src="/assets/duty-times.js?v=2" defer></script>
+<script src="/assets/duty-times.js?v=3" defer></script>
 </body>
 </html>
