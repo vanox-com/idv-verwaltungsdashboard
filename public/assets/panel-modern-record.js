@@ -9,7 +9,8 @@ function decorate(dialog,p){
  if(!title||!rank||!details||!actions)return false;
  const sections=[['Stammdaten',details]];
  for(const node of Array.from(dialog.children)){
-   if(node.classList.contains('pers-documents'))sections.push(['Dokumente',node]);
+   if(node.classList.contains('pers-activity'))sections.push(['Aktivität',node]);
+   else if(node.classList.contains('pers-documents'))sections.push(['Dokumente',node]);
    else if(node.querySelector('#personalVerlauf'))sections.push(['Laufbahn',node]);
    else if(node.querySelector(':scope > h3')?.textContent==='Disziplinarmaßnahmen')sections.push(['Disziplinarakte',node]);
    else if(node.classList.contains('copnet-box'))sections.push(['Zugangsdaten',node]);
@@ -23,7 +24,7 @@ function decorate(dialog,p){
  const nav=make('div','modern-record-tabs');nav.setAttribute('role','tablist');nav.setAttribute('aria-label','Personalakte Bereiche');
  const content=make('div','modern-record-content');
  const tabs=[];
- function select(index,animate=true){tabs.forEach((v,i)=>{const on=i===index;v.button.setAttribute('aria-selected',String(on));v.button.tabIndex=on?0:-1;v.panel.hidden=!on;});if(animate)window.IDVMotion?.play(tabs[index].panel,'tab');}
+ function select(index,animate=true){tabs.forEach((v,i)=>{const on=i===index;v.button.setAttribute('aria-selected',String(on));v.button.tabIndex=on?0:-1;v.panel.hidden=!on;if(on){const activity=v.panel.querySelector('details.pers-activity');if(activity)activity.open=true;}});if(animate)window.IDVMotion?.play(tabs[index].panel,'tab');}
  for(const [label,node] of sections){
    const index=tabs.length,id='modern-record-'+index;
    const button=make('button','modern-record-tab',label);button.type='button';button.id=id+'-tab';button.setAttribute('role','tab');button.setAttribute('aria-controls',id);
