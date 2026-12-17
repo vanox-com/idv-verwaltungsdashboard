@@ -120,5 +120,90 @@ function open(host){
  }
  (async()=>{try{config=await api('config');if(!alive())return;status();drawNav();drawFilters();await load()}catch(e){message(e.message,true)}})();
 }
-window.IDVDutyTimes={open,duration,dgl,aggregateDays,sortPeople,rangeDays};
+
+/* Read-only activity for a personnel dossier. UCP uses a character ID, not a duty number. */
+const recordName=s=>String(s??'').trim().replace(/\s+/g,' ').normalize('NFC').toLocaleLowerCase('de-DE');
+function resolveRecord(person,personnel,directory){
+ const name=recordName([person.vorname,person.nachname].filter(Boolean).join(' '));
+ if(!person.vorname||!person.nachname||!name)return {error:'Für diese Akte fehlt ein vollständiger Name.'};
+ if(personnel.filter(p=>recordName([p.vorname,p.nachname].filter(Boolean).join(' '))===name).length!==1)return {error:'Der Name ist im Personalstamm nicht eindeutig. Es werden keine fremden Dienstzeiten angezeigt.'};
+ const matches=new Map(directory.filter(p=>p.citizenid&&recordName(p.name)===name).map(p=>[String(p.citizenid),p]));
+ if(matches.size!==1)return {error:matches.size?'Mehrere UCP-Charaktere haben diesen Namen. Eine eindeutige Zuordnung ist nicht möglich.':'In den letzten 92 Tagen wurde kein UCP-Charakter mit exakt diesem Namen gefunden.'};
+ return {id:[...matches.keys()][0]};
+}
+async function recordPages(path,params){
+ const first=await api(path,{...params,page:1});
+ if(!Array.isArray(first.data))throw Error('Unerwartete API-Daten.');
+ const last=Math.max(1,Number(first.meta?.letzte_seite??1));
+ if(!Number.isSafeInteger(last)||last<1||last>25)throw Error('Die Dienstzeitdaten konnten nicht vollständig geladen werden.');
+ const rows=[...first.data];
+ for(let page=2;page<=last;page++){
+  const result=await api(path,{...params,page});
+  if(!Array.isArray(result.data))throw Error('Unvollständige API-Daten.');
+  rows.push(...result.data);
+ }
+ return {...first,data:rows};
+}
+function mountRecord(host,person,personnel){
+ if(!host||host.dataset.activityMounted)return;
+ host.dataset.activityMounted='1';
+ const content=host.querySelector('[data-record-activity-content]');
+ if(!content)return;
+ const wrap=el('div',undefined,'duty-panel duty-v2'), filters=el('div',undefined,'duty-presets'), main=el('div',undefined,'duty-main');
+ const note=el('p','Zuordnung über den eindeutigen, vollständigen Namen im UCP.','mut');
+ const range=el('p','','duty-range-label');
+ main.setAttribute('aria-live','polite');wrap.append(note,filters,range,main);content.replaceChildren(wrap);
+ let selected='30',seq=0,started=false,directory=null,directoryDate='';
+ const presets=[['7','7 Tage'],['30','30 Tage'],['month','Dieser Monat'],['last','Letzter Monat']];
+ for(const [key,label] of presets){
+  const b=btn(label,()=>{selected=key;void loadRecord()});b.dataset.period=key;filters.append(b);
+ }
+ filters.append(btn('Aktualisieren',()=>{directory=null;void loadRecord()}));
+ function draw(data,from,to){
+  main.replaceChildren();
+  const days=aggregateDays(data.data);
+  const total=days.reduce((n,p)=>n+p.minuten,0),dglTotal=days.reduce((n,p)=>n+p.dgl,0),active=days.filter(p=>p.minuten>0),known=days.length>0&&days.every(p=>p.classified===p.count);
+  const grid=el('div',undefined,'duty-metrics');
+  grid.append(metric('Dienstzeit',duration(total),'Im gewählten Zeitraum'),metric('DGL-Zeit',known?duration(dglTotal):'–',known?'In der Dienstzeit enthalten':'Keine vollständige Aufteilung geliefert'),metric('Diensttage',fmt(active.length),'Tage mit erfasster Dienstzeit'),metric('Letzter Diensttag',active.length?day(active.at(-1).datum):'–','Im gewählten Zeitraum'));
+  main.append(grid);
+  if(!days.length){main.append(el('p','Für den zugeordneten Charakter liegen in diesem Zeitraum keine Tageswerte vor.','mut'));return;}
+  const chartCard=card('Aktivität im Tagesverlauf','Dienstzeit pro Tag · DGL-Anteil in Gold, sofern geliefert.');
+  const chart=el('div',undefined,'duty-day-chart'),max=Math.max(1,...days.map(p=>p.minuten));
+  for(let date=from;date<=to;date=dateAdd(date,1)){
+   const p=days.find(x=>x.datum===date),minutes=p?.minuten||0,classified=!!p&&p.classified===p.count;
+   const item=el('div',undefined,'duty-chart-row'),track=el('div',undefined,'duty-chart-track'),fill=el('div',undefined,'duty-chart-fill');
+   fill.style.width=(minutes/max*100)+'%';
+   if(classified&&minutes){const part=el('div',undefined,'duty-chart-dgl');part.style.width=(Math.min(100,p.dgl/minutes*100))+'%';fill.append(part);}
+   track.append(fill);item.append(el('span',day(date),'duty-chart-name'),track,el('strong',p?duration(minutes):'–','duty-chart-value'));
+   item.title=day(date)+' · '+(p?duration(minutes):'Keine Tageswerte')+' · DGL: '+(classified?duration(p.dgl):'nicht geliefert');item.tabIndex=0;item.setAttribute('aria-label',item.title);chart.append(item);
+  }
+  chartCard.append(chart);
+  const legend=el('div',undefined,'duty-legend');legend.append(el('span','Dienstzeit','duty-legend-total'),el('span','DGL-Anteil','duty-legend-dgl'));chartCard.append(legend);main.append(chartCard);
+  main.append(el('p','Datenstand: '+stamp(data.meta?.stand)+(data.cache?' · Zwischenspeicher':''),'mut duty-updated'));
+ }
+ async function loadRecord(){
+  const current=++seq,today=iso(new Date()),month=today.slice(0,8)+'01',prev=dateAdd(month,-1);
+  const from=selected==='month'?month:selected==='last'?prev.slice(0,8)+'01':dateAdd(today,selected==='7'?-6:-29),to=selected==='last'?prev:today;
+  const alive=()=>host.isConnected&&current===seq;
+  for(const b of filters.querySelectorAll('[data-period]')){const active=b.dataset.period===selected;b.classList.toggle('duty-active',active);b.setAttribute('aria-pressed',String(active));}
+  range.textContent=day(from)+' – '+day(to);
+  main.replaceChildren(el('p','Aktivität wird geladen …','duty-loading'));
+  try{
+   const config=await api('config');if(!alive())return;
+   if(!config?.bereit){main.replaceChildren(el('p','Die UCP-Schnittstelle für Dienstzeiten ist noch nicht eingerichtet.','mut'));return;}
+   if(!directory||directoryDate!==today){
+    const data=await recordPages('summary',{from:dateAdd(today,-91),to:today});if(!alive())return;directory=data.data;directoryDate=today;
+   }
+   const match=resolveRecord(person,personnel,directory);
+   if(match.error){main.replaceChildren(el('p',match.error,'duty-note'));return;}
+   const result=await recordPages('days',{from,to,citizenid:match.id});if(!alive())return;
+   if(result.data.some(p=>String(p.citizenid)!==match.id||!/^\d{4}-\d{2}-\d{2}$/.test(p.datum)||p.datum<from||p.datum>to))throw Error('Die UCP-Daten stimmen nicht mit der ausgewählten Personalakte überein.');
+   draw(result,from,to);
+  }catch(e){if(alive())main.replaceChildren(el('p','Aktivität konnte nicht geladen werden: '+e.message,'duty-note duty-error'),btn('Erneut versuchen',()=>void loadRecord()));}
+ }
+ function start(){if(host.open&&!started){started=true;void loadRecord();}}
+ host.addEventListener('toggle',start);start();
+}
+
+window.IDVDutyTimes={open,duration,dgl,aggregateDays,sortPeople,rangeDays,mountRecord,resolveRecord};
 })();
