@@ -99,8 +99,13 @@ function examLearningKnowledge(): array {
 }
 function examLearningPartner(string $question): array {
     $tokens=array_unique(array_filter(explode(' ',examLearningNormalize($question)),fn($t)=>mb_strlen($t)>=4));$out=[];
-    foreach(examLearningKnowledge() as $m){if(!$m['active'])continue;$hay=examLearningNormalize($m['title'].' '.$m['text']);$score=0;foreach($tokens as $t)$score+=(int)str_contains($hay,$t);if($score>0)$out[]=['title'=>$m['title'],'text'=>$m['text'],'score'=>$score];}
-    usort($out,fn($a,$b)=>$b['score']<=>$a['score']);return array_slice($out,0,3);
+    foreach(examLearningKnowledge() as $m){if(!$m['active'])continue;$hay=examLearningNormalize($m['title'].' '.$m['text']);$score=0;foreach($tokens as $t)$score+=(int)str_contains($hay,$t);if($score>0)$out[]=['title'=>$m['title'],'text'=>$m['text'],'score'=>$score,'scope'=>$m['scope'],'template'=>$m['template'],'question'=>$m['question']];}
+    usort($out,fn($a,$b)=>$b['score']<=>$a['score']);$out=array_slice($out,0,3);
+    foreach($out as &$item){$v=examLearningTemplate($item['scope'],(int)$item['template']);$q=$v? (examLearningDecode($v['fragen'])[(int)$item['question']]??null):null;$max=(float)($q['punkte']??0);$n=0;$sum=0.0;
+        if($max>0)foreach(examLearningFinalRows($item['scope'],(int)$item['template'],(int)$item['question']) as $row){if(is_numeric($row['points'])&&(float)$row['points']>=0&&(float)$row['points']<=$max){$n++;$sum+=(float)$row['points'];}}
+        if($n>=3)$item['results']=['count'=>$n,'average'=>round($sum/$n/$max*100,1)];
+        unset($item['scope'],$item['template'],$item['question'],$item['score']);
+    }unset($item);return $out;
 }
 function examLearningEndpoint(array $u,string $method): never {
     if(($u['rolle']??'')!=='Administrator')fail(403,'Nur Administratoren verwalten das KI-Lerngedächtnis.');
