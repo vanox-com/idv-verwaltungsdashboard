@@ -345,6 +345,7 @@ function dispatchPruefung(array $u,string $method,string $uri): bool {
     if(!str_starts_with($uri,'/api/ausbildung/pruefungen'))return false;
     ausbildungRecht($u);$verwaltung=pruefungVerwaltung($u);$lead=$verwaltung;$importAdmin=pruefungImportAdmin($u);$uid=(int)$u['id'];
     $root='/api/ausbildung/pruefungen';
+    if($uri===$root.'/ki-lernen'){require_once __DIR__.'/ExamLearning.php';examLearningEndpoint($u,$method);}
     if($uri===$root.'/ki-einstellungen'){
         require_once __DIR__.'/PruefungenKIConfig.php';
         examAiConfigEndpoint($u,$method);
