@@ -79,3 +79,12 @@ html[data-portal-mode=hell] .pdv-diff-chip.added,html[data-portal-mode=hell] .pd
 .partner-chat-row{min-width:0;max-width:100%}.partner-chat-link{min-width:0;max-width:100%;text-overflow:ellipsis;overflow:hidden}.partner-chat-list{overflow-x:hidden}.partner-rail .partner-chat-row .partner-delete{flex:none}
 @media(prefers-reduced-motion:reduce){.partner-avatar,.partner-avatar::before{transition:none!important;transform:none!important;animation:none!important}}
 html[data-panel-motion=off] .partner-avatar,html[data-panel-motion=off] .partner-avatar::before{transition:none!important;transform:none!important;animation:none!important}
+
+/* Streifenpartner: optional microphone dictation */
+.partner-input-row .partner-mic{display:grid;place-items:center;flex:none;width:41px;height:41px;padding:0;border:1px solid transparent;border-radius:13px!important;background:transparent;color:var(--mut);transition:color .18s,background .18s,border-color .18s}
+.partner-input-row .partner-mic:hover:not(:disabled),.partner-input-row .partner-mic:focus-visible{background:var(--rb-subtle);color:var(--rb-accent);border-color:var(--rb-line)}
+.partner-input-row .partner-mic[aria-pressed=true]{color:#ffaaaa;background:#b9444429;border-color:#e66a6a99;animation:partner-mic-pulse 1.8s ease-in-out infinite}
+.partner-input-row .partner-mic:disabled{opacity:.42;cursor:not-allowed}
+.partner-dictation-status{font-size:11px;line-height:1.35;color:var(--mut);min-height:1.35em;padding-inline:5px}
+@keyframes partner-mic-pulse{50%{box-shadow:0 0 0 4px #e66a6a25}}
+@media(prefers-reduced-motion:reduce){.partner-input-row .partner-mic{transition:none;animation:none!important}}
