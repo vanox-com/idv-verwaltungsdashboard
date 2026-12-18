@@ -23,7 +23,7 @@ function groups(u){
  const allowed=new Map(permitted(u).map(m=>[m[0],m]));
  return NAV_GRUPPEN.map(g=>({...g,items:g.module.filter(id=>allowed.has(id)).map(id=>allowed.get(id))})).filter(g=>g.items.length);
 }
-function stored(id){try{return id&&localStorage.getItem(keyPrefix+id)==='modern'?'modern':'classic'}catch{return 'classic'}}
+function stored(id){try{const value=id&&localStorage.getItem(keyPrefix+id);return ['modern','focus'].includes(value)?value:'classic'}catch{return 'classic'}}
 function save(id,value){try{if(id)localStorage.setItem(keyPrefix+id,value);return true}catch{return false}}
 const appDescriptions={pers:'Personalakten, Dienstgrade und Mitarbeiterverwaltung',bef:'Fällige Beförderungen und Rangänderungen',assessment:'Einstellungstests und Wiedereinstieg',dienstzeiten:'Dienststunden, Schichten und Anwesenheit',abm:'Abwesenheiten und Urlaubsübersicht',rout:'Regelmäßige Aufgaben und Rückgaben',statistik:'Entwicklung und Struktur der Mannschaft',chk:'Aufgaben und Checklisten verwalten',texte:'Vorlagen für den Dienstalltag',org:'Organisation und Zuständigkeiten',umfragen:'Abstimmungen erstellen und auswerten',bewerberportal:'Interne Stellen und Bewerbungen',kue:'Kündigungen und Rücknahmen',dis:'Disziplinarische Vorgänge bearbeiten',rl:'Richtlinien und Regelwerk',sperr:'Sperrfristen verwalten',bl:'Blacklist einsehen',ausbildung:'Ausbildungsstand und offene Module', 'ausbildung-pma':'Fortschritt der Polizeimeisteranwärter', 'ausbildung-pka':'Fortschritt im gehobenen Dienst','ausbildung-ausbilder':'Ausbilder und Kompetenzen verwalten','ausbildung-materialien':'Unterlagen und Präsentationen','ausbildung-unterricht':'Unterricht starten und dokumentieren','ausbildung-pruefungen':'Theorie- und Praxisprüfungen','ausbildung-statistik':'Ausbildungsaktivitäten und Ergebnisse',users:'Konten, Rollen und Rechte',design:'Oberfläche und persönliche Gestaltung',system:'Systemoptionen verwalten',backup:'Datensicherungen einsehen',log:'Änderungen nachvollziehen',benachrichtigungen:'Persönliche Hinweise einstellen'};
 const prefKey=()=>keyPrefix+account+':shortcuts';
@@ -165,6 +165,7 @@ function apply(){
  applyDetailLayout();
  if(launcher)launcher.hidden=mode!=='modern'||(!hub&&current!=='dash');
  document.querySelectorAll('button[data-workspace-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.workspaceMode===mode)));
+ window.IDVFocus?.sync(user,current,dashboard,mode);
 }
 function renderChrome(gs){
  const chrome=el('modernChrome');if(!chrome)return;
@@ -246,8 +247,8 @@ function sync(u,tab,summary){
  apply();
 }
 function choose(next){
- if(!account||!['modern','classic'].includes(next)||mode===next)return;
- mode=next;if(mode==='classic')hub=null;const persisted=save(account,mode);
+ if(!account||!['modern','classic','focus'].includes(next)||mode===next)return;
+ mode=next;if(mode!=='modern')hub=null;const persisted=save(account,mode);
  if(searchDialog?.open)searchDialog.close();
  sync(user,current);
  const status=el('workspaceModeStatus');if(status)status.textContent=persisted?'Für dieses Konto in diesem Browser gespeichert.':'Für diese Sitzung aktiv. Browserspeicher nicht verfügbar.';
@@ -264,7 +265,7 @@ function navigate(id){
  return wechsleZuModul(id);
 }
 function settingsHTML(){
- return '<section class="box workspace-mode-settings"><h3>Oberfläche</h3><p class="mut">Wähle deine Oberfläche für das Polizei-Verwaltungstool. Die Einstellung gilt nur für dein Konto in diesem Browser.</p><div class="workspace-mode-options">'+['classic','modern'].map(v=>'<button type="button" data-workspace-mode="'+v+'" aria-pressed="'+(mode===v)+'"><span class="workspace-mode-preview '+v+'" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><strong>'+(v==='classic'?'Klassische Steuerung':'Moderne Steuerung')+'</strong><small>'+(v==='classic'?'Vertraute Seitenleiste und bisherige Oberfläche.':'Räumliche Startseite, flüssige Navigation und persönliche Arbeitsbereiche · Beta')+'</small></span></button>').join('')+'</div><p class="mut" id="workspaceModeStatus" role="status">Du kannst jederzeit zurückwechseln.</p></section>';
+ return '<section class="box workspace-mode-settings"><h3>Oberfläche</h3><p class="mut">Wähle deine Oberfläche für das Polizei-Verwaltungstool. Die Einstellung gilt nur für dein Konto in diesem Browser.</p><div class="workspace-mode-options">'+['classic','modern','focus'].map(v=>'<button type="button" data-workspace-mode="'+v+'" aria-pressed="'+(mode===v)+'"><span class="workspace-mode-preview '+v+'" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><strong>'+(v==='classic'?'Klassische Steuerung':v==='modern'?'Moderne Steuerung':'Fokus-Steuerung')+'</strong><small>'+(v==='classic'?'Vertraute Seitenleiste und bisherige Oberfläche.':v==='modern'?'Räumliche Startseite, flüssige Navigation und persönliche Arbeitsbereiche · Beta':'Reduzierte Navigation, ruhige Flächen und schneller Zugriff auf Aufgaben · Beta')+'</small></span></button>').join('')+'</div><p class="mut" id="workspaceModeStatus" role="status">Du kannst jederzeit zurückwechseln.</p></section>';
 }
 function updatePreferences(value){
  if(!account||mode!=='modern')return false;
