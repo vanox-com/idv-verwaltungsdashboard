@@ -242,7 +242,8 @@ function pdvAsk(array $u): never {
         if(!$src||!is_string($quote)||mb_strlen(trim($quote))<10||!str_contains($src['text'],$quote)||!is_string($analysis)||mb_strlen($analysis)>2500||preg_match('/§|\\bArt(?:ikel|\\.)\\s*\\d/iu',$analysis))continue;
         $points[]=['document'=>$src['document'],'section'=>$src['section'],'quote'=>$quote,'analysis'=>$analysis];
     }
-    respond(200,['points'=>$points,'hint'=>$points?'KI-Vorschläge sind anhand der Originaltexte und des vollständigen Sachverhalts zu prüfen.':'Keine überprüfbar belegte Einschätzung gefunden. Bitte Sachverhalt oder Quellen präzisieren.','version'=>$v['version'],'sources'=>count($docs),'freshness'=>$freshness,'provider'=>$connection['provider'],'model'=>$connection['model'],'training'=>$training]);
+    $result=['points'=>$points,'hint'=>$points?'KI-Vorschläge sind anhand der Originaltexte und des vollständigen Sachverhalts zu prüfen.':'Keine überprüfbar belegte Einschätzung gefunden. Bitte Sachverhalt oder Quellen präzisieren.','version'=>$v['version'],'sources'=>count($docs),'freshness'=>$freshness,'provider'=>$connection['provider'],'model'=>$connection['model'],'training'=>$training];
+    require_once __DIR__.'/PdvVoice.php';$result['speech']=pdvVoiceOffer($u,$persona==='Scheiß Leonie'?'leonie':'guenther',$result);respond(200,$result);
 }
 function pdvDispatch(array $u,string $method,string $uri): never {
     if(!pdvCanRead($u))fail(403,'Kein Regelwerkszugriff.');
@@ -258,6 +259,7 @@ function pdvDispatch(array $u,string $method,string $uri): never {
     if($uri==='/api/pdv/sources/refresh'&&$method==='POST')pdvRefreshSources($u);
     if($uri==='/api/pdv/ai-sources/refresh'&&$method==='POST')pdvAiRefresh();
     if($uri==='/api/pdv/ai-config'){require_once __DIR__.'/PdvAiConfig.php';pdvAiConfigEndpoint($u,$method);}
+    if($uri==='/api/pdv/voice'){require_once __DIR__.'/PdvVoice.php';pdvVoiceEndpoint($u,$method);}
     if($uri==='/api/pdv/ask'&&$method==='POST')pdvAsk($u);
     fail(404,'Unbekannter Regelwerks-Endpunkt.');
 }
