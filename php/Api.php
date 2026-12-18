@@ -342,6 +342,10 @@ function run(): void {
             ausbildungOeffentlicheDatei((int)$publicFile[1]);
         }
 
+        if($uri==='/api/pdv-public'||str_starts_with($uri,'/api/pdv-public/')){
+            require_once __DIR__.'/Pdv.php';
+            pdvPublic($method,$uri);
+        }
         // Unknown routes must fail closed, and no PHP code may delegate to PostgreSQL.
         $u=requireLogin();
         // Shared, read-only welcome content is available to every authenticated panel role.
@@ -371,6 +375,10 @@ function run(): void {
         require_once __DIR__.'/Settings.php';
         require_once __DIR__.'/DatabaseBackup.php';
         if(dispatchDatabaseBackup($u,$method,$uri))return;
+        if($uri==='/api/pdv'||str_starts_with($uri,'/api/pdv/')){
+            require_once __DIR__.'/Pdv.php';
+            pdvDispatch($u,$method,$uri);
+        }
         if(str_starts_with($uri,'/api/dienstzeiten/')){
             require_once __DIR__.'/DutyTimes.php';
             dutyDispatch($u,$method,$uri);
