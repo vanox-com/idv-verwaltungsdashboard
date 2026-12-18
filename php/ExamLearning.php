@@ -65,13 +65,13 @@ function examLearningRecord(string $scope,array $p,int $i,array $q,string $answe
 function examLearningStats(): array {
     $out=[];foreach(['exam','assessment'] as $scope){
         if(!examLearningAvailable($scope))continue;[$p,$v]=examLearningTables($scope);
-        $final=(int)(sql("SELECT COUNT(*) n FROM $p WHERE status='freigegeben' AND LOWER(TRIM(kandidat)) NOT LIKE 'test%'")[0]['n']??0);
-        $out[$scope]=['final'=>$final,'compared'=>0,'exact'=>0,'withLearning'=>0,'errorSum'=>0.0,'models'=>[]];
+        $final=(int)(sql("SELECT COUNT(*) n FROM $p p JOIN $v v ON v.id=p.vorlage_id WHERE p.status='freigegeben' AND v.art<>'praxis' AND LOWER(TRIM(p.kandidat)) NOT LIKE 'test%'")[0]['n']??0);
+        $out[$scope]=['final'=>$final,'compared'=>0,'exact'=>0,'withLearning'=>0,'errorSum'=>0.0,'models'=>[],'cohorts'=>['with'=>['n'=>0,'exact'=>0,'errorSum'=>0.0],'without'=>['n'=>0,'exact'=>0,'errorSum'=>0.0]]];
         // Join current final records so withdrawn, changed or anonymized-away attempts no longer count.
         $prefix='idv_learning_suggestion_'.$scope.'_';
         $rows=sql("SELECT o.werte,JSON_UNQUOTE(JSON_EXTRACT(p.antworten,CONCAT('$[',JSON_UNQUOTE(JSON_EXTRACT(o.werte,'$.question')),']'))) answer,JSON_UNQUOTE(JSON_EXTRACT(p.bewertung,CONCAT('$[',JSON_UNQUOTE(JSON_EXTRACT(o.werte,'$.question')),'].punkte'))) finalPoints,JSON_EXTRACT(v.fragen,CONCAT('$[',JSON_UNQUOTE(JSON_EXTRACT(o.werte,'$.question')),']')) question FROM system_optionen o JOIN $p p ON p.id=CAST(JSON_UNQUOTE(JSON_EXTRACT(o.werte,'$.id')) AS UNSIGNED) JOIN $v v ON v.id=p.vorlage_id WHERE LEFT(o.schluessel,?)=? AND p.status='freigegeben' AND LOWER(TRIM(p.kandidat)) NOT LIKE 'test%' ORDER BY o.aktualisiert DESC LIMIT 500",[strlen($prefix),$prefix]);
         foreach($rows as $r){$m=examLearningDecode($r['werte']);$q=examLearningDecode($r['question']);if(!is_string($r['answer'])||!is_numeric($r['finalPoints'])||!is_numeric($m['points']??null)||!hash_equals((string)($m['answerHash']??''),hash('sha256',$r['answer']))||!hash_equals((string)($m['fingerprint']??''),examLearningFingerprint($q)))continue;
-            $delta=abs((float)$m['points']-(float)$r['finalPoints']);$x=&$out[$scope];$x['compared']++;$x['exact']+=(int)($delta<0.005);$x['withLearning']+=(int)(($m['examples']??0)>0);$x['errorSum']+=$delta;
+            $delta=abs((float)$m['points']-(float)$r['finalPoints']);$x=&$out[$scope];$x['compared']++;$x['exact']+=(int)($delta<0.005);$x['withLearning']+=(int)(($m['examples']??0)>0);$x['errorSum']+=$delta;$group=($m['examples']??0)>0?'with':'without';$x['cohorts'][$group]['n']++;$x['cohorts'][$group]['exact']+=(int)($delta<0.005);$x['cohorts'][$group]['errorSum']+=$delta;
             $label=($m['provider']??'KI').' · '.($m['model']??'unbekannt');if(!isset($x['models'][$label]))$x['models'][$label]=['n'=>0,'exact'=>0,'errorSum'=>0];$x['models'][$label]['n']++;$x['models'][$label]['exact']+=(int)($delta<0.005);$x['models'][$label]['errorSum']+=$delta;unset($x);
         }
     }return $out;
@@ -87,8 +87,9 @@ function examLearningTemplate(string $scope,int $id): ?array {
     return $r[0]??null;
 }
 function examLearningKnowledgeKey(string $scope,int $id,int $i): string {return 'idv_learning_knowledge_'.$scope.'_'.$id.'_'.$i;}
-function examLearningKnowledge(): array {
+function examLearningKnowledge(?array $terms=null): array {
     $prefix='idv_learning_knowledge_';$rows=sql('SELECT schluessel,werte FROM system_optionen WHERE LEFT(schluessel,?)=? ORDER BY aktualisiert DESC LIMIT 300',[strlen($prefix),$prefix]);$out=[];$cache=[];
+    if($terms!==null){$ranked=[];foreach($rows as $row){$m=examLearningDecode($row['werte']);$hay=examLearningNormalize((string)($m['title']??'').' '.(string)($m['text']??''));$score=0;foreach($terms as $t)$score+=(int)str_contains($hay,$t);if($score>0)$ranked[]=['row'=>$row,'score'=>$score];}usort($ranked,fn($a,$b)=>$b['score']<=>$a['score']);$rows=array_column(array_slice($ranked,0,15),'row');}
     foreach($rows as $row){$m=examLearningDecode($row['werte']);$scope=$m['scope']??'';$id=(int)($m['template']??0);$i=(int)($m['question']??-1);
         if(!in_array($scope,['exam','assessment'],true)||$id<1||$i<0||!is_string($m['text']??null)||!is_string($m['title']??null))continue;
         $k=$scope.'_'.$id;if(!array_key_exists($k,$cache))$cache[$k]=examLearningTemplate($scope,$id);
@@ -99,7 +100,7 @@ function examLearningKnowledge(): array {
 }
 function examLearningPartner(string $question): array {
     $tokens=array_unique(array_filter(explode(' ',examLearningNormalize($question)),fn($t)=>mb_strlen($t)>=4));$out=[];
-    foreach(examLearningKnowledge() as $m){if(!$m['active'])continue;$hay=examLearningNormalize($m['title'].' '.$m['text']);$score=0;foreach($tokens as $t)$score+=(int)str_contains($hay,$t);if($score>0)$out[]=['title'=>$m['title'],'text'=>$m['text'],'score'=>$score,'scope'=>$m['scope'],'template'=>$m['template'],'question'=>$m['question']];}
+    foreach(examLearningKnowledge($tokens) as $m){if(!$m['active'])continue;$hay=examLearningNormalize($m['title'].' '.$m['text']);$score=0;foreach($tokens as $t)$score+=(int)str_contains($hay,$t);if($score>0)$out[]=['title'=>$m['title'],'text'=>$m['text'],'score'=>$score,'scope'=>$m['scope'],'template'=>$m['template'],'question'=>$m['question']];}
     usort($out,fn($a,$b)=>$b['score']<=>$a['score']);$out=array_slice($out,0,3);
     foreach($out as &$item){$v=examLearningTemplate($item['scope'],(int)$item['template']);$q=$v? (examLearningDecode($v['fragen'])[(int)$item['question']]??null):null;$max=(float)($q['punkte']??0);$n=0;$sum=0.0;
         if($max>0)foreach(examLearningFinalRows($item['scope'],(int)$item['template'],(int)$item['question']) as $row){if(is_numeric($row['points'])&&(float)$row['points']>=0&&(float)$row['points']<=$max){$n++;$sum+=(float)$row['points'];}}
