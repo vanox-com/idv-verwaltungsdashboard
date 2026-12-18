@@ -23,7 +23,7 @@ function pdvVersion(int $n): array {
 }
 function pdvCurrent(): array {return pdvVersion((int)(pdvOption(PDV_CURRENT)['version']??0));}
 function pdvSections(string $text): array {
-    $parts=preg_split('/(?=^[ \t]*(?:§\s*\d+[a-zA-Z]?|Art(?:ikel|\.)\s*\d+[a-zA-Z]?)(?:\s|$))/miu',$text,-1,PREG_SPLIT_NO_EMPTY);
+    $parts=preg_split('/(?=^[ \t]*(?:§\s*\d+[a-zA-Z]?|Art(?:ikel|\.)\s*\d+[a-zA-Z]?)(?:\s|[.:–—-]|$))/miu',$text,-1,PREG_SPLIT_NO_EMPTY);
     $out=[];$seen=[];
     foreach($parts?:[] as $part){
         $part=trim($part);if($part==='')continue;
@@ -276,7 +276,8 @@ function pdvAsk(array $u): never {
         if(preg_match_all('/(?:§|\bArt(?:ikel|\.))\s*(\d+[a-z]?)/iu',$analysis,$refs))foreach($refs[1] as $ref)if($ref!==$sectionNumber)continue 2;
         $points[]=['document'=>$src['document'],'section'=>$src['section'],'quote'=>$quote,'analysis'=>$analysis];
     }
-    $result=['points'=>$points,'hint'=>$points?'KI-Vorschläge sind anhand der Originaltexte und des vollständigen Sachverhalts zu prüfen.':'Keine hinreichend belegte Einordnung möglich. Die gefundenen Originalstellen können zur weiteren Prüfung dienen.','version'=>$v['version'],'sources'=>count($docs),'freshness'=>$freshness,'provider'=>$connection['provider'],'model'=>$connection['model'],'training'=>$training,'related'=>$points?[]:pdvRelatedSources($sources)];
+    $related=$points?[]:pdvRelatedSources($sources);
+    $result=['points'=>$points,'hint'=>$points?'KI-Vorschläge sind anhand der Originaltexte und des vollständigen Sachverhalts zu prüfen.':($related?'Keine hinreichend belegte Einordnung möglich. Die gefundenen Originalstellen können zur weiteren Prüfung dienen.':'Keine passende belegte RP-Vorschrift gefunden. Bitte den Sachverhalt präzisieren.'),'version'=>$v['version'],'sources'=>count($docs),'freshness'=>$freshness,'provider'=>$connection['provider'],'model'=>$connection['model'],'training'=>$training,'related'=>$related];
     require_once __DIR__.'/PdvVoice.php';$result['speech']=pdvVoiceOffer($u,$persona==='Scheiß Leonie'?'leonie':'guenther',$result);respond(200,$result);
 }
 function pdvDispatch(array $u,string $method,string $uri): never {
