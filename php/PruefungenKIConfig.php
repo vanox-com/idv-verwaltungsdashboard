@@ -61,11 +61,16 @@ function examAiKey(): string {
     if($cipher!==null)return examAiDecrypt($cipher,examAiKeyFile(false));
     return ''; // No paid OpenAI fallback.
 }
+// Use the deliberately activated shared OpenAI connection, otherwise keep Groq.
+function examAiConnection(): array {
+    require_once __DIR__.'/Pdv.php';
+    require_once __DIR__.'/PdvAiConfig.php';
+    return pdvAiConnection();
+}
 function examAiStatus(): array {
     try{
-        $saved=examAiStored()!==null;
-        $configured=examAiKey()!=='';
-        return ['bereit'=>$configured&&function_exists('curl_init'),'quelle'=>$saved?'panel':'keine','anbieter'=>'GroqCloud','modell'=>'openai/gpt-oss-120b','hinweis'=>!function_exists('curl_init')?'PHP-curl fehlt auf dem Hoster.':null];
+        $c=examAiConnection();$configured=$c['key']!=='';
+        return ['bereit'=>$configured&&function_exists('curl_init'),'quelle'=>$configured?'panel':'keine','anbieter'=>$c['provider'],'modell'=>$c['model'],'hinweis'=>!function_exists('curl_init')?'PHP-curl fehlt auf dem Hoster.':null];
     }catch(\Throwable $e){return ['bereit'=>false,'quelle'=>'fehler','hinweis'=>'Gespeicherte KI-Konfiguration nicht lesbar. Verbindung entfernen und neu einrichten.'];}
 }
 function examAiConfigEndpoint(array $u,string $method): never {
