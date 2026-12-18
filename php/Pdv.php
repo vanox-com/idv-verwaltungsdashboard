@@ -23,12 +23,12 @@ function pdvVersion(int $n): array {
 }
 function pdvCurrent(): array {return pdvVersion((int)(pdvOption(PDV_CURRENT)['version']??0));}
 function pdvSections(string $text): array {
-    $parts=preg_split('/(?=^\s*§\s*\d+[a-zA-Z]?(?:\s|$))/mu',$text,-1,PREG_SPLIT_NO_EMPTY);
+    $parts=preg_split('/(?=^[ \t]*(?:§\s*\d+[a-zA-Z]?|Art(?:ikel|\.)\s*\d+[a-zA-Z]?)(?:\s|$))/miu',$text,-1,PREG_SPLIT_NO_EMPTY);
     $out=[];$seen=[];
     foreach($parts?:[] as $part){
         $part=trim($part);if($part==='')continue;
         $first=trim(explode("\n",$part,2)[0]);
-        $id=preg_match('/^§\s*(\d+[a-zA-Z]?)/u',$first,$m)?'§ '.$m[1]:'Einleitung';
+        $id=preg_match('/^(?:§|Art(?:ikel|\.))\s*(\d+[a-zA-Z]?)/iu',$first,$m)?(str_starts_with($first,'§')?'§ ':'Art. ').$m[1]:'Einleitung';
         $seen[$id]=($seen[$id]??0)+1;
         if($seen[$id]>1)$id.=' ('.$seen[$id].')';
         $out[$id]=['title'=>$first,'text'=>$part];
@@ -125,12 +125,66 @@ function pdvEvidence(string $question,array $docs): array {
     $out=[];$bytes=0;foreach($entries as $entry){if(count($out)>=24||$bytes+strlen($entry['text'])>85000)continue;$bytes+=strlen($entry['text']);unset($entry['score']);$out[]=$entry;}
     return $out;
 }
+
+/* Fixed-origin export, no caller-supplied network target. Google redirects are
+ * validated before a second request; no cookies, credentials or local access. */
+function pdvGoogleAllowed(string $url): bool {
+    $p=parse_url($url);$host=strtolower((string)($p['host']??''));
+    return ($p['scheme']??'')==='https'&&!isset($p['user'])&&!isset($p['pass'])&&(!isset($p['port'])||(int)$p['port']===443)
+        &&($host==='docs.google.com'||$host==='drive.googleusercontent.com'||str_ends_with($host,'.googleusercontent.com'));
+}
+function pdvGoogleBatch(array $sources): array {
+    $urls=[];$texts=[];$errors=[];if(!function_exists('curl_multi_init'))return ['texts'=>[],'errors'=>array_column($sources,'title')];
+    foreach($sources as $i=>$s)if(preg_match('#^https://docs\.google\.com/document/d/([A-Za-z0-9_-]+)(?:[/?].*)?$#D',(string)($s['url']??''),$m))
+        $urls[$i]='https://docs.google.com/document/d/'.$m[1].'/export?format=txt';
+    for($round=0;$round<3&&$urls;$round++){
+        $multi=curl_multi_init();$handles=[];$buffers=[];$locations=[];
+        foreach($urls as $i=>$url){
+            if(!pdvGoogleAllowed($url)){$errors[]=$sources[$i]['title'];continue;}
+            $ch=curl_init($url);$buffers[$i]='';$locations[$i]='';
+            curl_setopt_array($ch,[CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_TIMEOUT=>8,
+                CURLOPT_WRITEFUNCTION=>function($c,$data)use(&$buffers,$i){if(strlen($buffers[$i])+strlen($data)>350000)return 0;$buffers[$i].=$data;return strlen($data);},
+                CURLOPT_HEADERFUNCTION=>function($c,$data)use(&$locations,$i){if(stripos($data,'Location:')===0)$locations[$i]=trim(substr($data,9));return strlen($data);}]);
+            $handles[$i]=$ch;curl_multi_add_handle($multi,$ch);
+        }
+        do{$status=curl_multi_exec($multi,$running);if($running){$n=curl_multi_select($multi,0.5);if($n===-1)usleep(10000);}}while($running&&$status===CURLM_OK);
+        $next=[];
+        foreach($handles as $i=>$ch){
+            $http=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$type=strtolower((string)curl_getinfo($ch,CURLINFO_CONTENT_TYPE));
+            $data=trim(str_replace(["\r\n","\r"],"\n",$buffers[$i]??''));
+            if($http>=300&&$http<400&&$round<2&&pdvGoogleAllowed($locations[$i]))$next[$i]=$locations[$i];
+            elseif($http===200&&str_starts_with($type,'text/plain')&&strlen($data)>100&&strlen($data)<=300000&&mb_check_encoding($data,'UTF-8')&&preg_match('/(?:§\s*\d+|Art(?:ikel|\.)\s*\d+)/iu',$data))$texts[$i]=$data;
+            else $errors[]=$sources[$i]['title'];
+            curl_multi_remove_handle($multi,$ch);curl_close($ch);
+        }curl_multi_close($multi);$urls=$next;
+    }
+    return ['texts'=>$texts,'errors'=>$errors];
+}
+function pdvRefreshSources(array $u): never {
+    if(!pdvCanEdit($u))fail(403,'Nur Polizeileitung / Administration.');
+    $b=body();$old=pdvLaws();
+    if(($b['revision']??null)!==$old['revision'])fail(409,'Quellen wurden inzwischen geändert.');
+    $r=pdvGoogleBatch($old['sources']);
+    if(!$r['texts'])fail(502,'Keine Google-Docs-Quelle öffentlich abrufbar. Die gespeicherten Texte bleiben unverändert; privaten Import verwenden.');
+    $sources=$old['sources'];foreach($r['texts'] as $i=>$text){$sources[$i]['text']=$text;$sources[$i]['checkedAt']=gmdate('c');}
+    db()->beginTransaction();
+    try{
+       $current=pdvOption(PDV_LAWS,true);
+       if((int)($current['revision']??0)!==$old['revision']){db()->rollBack();fail(409,'Quellen wurden inzwischen geändert.');}
+       $next=['revision'=>$old['revision']+1,'sources'=>$sources];pdvSet(PDV_LAWS,$next);
+       auditAction($u,'Google-Docs-Gesetze synchronisiert ('.count($r['texts']).')','edit');db()->commit();
+       respond(200,$next+['message'=>count($r['texts']).' Quellen aktualisiert.'.($r['errors']?' Nicht aktualisierbar: '.implode(', ',$r['errors']):'')]);
+    }catch(\Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
+}
+
 function pdvAsk(array $u): never {
     $b=body();$q=pdvText($b['question']??null,5000);
     if(mb_strlen($q)<5)fail(400,'Bitte eine konkrete RP-Frage stellen.');
     $v=pdvCurrent();$docs=[];
     if($v['version']>0)$docs[]=['title'=>'PDV · Version '.$v['version'],'text'=>$v['text']];
-    foreach(pdvLaws()['sources'] as $s)$docs[]=['title'=>$s['title'],'text'=>$s['text']];
+    $laws=pdvLaws()['sources'];$fresh=pdvGoogleBatch($laws);
+    foreach($laws as $i=>$s)$docs[]=['title'=>$s['title'],'text'=>$fresh['texts'][$i]??$s['text']];
+    $freshness=count($fresh['texts']).' von '.count($laws).' Gesetzesquellen live abgerufen.'.($fresh['errors']?' Gespeicherter Stand bei: '.implode(', ',$fresh['errors']).'.':'');
     if(!$docs)fail(422,'Noch keine freigegebenen Regelwerksquellen vorhanden.');
     require_once __DIR__.'/PruefungenKIConfig.php';
     try{$key=examAiKey();}catch(\Throwable $e){fail(503,'KI-Verbindung nicht lesbar.');}
@@ -157,7 +211,7 @@ function pdvAsk(array $u): never {
         if(!$src||!is_string($quote)||mb_strlen(trim($quote))<10||!str_contains($src['text'],$quote)||!is_string($analysis)||mb_strlen($analysis)>2500)continue;
         $points[]=['document'=>$src['document'],'section'=>$src['section'],'quote'=>$quote,'analysis'=>$analysis];
     }
-    respond(200,['points'=>$points,'hint'=>$points?'KI-Vorschläge sind anhand der Originaltexte und des vollständigen Sachverhalts zu prüfen.':'Keine überprüfbar belegte Einschätzung gefunden. Bitte Sachverhalt oder Quellen präzisieren.','version'=>$v['version'],'sources'=>count($docs)]);
+    respond(200,['points'=>$points,'hint'=>$points?'KI-Vorschläge sind anhand der Originaltexte und des vollständigen Sachverhalts zu prüfen.':'Keine überprüfbar belegte Einschätzung gefunden. Bitte Sachverhalt oder Quellen präzisieren.','version'=>$v['version'],'sources'=>count($docs),'freshness'=>$freshness]);
 }
 function pdvDispatch(array $u,string $method,string $uri): never {
     if(!pdvCanRead($u))fail(403,'Kein Regelwerkszugriff.');
@@ -170,6 +224,7 @@ function pdvDispatch(array $u,string $method,string $uri): never {
     }
     if($uri==='/api/pdv/sources'&&$method==='GET')respond(200,pdvLaws());
     if($uri==='/api/pdv/sources'&&$method==='PUT')pdvSaveSources($u);
+    if($uri==='/api/pdv/sources/refresh'&&$method==='POST')pdvRefreshSources($u);
     if($uri==='/api/pdv/ask'&&$method==='POST')pdvAsk($u);
     fail(404,'Unbekannter Regelwerks-Endpunkt.');
 }
