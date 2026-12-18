@@ -291,6 +291,7 @@ function dispatchAssessment(array $u,string $method,string $uri): bool {
     if(!str_starts_with($uri,'/api/assessment'))return false;
     assessmentRecht($u);$verwaltung=assessmentVerwaltung($u);$lead=$verwaltung;$importAdmin=assessmentImportAdmin($u);$uid=(int)$u['id'];
     $root='/api/assessment';
+    if($uri===$root.'/ki-lernen'){require_once __DIR__.'/ExamLearning.php';examLearningEndpoint($u,$method);}
     if($uri===$root.'/ki-einstellungen'){
         if(($u['rolle']??'')!=='Administrator')fail(403,'Nur Administratoren verwalten die gemeinsame KI-Verbindung.');
         require_once __DIR__.'/Pruefungen.php';
