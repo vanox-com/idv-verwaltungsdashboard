@@ -3,7 +3,7 @@ const MODS = [
   ['dash','Dashboard','📊'],['pers','Personal','👥'],['assessment','Assessment Center','📝'],['bef','Beförderungen','⭐'],
   ['ausbildung','Übersicht','🎓'],['ausbildung-pma','PMA-Monitor','📋'],['ausbildung-pka','PKA-/KKA-Monitor','📋'],['ausbildung-ausbilder','Ausbilderverwaltung','👥'],['ausbildung-materialien','Ausbildungsunterlagen','📚'],['ausbildung-unterricht','Unterrichtsräume','📽️'],['ausbildung-pruefungen','Prüfungszentrum','📝'],['ausbildung-statistik','Ausbildungsstatistiken','📊'],['sonder','Sonderfunktionen','🎖️'],['praktika','Praktika','🎓'],['kue','Kündigungen','📤'],
   ['dis','Disziplinarmanagement','⚖️'],['rout','Routine','🗓️'],['dienstzeiten','Dienstzeiten','📊'],['aktivitaet','Aktivitätskontrolle','⏱️'],['abm','Abmeldungen','📅'],
-  ['chk','Checklisten','✅'],['texte','Textbausteine','📝'],['rl','Richtlinie','📜'],['org','Organigramm','🏛️'],['umfragen','Umfragen','📊'],['bewerberportal','Interne Stellenausschreibungen','📋'],
+  ['chk','Checklisten','✅'],['texte','Textbausteine','📝'],['rl','Disziplinarrichtlinie','📜'],['pdv','Polizeidienstvorschrift','📖'],['gesetzesquellen','Gesetzesquellen','📚'],['regelki','Regelwerks-KI · Beta','✦'],['org','Organigramm','🏛️'],['umfragen','Umfragen','📊'],['bewerberportal','Interne Stellenausschreibungen','📋'],
   ['sperr','Sperrfristen','⏱️'],['geb','Geburtstage','🎂'],['jub','Dienstjubiläen','🏅'],['bl','Blacklist','⛔'],
   ['rechtesimulator','Berechtigungs-Simulator','🛡️'],['design','Designverwaltung','🎨'],['backup','Backup-Übersicht','🗄️'],['users','Benutzer & Rollen','🔐'],['befricht','Beförderungsrichtlinien','📋'],['system','Systemverwaltung','⚙️'],['botcfg','Bot-Konfiguration','🤖'],['meldungen','Mitteilungen verwalten','📣'],['benachrichtigungen','Benachrichtigungen','🔔'],['statistik','Personalstatistiken','📈'],['log','Protokoll','🧾'],['papierkorb','Papierkorb','🗑️']
 ];
@@ -13,7 +13,7 @@ const NAV_GRUPPEN = [
   {id:'uebersicht',titel:'Übersicht',module:['dash']},
   {id:'personal',titel:'Personal & Dienst',module:['pers','assessment','bef','sonder','praktika','rout','dienstzeiten','aktivitaet','abm','geb','jub' ,'statistik']},
   {id:'organisation',titel:'Organisation & Vorlagen',module:['org','chk','texte','umfragen','bewerberportal']},
-  {id:'vorgaenge',titel:'Vorgänge & Regelwerk',module:['kue','dis','rl','sperr','bl']},
+  {id:'vorgaenge',titel:'Vorgänge & Regelwerk',module:['kue','dis','rl','pdv','gesetzesquellen','regelki','sperr','bl']},
   {id:'ausbildung',titel:'Ausbildung',module:['ausbildung','ausbildung-pma','ausbildung-pka','ausbildung-ausbilder','ausbildung-materialien','ausbildung-unterricht','ausbildung-pruefungen','ausbildung-statistik']},
   {id:'verwaltung',titel:'Administration',module:['users','befricht','system','botcfg','meldungen','benachrichtigungen','rechtesimulator','design','backup','log','papierkorb']}
 ];
@@ -23,6 +23,7 @@ const AUSB_NAV={
 function panelCan(user,m,l=1){
   if(!user)return false;
   if(m==='umfragen'||m==='bewerberportal')return l<=2&&['Leitungsdienst','Administrator'].includes(user.rolle);
+  if(['pdv','gesetzesquellen','regelki'].includes(m))return l===1&&['Administrator','Leitungsdienst','Polizeirat'].includes(user.rolle);
   if(m==='aktivitaet')return l===1&&panelCan(user,'pers')&&panelCan(user,'dienstzeiten');
   if(m==='dienstzeiten')return user.rolle==='Administrator'?l<=2:['Leitungsdienst','Polizeirat'].includes(user.rolle)&&Number(user.rechte?.dienstzeiten??(user.rolle==='Leitungsdienst'?2:1))>=l;
   if(m==='assessment')return l<=2&&['Polizeirat','Leitungsdienst','Administrator'].includes(user.rolle);
@@ -61,6 +62,9 @@ function navIcon(id) {
     botcfg: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 4h6M9 13v1M15 13v1M9 17h6M2 13v2M22 13v2"/>',
     chk: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 12 3 3 7-7"/>',
     texte: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/>',
+    pdv:'<path d="M4 4h6a3 3 0 0 1 2 2 3 3 0 0 1 2-2h6v15h-6a3 3 0 0 0-2 2 3 3 0 0 0-2-2H4zM12 6v15"/>',
+    gesetzesquellen:'<path d="M4 5h4v14H4zM10 5h4v14h-4zM16 5l4-1 3 14-4 1z"/>',
+    regelki:'<path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/>',
     rl: '<path d="M12 6c-3-2-6-2-10-1v15c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1zM12 6v15"/>',
     org: '<rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="9" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-5h14v5M12 12v5"/>',
     sperr: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
