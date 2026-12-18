@@ -25,3 +25,19 @@ html[data-portal-mode=hell] .pdv-diff-chip.added,html[data-portal-mode=hell] .pd
 .partner-composer{margin:0!important;padding:10px clamp(14px,4vw,65px) 15px;display:grid;gap:7px}.partner-input-row{display:flex;align-items:flex-end;gap:10px;border:1px solid var(--rb-line);border-radius:19px;background:color-mix(in srgb,var(--panel,#152030) 95%,var(--rb-accent));padding:10px 11px;box-shadow:0 7px 22px #0002}.partner-input-row:focus-within{border-color:var(--rb-accent)}.partner-input-row textarea{flex:1;min-width:0;border:0!important;box-shadow:none!important;background:transparent!important;font-size:15px;line-height:1.6;resize:none;min-height:50px;margin:0!important;padding:4px 6px!important;outline:0!important}.partner-send{width:41px;height:41px;flex:none;border:0;background:var(--rb-accent);color:#172131;border-radius:13px!important;font-weight:750;font-size:23px;padding:0}.partner-send:disabled{opacity:.4}.partner-composer-note{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:10px;color:var(--mut)}
 @media(max-width:850px){.pdv-reader,.pdv-editor-layout{grid-template-columns:1fr;gap:12px}.pdv-reader-side,.pdv-editor-nav{position:static;max-height:none}.pdv-toc,.pdv-editor-nav{max-height:260px}.pdv-article{padding:22px}.partner-chat{grid-template-columns:1fr;height:min(80vh,900px);min-height:520px}.partner-rail{border-right:0;border-bottom:1px solid var(--rb-line);padding:8px 12px;gap:8px}.partner-rail-head{display:flex;justify-content:space-between;align-items:center}.partner-chat-list{display:flex;overflow-x:auto;max-height:52px}.partner-chat-row{min-width:120px;max-width:180px}.partner-rail-note{display:none}.partner-header{padding:12px}.partner-thread{padding:18px}.partner-composer{padding:9px 12px}.partner-header select{max-width:145px}.pdv-editor-line{grid-template-columns:20px minmax(0,1fr)}.pdv-line-actions{grid-column:2;justify-content:flex-end}.pdv-timeline{padding-left:15px}.pdv-history-item:before{left:-21px}}
 @media(prefers-reduced-motion:reduce){.partner-thinking span{animation:none}}html[data-panel-motion=off] .partner-thinking span{animation:none}
+
+/* Original RP partner portraits, a single compressed local image. */
+.partner-avatar{position:relative;overflow:hidden;border-radius:50%}
+.partner-avatar::before{content:'';position:absolute;inset:0;border-radius:inherit;background-image:url('/assets/partner-portraits.svg');background-size:200% 100%;background-position:left center;background-repeat:no-repeat}
+.partner-avatar.leonie::before{background-position:right center}
+.partner-welcome .partner-avatar{width:96px;height:96px;border-radius:50%;box-shadow:0 10px 24px #0003}
+.partner-header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.partner-config-button{background:transparent;border:1px solid var(--rb-line);border-radius:9px;font-size:12px;padding:8px 11px}
+.partner-config-dialog{background:var(--panel,#152030);color:var(--txt,#e8eef5);border:1px solid var(--line,#344359);border-radius:18px;padding:25px;width:min(540px,calc(100vw - 28px));max-height:85vh;overflow:auto;box-shadow:0 22px 80px #0005}
+.partner-config-dialog::backdrop{background:#0009}
+.partner-config-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:20px}
+.partner-config-head h2{margin:0;font-size:22px;letter-spacing:-.03em}
+.partner-config-form{display:grid;gap:14px}
+.partner-config-form label{display:grid;gap:7px}.partner-config-form input{width:100%;margin:0}.partner-config-form p{line-height:1.55;margin:0;font-size:13px}.partner-config-form a{color:var(--acc,#81a5e5);font-size:13px}.partner-config-form .pdv-controls{margin:0}
+.partner-config-form .pdv-controls .p{background:var(--acc,#81a5e5);color:#152030}
+@media(max-width:600px){.partner-header{flex-wrap:wrap}.partner-header-actions{justify-content:flex-start}.partner-welcome .partner-avatar{width:80px;height:80px}}
