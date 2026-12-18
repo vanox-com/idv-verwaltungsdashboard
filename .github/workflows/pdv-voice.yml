@@ -1,0 +1,24 @@
+name: Streifenpartner Sprache und Quellen
+on:
+  push:
+    paths:
+      - 'php/Pdv*.php'
+      - 'public/assets/partner-voice.js'
+      - 'public/assets/rulebook.*'
+      - 'public/pdv.html'
+      - 'scripts/test-pdv-voice-retrieval.php'
+      - '.github/workflows/pdv-voice.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring
+      - run: php -l php/Pdv.php && php -l php/PdvVoice.php && php scripts/test-pdv-voice-retrieval.php
+      - run: node --check public/assets/rulebook.js && node --check public/assets/partner-voice.js && node scripts/test-panel-activity-rulebook.cjs
