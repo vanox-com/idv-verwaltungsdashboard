@@ -1,0 +1,25 @@
+name: KI-Lerngedächtnis
+on:
+  push:
+    paths:
+      - 'php/ExamLearning.php'
+      - 'php/PruefungenKI*.php'
+      - 'php/AssessmentKI.php'
+      - 'php/Pdv*.php'
+      - 'public/assets/exam-learning.*'
+      - 'scripts/test-exam-learning.php'
+      - '.github/workflows/exam-learning.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  learning:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring
+      - run: php -l php/ExamLearning.php && php scripts/test-exam-learning.php
+      - run: node --check public/assets/exam-learning.js
