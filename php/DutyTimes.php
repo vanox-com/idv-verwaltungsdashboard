@@ -64,13 +64,29 @@ function dutyQuery(string $path,array $q): array {
 function dutyRequest(string $key,string $path,array $q=[],bool $fresh=false): array {
     if(!dutyValidKey($key)||($path!=='me'&&!isset(DUTY_SCOPES[$path])))throw new \LogicException('Unzulässige API-Anfrage.');
     if(!function_exists('curl_init'))fail(503,'PHP-curl fehlt auf dem Hoster.');
-    $dir=dutyPrivate();$lock=@fopen($dir.'/requests.lock','c');
+    $dir=dutyPrivate();$prefix=hash('sha256',$key);
+    $cache=$dir.'/cache-'.hash('sha256',$prefix.'|'.$path.'|'.http_build_query($q)).'.json';
+    $readCache=static function()use($cache,$fresh): ?array {
+        if($fresh)return null;clearstatcache(true,$cache);
+        if(!is_file($cache)||filemtime($cache)<time()-120)return null;
+        $saved=json_decode((string)@file_get_contents($cache),true);
+        return is_array($saved)&&isset($saved['data'])?$saved+['cache'=>true]:null;
+    };
+    // Cached reads never contend with a slow upstream request.
+    if(($saved=$readCache())!==null)return $saved;
+    $lock=@fopen($dir.'/requests.lock','c');
     if(!$lock)fail(503,'Dienstzeiten-Zwischenspeicher nicht verfügbar.');
     @chmod($dir.'/requests.lock',0600);
     $answer=null;$error=null;$status=502;
     try{
-        if(!flock($lock,LOCK_EX|LOCK_NB)){fclose($lock);$lock=null;fail(503,'Dienstzeiten werden gerade abgerufen. Bitte kurz erneut versuchen.');}
-        $now=time();$prefix=hash('sha256',$key);
+        $deadline=microtime(true)+2.5;
+        while(!flock($lock,LOCK_EX|LOCK_NB)){
+            if(($saved=$readCache())!==null)return $saved;
+            if(microtime(true)>=$deadline){header('Retry-After: 2');fail(503,'Dienstzeiten werden gerade abgerufen. Bitte kurz erneut versuchen.');}
+            usleep(100000);
+        }
+        if(($saved=$readCache())!==null)return $saved;
+        $now=time();
         // No persistent historical mirror: expired cache entries are purged.
         foreach(glob($dir.'/cache-*.json')?:[] as $old)if(is_file($old)&&filemtime($old)<$now-300)@unlink($old);
         $cache=$dir.'/cache-'.hash('sha256',$prefix.'|'.$path.'|'.http_build_query($q)).'.json';
