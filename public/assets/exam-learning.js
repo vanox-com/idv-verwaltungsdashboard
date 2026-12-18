@@ -8,14 +8,10 @@ async function partnerApi(data){const r=await fetch('/api/pdv/ai-config',{creden
 function section(title,sub){const a=el('section',null,'exam-learning-section');a.append(el('h2',title));if(sub)a.append(el('p',sub,'mut'));return a}
 function open(main,api){
  const root=el('div',null,'exam-learning');main.append(root);
- const provider=section('Gemeinsame KI-Verbindung','OpenAI gilt für Theorieprüfungen, Assessment Center und Streifenpartner. Groq bleibt die Alternative, solange kein OpenAI-Schlüssel aktiviert ist.');
- const status=el('p','Verbindung wird geprüft …','exam-learning-status');status.setAttribute('role','status');
- const form=el('form',null,'exam-learning-provider-form'),key=el('input');key.type='password';key.autocomplete='new-password';key.placeholder='OpenAI-Schlüssel (sk-…)';key.setAttribute('aria-label','OpenAI API-Schlüssel');key.required=true;
- const submit=el('button','Testen & aktivieren','p');submit.type='submit';const remove=button('OpenAI entfernen',async()=>{if(!confirm('OpenAI in allen drei KI-Bereichen entfernen? Die bisherige Groq-Verbindung wird dann wieder verwendet.'))return;await change({action:'remove'})});
- const link=el('a','API-Schlüssel erstellen ↗');link.href='https://platform.openai.com/api-keys';link.target='_blank';link.rel='noopener noreferrer';remove.disabled=true;form.append(key,submit,remove,link);provider.append(status,form,el('small','Der Schlüssel wird verschlüsselt gespeichert. Der Modelltest und die API-Nutzung können Kosten verursachen.','mut'));root.append(provider);
- function showProvider(p){status.textContent=p.ready?p.provider+' · '+p.model+' · aktiv':'Keine verwendbare KI-Verbindung';status.classList.toggle('ready',!!p.ready);remove.disabled=!p.openai}
- async function change(body){submit.disabled=remove.disabled=true;status.textContent='Verbindung wird geprüft …';try{const p=await partnerApi(body);key.value='';showProvider(p)}catch(e){status.textContent=e.message;try{const p=await partnerApi();remove.disabled=!p.openai}catch{}}finally{submit.disabled=false}}
- form.onsubmit=e=>{e.preventDefault();void change({action:'save',apiKey:key.value.trim()})};void partnerApi().then(showProvider).catch(e=>{status.textContent=e.message});
+ const provider=section('Null-Kosten-Modus','Streifenpartner, Theorieprüfungen und Assessment Center laufen lokal. Externe KI-APIs sind serverseitig gesperrt.');
+ const status=el('p','Lokaler Betrieb aktiv. Nur wortgleiche Musterlösungen oder konsistent bewertete Lernreferenzen liefern Punkte; unklare Antworten bleiben manuell.','exam-learning-status ready');status.setAttribute('role','status');
+ const remove=button('Alte API-Schlüssel entfernen',async()=>{if(!confirm('Gespeicherte OpenAI- und Groq-Schlüssel aus dem Panel entfernen?'))return;remove.disabled=true;try{await partnerApi({action:'remove'});status.textContent='Alle externen API-Schlüssel wurden entfernt.'}catch(e){status.textContent=e.message;remove.disabled=false}});
+ provider.append(status,remove);root.append(provider);
  const host=el('div',null,'exam-learning-content');root.append(host);let generation=0;
  async function load(){const g=++generation;host.replaceChildren(el('p','Lerngedächtnis wird ausgewertet …','mut'));try{const data=await api('/ki-lernen');if(!root.isConnected||g!==generation)return;draw(data)}catch(e){if(root.isConnected&&g===generation)host.replaceChildren(el('p',e.message,'fehler'),button('Erneut versuchen',load))}}
  function draw(data){host.replaceChildren();

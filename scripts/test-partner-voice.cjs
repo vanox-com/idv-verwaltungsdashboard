@@ -1,9 +1,8 @@
-const assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const source=fs.readFileSync(path.resolve(__dirname,'../public/assets/partner-voice.js'),'utf8');
-let fallback=0,mode='failure',requests=0,states=[],played=0;
-class AudioContext{async resume(){}async close(){}async decodeAudioData(){return {}}createBufferSource(){return {connect(){},stop(){this.onended?.()},start(){played++;queueMicrotask(()=>this.onended?.())}}}createAnalyser(){return {fftSize:256,connect(){},getByteTimeDomainData(a){a.fill(135)}}}}
-const window={AudioContext,speechSynthesis:{speak(){fallback++}},SpeechSynthesisUtterance:class{}};
-const context={window,AbortController,Uint8Array,atob,requestAnimationFrame:()=>1,cancelAnimationFrame(){},fetch:async()=>{requests++;return mode==='failure'?{ok:false,status:502,json:async()=>({error:'OpenAI-Projekt hat keinen Zugriff.'})}:{ok:true,status:200,json:async()=>({audio:'AA=='})}}};
-vm.runInNewContext(source,context);const voice=window.IDVPartnerVoice,options={connected:()=>true,update:(s,e,l)=>states.push([s,l])},m={persona:'guenther',result:{speech:{text:'Test',parts:[{text:'Test',token:'x'}],persona:'guenther',expires:123}}};
-(async()=>{await voice.play(m,options);assert.equal(states.at(-1)[0],'error');assert.match(states.at(-1)[1],/keinen Zugriff/);assert.equal(fallback,0);assert.equal(voice.isPlaying(m),false);mode='success';await voice.play(m,options);assert.equal(played,1);assert.equal(states.at(-1)[0],'idle');await voice.play(m,options);assert.equal(requests,2);assert.equal(played,2);await voice.play({result:{hint:'Test'}},options);assert.equal(states.at(-1)[0],'error');assert.equal(fallback,0);console.log('PASS: OpenAI error shown, retry, successful audio, cache, no browser fallback');})().catch(err=>{console.error(err);process.exitCode=1});
+let pool=[{name:'Cloud German',lang:'de-DE',localService:false}],played=[],states=[];
+const synth={getVoices:()=>pool,cancel(){},speak(u){played.push(u);u.onstart();queueMicrotask(()=>u.onend())},speaking:true,pending:false};
+const window={speechSynthesis:synth,SpeechSynthesisUtterance:class{constructor(text){this.text=text}}};
+vm.runInNewContext(source,{window,performance:{now:()=>1},setTimeout,clearTimeout,requestAnimationFrame:()=>1,cancelAnimationFrame(){},fetch(){throw Error('Network forbidden')}});
+const voice=window.IDVPartnerVoice,options={connected:()=>true,update:(s,e,l)=>states.push([s,l])},m={persona:'guenther',result:{speech:{text:'Test'}}};
+(async()=>{voice.play(m,options);assert.equal(states.at(-1)[0],'error');assert.equal(played.length,0);pool.push({name:'Stefan',lang:'de-DE',localService:true});voice.play(m,options);await Promise.resolve();assert.equal(played.length,1);assert.equal(played[0].voice.localService,true);assert.equal(states.at(-1)[0],'idle');console.log('PASS: cloud voices rejected, local voice selected, no external request');})().catch(err=>{console.error(err);process.exitCode=1});

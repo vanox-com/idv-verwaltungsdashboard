@@ -57,6 +57,18 @@ function examLearningContext(string $scope,array $p,int $i,array $q,string $answ
     usort($matches,fn($a,$b)=>$b['aehnlichkeit']<=>$a['aehnlichkeit']);
     return array_slice($matches,0,8);
 }
+// Only exact text comparisons provide score suggestions in local-only mode.
+function examLearningLocalContext(string $scope,array $p,int $i,array $q,string $answer): array {
+    if(examLearningDisabled($scope,(int)$p['vorlage_id']))return [];
+    $normalize=static fn(string $s)=>mb_strtolower(trim(preg_replace('/\s+/u',' ',$s)??$s));
+    $target=$normalize($answer);$max=(float)$q['punkte'];$matches=[];
+    foreach(examLearningFinalRows($scope,(int)$p['vorlage_id'],$i,(int)$p['id']) as $row){
+        if(!is_string($row['answer'])||!is_numeric($row['points'])||$normalize($row['answer'])!==$target)continue;
+        $points=(float)$row['points'];if($points<0||$points>$max)continue;
+        $matches[]=['wortgleich'=>true,'aehnlichkeit'=>1.0,'finale_punkte'=>$points];
+    }
+    return $matches;
+}
 function examLearningRecord(string $scope,array $p,int $i,array $q,string $answer,array $suggestion,array $connection,int $examples): void {
     if(($suggestion['quelle']??'')!=='ki')return;
     $key='idv_learning_suggestion_'.$scope.'_'.(int)$p['id'].'_'.$i;
