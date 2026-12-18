@@ -112,17 +112,18 @@ function pdvEvidence(string $question,array $docs): array {
     foreach($docs as $doc){
         foreach(pdvSections($doc['text']) as $section=>$value){
             // UTF-8-safe chunking in characters.
+            if(!str_contains($value['text'],"\n")&&$section!=='Einleitung')continue;
             $count=mb_strlen($value['text']);
             for($offset=0;$offset<$count;$offset+=5000){
                 $text=mb_substr($value['text'],$offset,5400);$lower=mb_strtolower($text);
                 $score=0;foreach($terms as $term)$score+=min(4,substr_count($lower,$term));
-                if(preg_match('/§\s*'.preg_quote(str_replace('§ ','',$section),'/').'\b/u',$question))$score+=12;
+                $number=preg_replace('/^(?:§|Art\.)\s*/u','',$section);if(preg_match('/(?:§|Art(?:ikel|\.))\s*'.preg_quote($number,'/').'\b/iu',$question))$score+=12;
                 $entries[]=['id'=>'Q'.(++$i),'document'=>$doc['title'],'section'=>$section,'text'=>$text,'score'=>$score];
             }
         }
     }
     usort($entries,fn($a,$b)=>$b['score']<=>$a['score']);
-    $out=[];$bytes=0;foreach($entries as $entry){if(count($out)>=24||$bytes+strlen($entry['text'])>85000)continue;$bytes+=strlen($entry['text']);unset($entry['score']);$out[]=$entry;}
+    $out=[];$bytes=0;foreach($entries as $entry){if(count($out)>=14||$bytes+strlen($entry['text'])>32000)continue;$bytes+=strlen($entry['text']);unset($entry['score']);$out[]=$entry;}
     return $out;
 }
 
@@ -207,7 +208,7 @@ function pdvAsk(array $u): never {
     if(($choice['finish_reason']??'')!=='stop'||!is_array($out)||!is_array($out['punkte']??null))fail(502,'Keine vollständige KI-Antwort.');
     $map=array_column($sources,null,'id');$points=[];
     foreach(array_slice($out['punkte'],0,12) as $p){
-        if(!is_array($p))continue;$src=$map[$p['id']??'']??null;$quote=$p['beleg']??null;$analysis=$p['einschaetzung']??null;
+        if(!is_array($p))continue;$id=$p['id']??null;$src=is_string($id)?($map[$id]??null):null;$quote=$p['beleg']??null;$analysis=$p['einschaetzung']??null;
         if(!$src||!is_string($quote)||mb_strlen(trim($quote))<10||!str_contains($src['text'],$quote)||!is_string($analysis)||mb_strlen($analysis)>2500)continue;
         $points[]=['document'=>$src['document'],'section'=>$src['section'],'quote'=>$quote,'analysis'=>$analysis];
     }
