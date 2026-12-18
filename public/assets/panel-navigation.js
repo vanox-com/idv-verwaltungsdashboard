@@ -2,7 +2,7 @@
 const MODS = [
   ['dash','Dashboard','📊'],['pers','Personal','👥'],['assessment','Assessment Center','📝'],['bef','Beförderungen','⭐'],
   ['ausbildung','Übersicht','🎓'],['ausbildung-pma','PMA-Monitor','📋'],['ausbildung-pka','PKA-/KKA-Monitor','📋'],['ausbildung-ausbilder','Ausbilderverwaltung','👥'],['ausbildung-materialien','Ausbildungsunterlagen','📚'],['ausbildung-unterricht','Unterrichtsräume','📽️'],['ausbildung-pruefungen','Prüfungszentrum','📝'],['ausbildung-statistik','Ausbildungsstatistiken','📊'],['sonder','Sonderfunktionen','🎖️'],['praktika','Praktika','🎓'],['kue','Kündigungen','📤'],
-  ['dis','Disziplinarmanagement','⚖️'],['rout','Routine','🗓️'],['dienstzeiten','Dienstzeiten','📊'],['abm','Abmeldungen','📅'],
+  ['dis','Disziplinarmanagement','⚖️'],['rout','Routine','🗓️'],['dienstzeiten','Dienstzeiten','📊'],['aktivitaet','Aktivitätskontrolle','⏱️'],['abm','Abmeldungen','📅'],
   ['chk','Checklisten','✅'],['texte','Textbausteine','📝'],['rl','Richtlinie','📜'],['org','Organigramm','🏛️'],['umfragen','Umfragen','📊'],['bewerberportal','Interne Stellenausschreibungen','📋'],
   ['sperr','Sperrfristen','⏱️'],['geb','Geburtstage','🎂'],['jub','Dienstjubiläen','🏅'],['bl','Blacklist','⛔'],
   ['rechtesimulator','Berechtigungs-Simulator','🛡️'],['design','Designverwaltung','🎨'],['backup','Backup-Übersicht','🗄️'],['users','Benutzer & Rollen','🔐'],['befricht','Beförderungsrichtlinien','📋'],['system','Systemverwaltung','⚙️'],['botcfg','Bot-Konfiguration','🤖'],['meldungen','Mitteilungen verwalten','📣'],['benachrichtigungen','Benachrichtigungen','🔔'],['statistik','Personalstatistiken','📈'],['log','Protokoll','🧾'],['papierkorb','Papierkorb','🗑️']
@@ -11,7 +11,7 @@ const MODS = [
    Ein aktives Modul hält seine Kategorie immer geöffnet. */
 const NAV_GRUPPEN = [
   {id:'uebersicht',titel:'Übersicht',module:['dash']},
-  {id:'personal',titel:'Personal & Dienst',module:['pers','assessment','bef','sonder','praktika','rout','dienstzeiten','abm','geb','jub' ,'statistik']},
+  {id:'personal',titel:'Personal & Dienst',module:['pers','assessment','bef','sonder','praktika','rout','dienstzeiten','aktivitaet','abm','geb','jub' ,'statistik']},
   {id:'organisation',titel:'Organisation & Vorlagen',module:['org','chk','texte','umfragen','bewerberportal']},
   {id:'vorgaenge',titel:'Vorgänge & Regelwerk',module:['kue','dis','rl','sperr','bl']},
   {id:'ausbildung',titel:'Ausbildung',module:['ausbildung','ausbildung-pma','ausbildung-pka','ausbildung-ausbilder','ausbildung-materialien','ausbildung-unterricht','ausbildung-pruefungen','ausbildung-statistik']},
@@ -23,6 +23,7 @@ const AUSB_NAV={
 function panelCan(user,m,l=1){
   if(!user)return false;
   if(m==='umfragen'||m==='bewerberportal')return l<=2&&['Leitungsdienst','Administrator'].includes(user.rolle);
+  if(m==='aktivitaet')return l===1&&panelCan(user,'pers')&&panelCan(user,'dienstzeiten');
   if(m==='dienstzeiten')return user.rolle==='Administrator'?l<=2:['Leitungsdienst','Polizeirat'].includes(user.rolle)&&Number(user.rechte?.dienstzeiten??(user.rolle==='Leitungsdienst'?2:1))>=l;
   if(m==='assessment')return l<=2&&['Polizeirat','Leitungsdienst','Administrator'].includes(user.rolle);
   if(m==='rechtesimulator'||m==='users')return user.rolle==='Administrator';
@@ -53,6 +54,7 @@ function navIcon(id) {
     praktika: '<path d="m2 10 10-5 10 5-10 5z"/><path d="M6 12v5c3.5 3 8.5 3 12 0v-5M22 10v7"/>',
     kue: '<path d="M13 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M13 3v5h5M10 13h11m-4-4 4 4-4 4"/>',
     dis: '<path d="M12 3v18M4 7h16M5 7l-3 7h6L5 7zM19 7l-3 7h6l-3-7zM8 21h8"/>',
+    aktivitaet:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2M8 3l-2 2"/>',
     dienstzeiten:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v3M16 3v3M4 9h16M8 16v-3M12 16v-5M16 16v-2"/>',
     rout: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     abm: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>',
