@@ -1946,10 +1946,11 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 .exam-countdown-large{margin-left:auto;align-items:flex-end;text-align:right}.exam-countdown-large strong{font-size:32px}
 </style>
 <style>.activity-entry{display:grid;gap:12px;padding:18px 0;border-bottom:1px solid var(--line)}.activity-entry .duty-head>div{display:grid;gap:6px;min-width:0}.activity-entry .duty-head button{width:max-content;max-width:100%;text-align:left}.activity-absences{display:grid;gap:8px;font-size:13px}.activity-absence{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.activity-badge{display:inline-block;margin:4px 0 0 7px;font-size:10px;white-space:normal}</style>
-<link rel="stylesheet" href="/assets/rulebook.css?v=3">
+<link rel="stylesheet" href="/assets/rulebook.css?v=4">
 <link rel="stylesheet" href="/assets/activity-control.css?v=1">
 <link rel="stylesheet" href="/assets/panel-focus.css?v=2">
 <link rel="stylesheet" href="/assets/exam-learning.css?v=1">
+<style>#appSidebar .sidebar-more{margin:4px 0 0;padding:0;min-width:0}#appSidebar .sidebar-more summary{cursor:pointer;list-style:none;padding:8px 9px;color:var(--mut);font-size:12px;display:flex;align-items:center;gap:7px;border-radius:6px}#appSidebar .sidebar-more summary:before{content:"▸";font-size:12px}#appSidebar .sidebar-more[open] summary:before{content:"▾"}#appSidebar .sidebar-more summary span{margin-left:auto;font-size:10px;opacity:.85}#appSidebar .sidebar-more summary:hover{background:var(--panel);color:var(--txt)}#appSidebar .sidebar-more summary::-webkit-details-marker{display:none}#appSidebar .sidebar-more a{margin-left:7px}</style>
 </head>
 <body>
 
@@ -2006,7 +2007,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 <script src="/assets/panel-modern.js?v=10"></script>
 <script src="/assets/panel-modern-record.js?v=2"></script>
 <script>
-const NAV_OFFEN = new Set(['uebersicht','personal','ausbildung']);
+const NAV_OFFEN = new Set(['uebersicht','personal']);
 let ME = null, D = null, tab = 'dash';
 let copnetGeladen = null, copnetNummer = null;
 
@@ -2392,6 +2393,7 @@ function zeichneMenue() {
   const menu=$('#menu');
   const module=new Map(MODS.map(m=>[m[0],m]));
   const signature=JSON.stringify(NAV_GRUPPEN.map(g=>g.module.filter(id=>module.has(id)&&can(id))));
+  const primary={uebersicht:['dash'],personal:['pers','dienstzeiten','aktivitaet','abm','bef','assessment'],organisation:['chk','umfragen'],vorgaenge:['pdv','regelki','dis','kue'],ausbildung:['ausbildung','ausbildung-pma','ausbildung-pka','ausbildung-pruefungen'],verwaltung:['benachrichtigungen','meldungen','design','users']};
   if(menu.dataset.structure===signature&&menu.childElementCount){
     for(const section of menu.querySelectorAll('[data-sidebar-group]')){
       const id=section.dataset.sidebarGroup,open=NAV_OFFEN.has(id);
@@ -2400,6 +2402,7 @@ function zeichneMenue() {
       button.classList.toggle('active',active);button.setAttribute('aria-expanded',String(open));
       const wasHidden=items.hidden;items.hidden=!open;
       if(open&&wasHidden)window.IDVMotion?.play(items,'menu');
+      const more=section.querySelector('.sidebar-more');if(more&&Array.from(more.querySelectorAll('[data-t]')).some(a=>a.dataset.t===tab))more.open=true;
       for(const link of section.querySelectorAll('[data-t]')){
         const current=link.dataset.t===tab;link.classList.toggle('on',current);
         if(current)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
@@ -2412,6 +2415,8 @@ function zeichneMenue() {
     const sichtbar=g.module.filter(id=>module.has(id)&&can(id));
     if(!sichtbar.length)return ''; // Keine leeren Kategorien ohne Berechtigung.
     const offen=NAV_OFFEN.has(g.id),hatAktiv=sichtbar.includes(tab);
+    const mainIds=sichtbar.filter(id=>(primary[g.id]||[]).includes(id));const extraIds=sichtbar.filter(id=>!mainIds.includes(id));
+    const linkHtml=id=>{const m=module.get(id);return '<a href="#'+encodeURIComponent(id)+'" class="'+(id===tab?'on':'')+'" data-t="'+esc(id)+'" '+(id===tab?'aria-current="page"':'')+'>'+navIcon(id)+'<span>'+esc(m[1])+'</span></a>';};
     return '<section class="sidebar-gruppe" data-sidebar-group="'+g.id+'" aria-label="'+esc(g.titel)+'">'+
       '<button type="button" class="sidebar-gruppe-taste'+(hatAktiv?' active':'')+
       '" data-nav-group="'+g.id+'" aria-expanded="'+offen+
@@ -2421,12 +2426,7 @@ function zeichneMenue() {
       '<svg class="sidebar-gruppe-chevron" viewBox="0 0 24 24" aria-hidden="true" fill="none" '+
         'stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span></button>'+
       '<div id="nav-items-'+g.id+'" class="sidebar-gruppe-inhalt"'+(offen?'':' hidden')+'>'+
-      sichtbar.map(id=>{
-        const m=module.get(id);
-        return '<a href="#'+encodeURIComponent(id)+'" class="'+(id===tab?'on':'')+
-          '" data-t="'+esc(id)+'" '+(id===tab?'aria-current="page"':'')+'>'+
-          navIcon(id)+'<span>'+esc(m[1])+'</span></a>';
-      }).join('')+'</div></section>';
+      (mainIds.length?mainIds:extraIds).map(linkHtml).join('')+(mainIds.length&&extraIds.length?'<details class="sidebar-more"'+(extraIds.includes(tab)?' open':'')+'><summary>Weitere Funktionen <span>'+extraIds.length+'</span></summary>'+extraIds.map(linkHtml).join('')+'</details>':'')+'</div></section>';
   }).join('');
   menu.querySelectorAll('[data-nav-group]').forEach(button=>
     button.addEventListener('click',()=>{
@@ -6814,6 +6814,6 @@ document.addEventListener('click',async e=>{
 <script src="/assets/surveys.js?v=11" defer></script>
 <script src="/assets/duty-times.js?v=3" defer></script>
 <script src="/assets/activity-control.js?v=2" defer></script>
-<script src="/assets/rulebook.js?v=5" defer></script>
+<script src="/assets/rulebook.js?v=6" defer></script>
 </body>
 </html>
