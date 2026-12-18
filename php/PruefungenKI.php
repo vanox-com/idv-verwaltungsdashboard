@@ -44,11 +44,11 @@ function pruefungKiEndpoint(array $u,string $method,int $id): never {
     $i=$b['frage']??null;$q=pruefungRead($p['fragen']);$answers=pruefungRead($p['antworten']);
     if(!is_int($i)||!isset($q[$i])||$q[$i]['typ']!=='text'||!is_string($answers[$i]??null))fail(400,'Nur Freitextfragen werden per KI vorbewertet.');
     if(!empty($q[$i]['bilder']))fail(422,'Bildfrage bitte manuell bewerten; die KI erhält keine Bilder.');
-    // Serialize calls for this reviewer to prevent accidental parallel billing.
+    // Serialize local reviewer requests to keep results consistent.
     $lock='idv_exam_ai_'.(int)$u['id'];
     $got=sql('SELECT GET_LOCK(?,0) AS ok',[$lock]);if((int)($got[0]['ok']??0)!==1)fail(429,'Ein KI-Vorschlag läuft bereits.');
     require_once __DIR__.'/ExamLearning.php';
-    $learning=[];try{$learning=examLearningLocalContext('exam,$p,$i,$q[$i],$answers[$i]);}catch(\Throwable $e){error_log('IDV exam learning unavailable');}
+    $learning=[];try{$learning=examLearningLocalContext('exam',$p,$i,$q[$i],$answers[$i]);}catch(\Throwable $e){error_log('IDV exam learning unavailable');}
     try{$result=pruefungKiVorschlag($q[$i],$answers[$i],$key,$learning,$connection);}finally{sql('SELECT RELEASE_LOCK(?)',[$lock]);}
     $current=pruefungRow($id);if((int)$current['revision']!==(int)$p['revision']||$current['status']!=='abgegeben')fail(409,'Prüfung wurde während der KI-Bewertung geändert.');
     try{examLearningRecord('exam',$p,$i,$q[$i],$answers[$i],$result,$connection,count($learning));}catch(\Throwable $e){error_log('IDV exam learning metrics unavailable');}
