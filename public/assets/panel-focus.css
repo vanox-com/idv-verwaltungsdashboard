@@ -60,3 +60,30 @@ html[data-workspace-mode=focus] :is(.focus-route,.focus-quick-link,.focus-metric
 html[data-workspace-mode=focus] :is(.focus-quick-link,.focus-metric,.focus-results button):hover{background:color-mix(in srgb,var(--acc) 7%,transparent);color:var(--acc)}
 @media(max-width:780px){html[data-workspace-mode=focus] #app>main.workspace-main{padding:0 15px 32px}html[data-workspace-mode=focus] .focus-header{flex-wrap:wrap;min-height:0;gap:3px}html[data-workspace-mode=focus] .focus-header-actions{gap:6px}html[data-workspace-mode=focus] .focus-main-nav,html[data-workspace-mode=focus] .focus-subnav{gap:12px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:3px}html[data-workspace-mode=focus] .focus-subnav{flex-wrap:wrap;overflow:visible}html[data-workspace-mode=focus] .focus-brand span{font-size:13px}html[data-workspace-mode=focus] .focus-metric{min-width:48%}html[data-workspace-mode=focus] .focus-quick{grid-template-columns:1fr}html[data-workspace-mode=focus] .focus-hero>img{display:none}}
 @media(prefers-reduced-motion:reduce){html[data-workspace-mode=focus] :is(.focus-route,.focus-quick-link,.focus-metric,.focus-main-nav button){transition:none!important}}
+/* Calm, layered workspace: no live full-screen blur in Focus mode. */
+html[data-workspace-mode=focus][data-portal-wallpaper][data-portal-wallpaper] #app{background:#101a28!important;background-image:radial-gradient(ellipse at 86% 0%,#28465e 0%,transparent 52%),radial-gradient(ellipse at 5% 80%,#182b42 0%,transparent 50%),linear-gradient(155deg,#101d2a,#101722)!important;background-size:cover!important;background-attachment:scroll!important}
+html[data-workspace-mode=focus][data-portal-mode=hell][data-portal-wallpaper][data-portal-wallpaper] #app{background:#edf1f5!important;background-image:radial-gradient(ellipse at 86% 0%,#c9e0ef 0%,transparent 55%),linear-gradient(155deg,#f8fafc,#e9eff4)!important}
+html[data-workspace-mode=focus][data-portal-blur-active=true] #app::before{display:none!important}
+html[data-workspace-mode=focus] #focusChrome{padding-top:12px}
+html[data-workspace-mode=focus] .focus-header{border:0;min-height:70px}
+html[data-workspace-mode=focus] .focus-main-nav{gap:5px;border:1px solid color-mix(in srgb,var(--line) 75%,transparent);border-radius:16px;background:color-mix(in srgb,var(--panel) 62%,transparent);padding:6px;min-height:0;box-shadow:0 12px 35px #0001}
+html[data-workspace-mode=focus] .focus-main-nav button{display:flex;align-items:center;gap:8px;flex:1;justify-content:center;padding:12px 14px;border-radius:11px;transition:background-color .22s ease,color .22s ease,transform .22s cubic-bezier(.2,.8,.2,1)}
+html[data-workspace-mode=focus] .focus-main-nav button .focus-icon{color:inherit;opacity:.72}
+html[data-workspace-mode=focus] .focus-main-nav button.on{background:color-mix(in srgb,var(--acc) 18%,var(--panel));color:var(--txt);box-shadow:0 1px 5px #0002,inset 0 0 0 1px color-mix(in srgb,var(--acc) 28%,transparent)}
+html[data-workspace-mode=focus] .focus-main-nav button.on:after{display:none}
+html[data-workspace-mode=focus] .focus-main-nav button:hover{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+html[data-workspace-mode=focus] .focus-subnav{padding:9px 5px;gap:12px;margin:0 0 26px}
+html[data-workspace-mode=focus] .focus-subnav button{padding:12px 10px;border-radius:9px}
+html[data-workspace-mode=focus] .focus-subnav button.on:after{left:10px;right:10px;border-radius:3px}
+html[data-workspace-mode=focus] .focus-subnav button:hover{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+html[data-workspace-mode=focus] .focus-header-actions .focus-search{border-radius:10px;background:color-mix(in srgb,var(--panel) 55%,transparent);padding:9px 14px}
+html[data-workspace-mode=focus] .focus-hero{position:relative;overflow:hidden;isolation:isolate;gap:24px;padding:clamp(35px,5vw,75px) 25px 30px;margin-top:24px;border:0;border-bottom:1px solid var(--line);border-radius:22px 22px 0 0;background:radial-gradient(ellipse at 90% 20%,color-mix(in srgb,var(--acc) 22%,transparent),transparent 65%)}
+html[data-workspace-mode=focus] .focus-figure{flex:0 1 43%;min-width:0;align-self:stretch;display:flex;align-items:center;justify-content:center}
+html[data-workspace-mode=focus] .focus-figure .hello-jonas{max-width:100%;margin:0}
+html[data-workspace-mode=focus] .focus-figure .hello-jonas-portrait{max-height:215px;max-width:44%;object-fit:contain}
+html[data-workspace-mode=focus] .focus-quick-link{transition:background-color .2s ease,color .2s ease,transform .2s ease;padding-left:9px;padding-right:9px}
+html[data-workspace-mode=focus] .focus-quick-link:hover{transform:translateX(3px)}
+html[data-workspace-mode=focus] .focus-main-nav button:active,html[data-workspace-mode=focus] .focus-quick-link:active{transform:scale(.98)}
+html[data-workspace-mode=focus] :is(button,input,select,summary):focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+@media(max-width:780px){html[data-workspace-mode=focus] .focus-main-nav{overflow:auto;justify-content:flex-start}html[data-workspace-mode=focus] .focus-main-nav button{flex:none;padding:10px 12px}html[data-workspace-mode=focus] .focus-hero{flex-direction:column;align-items:stretch;padding:30px 12px 20px;gap:15px}html[data-workspace-mode=focus] .focus-figure{flex-basis:auto}}
+@media(prefers-reduced-motion:reduce){html[data-workspace-mode=focus] :is(.focus-main-nav button,.focus-quick-link,.focus-subnav button){transition:none!important;transform:none!important}}
