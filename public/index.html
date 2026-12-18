@@ -1947,6 +1947,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 </style>
 <style>.activity-entry{display:grid;gap:12px;padding:18px 0;border-bottom:1px solid var(--line)}.activity-entry .duty-head>div{display:grid;gap:6px;min-width:0}.activity-entry .duty-head button{width:max-content;max-width:100%;text-align:left}.activity-absences{display:grid;gap:8px;font-size:13px}.activity-absence{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.activity-badge{display:inline-block;margin:4px 0 0 7px;font-size:10px;white-space:normal}</style>
 <link rel="stylesheet" href="/assets/rulebook.css?v=1">
+<link rel="stylesheet" href="/assets/panel-focus.css?v=1">
 </head>
 <body>
 
@@ -1993,13 +1994,14 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
     </div>
   </aside>
   <div class="nav-backdrop" id="navBackdrop" aria-hidden="true"></div>
-  <main class="workspace-main"><div id="modernChrome" hidden></div><header class="workspace-topbar"><button type="button" class="nav-toggle" id="navToggle" aria-label="Menü öffnen" aria-controls="appSidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="workspace-topbar-icon" id="workspaceTopbarIcon" data-group="uebersicht" aria-hidden="true"></div><div class="workspace-topbar-title"><strong>VERWALTUNGSZENTRALE</strong><span id="workspaceBereich">Dashboard</span></div><span class="workspace-topbar-caption"><span class="workspace-status-dot" aria-hidden="true"></span>IDENTITYVALLEY · GTA RP</span><button type="button" id="panelMotionToggle" aria-pressed="true" aria-label="Weiche Übergänge ausschalten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h11m-8 4h15M3 16h11m3-11 4 3-4 3"/></svg><span>Übergänge an</span></button></header><section id="modernLauncher" hidden aria-label="App-Übersicht"></section><div id="inhalt"></div></main>
+  <main class="workspace-main"><div id="focusChrome" hidden></div><div id="modernChrome" hidden></div><header class="workspace-topbar"><button type="button" class="nav-toggle" id="navToggle" aria-label="Menü öffnen" aria-controls="appSidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="workspace-topbar-icon" id="workspaceTopbarIcon" data-group="uebersicht" aria-hidden="true"></div><div class="workspace-topbar-title"><strong>VERWALTUNGSZENTRALE</strong><span id="workspaceBereich">Dashboard</span></div><span class="workspace-topbar-caption"><span class="workspace-status-dot" aria-hidden="true"></span>IDENTITYVALLEY · GTA RP</span><button type="button" id="panelMotionToggle" aria-pressed="true" aria-label="Weiche Übergänge ausschalten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h11m-8 4h15M3 16h11m3-11 4 3-4 3"/></svg><span>Übergänge an</span></button></header><section id="modernLauncher" hidden aria-label="App-Übersicht"></section><section id="focusHome" hidden aria-label="Fokus-Übersicht"></section><div id="inhalt"></div></main>
 </div>
 <dialog id="personalDialog" aria-label="Personalakte"></dialog><dialog id="sfDialog" aria-label="Sonderfunktionen bearbeiten"></dialog><dialog id="porDialog" aria-label="POR-Freigabe"></dialog>
 
 <script src="/assets/panel-navigation.js?v=20261218-2"></script>
 <script src="/assets/panel-motion.js?v=6"></script>
-<script src="/assets/panel-modern.js?v=9"></script>
+<script src="/assets/panel-focus.js?v=1"></script>
+<script src="/assets/panel-modern.js?v=10"></script>
 <script src="/assets/panel-modern-record.js?v=2"></script>
 <script>
 const NAV_OFFEN = new Set(['uebersicht','personal','ausbildung']);
