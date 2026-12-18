@@ -192,15 +192,16 @@ function open(host){
  refreshList=()=>{const current=main.querySelector('.exam-command');if(current)current.replaceWith(nav());for(const item of main.querySelectorAll('[data-live-kpi]')){const v=item.dataset.liveKpi;const n=v==='running'?data.pruefungen.filter(p=>examMatchesView(p,v)&&p.status==='laufend').length:count(v);item.querySelector('strong').textContent=String(n);}renderRows();};
  }
  async function kiSettings(){
- const c=card('KI-Verbindung · nur Administratoren');c.classList.add('exam-form');main.append(c);
- c.append(node('p','Die Vorkorrektur verwendet GroqCloud mit GPT-OSS 120B. Der Free-Tarif benötigt kein kostenpflichtiges Abonnement. Keine Einrichtung im Hosting-Menü erforderlich. Der Schlüssel wird verschlüsselt in MySQL gespeichert und niemals wieder angezeigt.','mut'));
+ window.IDVExamLearning?.open(main,api);
+ const c=card('GroqCloud · alternative Verbindung');c.classList.add('exam-form');main.append(c);
+ c.append(node('p','GroqCloud bleibt als alternative Verbindung bestehen, wenn OpenAI nicht aktiviert ist. Der Groq-Schlüssel wird verschlüsselt gespeichert.','mut'));
  const state=node('p','Verbindung wird geprüft …');state.setAttribute('role','status');c.append(state);
  const link=node('a','Kostenlosen Groq API-Schlüssel erstellen');link.href='https://console.groq.com/keys';link.target='_blank';link.rel='noopener noreferrer';c.append(link);
  const input=node('input');input.type='password';input.autocomplete='new-password';input.placeholder='gsk_…';input.maxLength=484;field(c,'Neuer API-Schlüssel',input);
- c.append(node('p','Beim Speichern wird eine Testanfrage ohne echte Prüfungsdaten gesendet. Im Free-Tarif gelten die Groq-Nutzungslimits. Es gibt keinen kostenpflichtigen OpenAI-Fallback.','mut'));
- const show=s=>{state.textContent=s.bereit?'GroqCloud verbunden · GPT-OSS 120B':s.hinweis||'Noch keine KI-Verbindung eingerichtet.';state.style.color=s.bereit?'var(--ok)':'var(--mut)';};
+ c.append(node('p','Beim Speichern des Groq-Schlüssels wird eine Testanfrage ohne echte Prüfungsdaten gesendet. Ein bereits aktiviertes OpenAI-Projekt bleibt vorrangig.','mut'));
+ const show=s=>{state.textContent=s.bereit?s.anbieter+' · '+s.modell+' · derzeit aktiv':s.hinweis||'Noch keine KI-Verbindung eingerichtet.';state.style.color=s.bereit?'var(--ok)':'var(--mut)';};
  const save=btn('Verbindung testen und speichern',()=>run(async()=>{const key=input.value.trim();if(!key)throw Error('API-Schlüssel eingeben.');if(location.protocol!=='https:')throw Error('Nur über HTTPS möglich.');save.disabled=true;state.textContent='Verbindung wird getestet …';try{const s=await api('/ki-einstellungen',{aktion:'speichern',apiKey:key});input.value='';show(s);message('KI-Verbindung gespeichert. Prüfer können die Vorkorrektur jetzt verwenden.');}catch(e){state.textContent='Verbindung nicht gespeichert: '+e.message;throw e;}finally{save.disabled=false;}}),'p');
- const remove=btn('Gespeicherte Verbindung entfernen',()=>run(async()=>{if(!confirm('Gespeicherten API-Schlüssel aus dem Panel entfernen?'))return;const s=await api('/ki-einstellungen',{aktion:'entfernen'});input.value='';show(s);message('Gespeicherte Verbindung entfernt.');}),'danger');
+ const remove=btn('Groq-Verbindung entfernen',()=>run(async()=>{if(!confirm('Gespeicherten Groq-Schlüssel entfernen? Eine aktivierte OpenAI-Verbindung bleibt bestehen.'))return;const s=await api('/ki-einstellungen',{aktion:'entfernen'});input.value='';show(s);message('Gespeicherte Verbindung entfernt.');}),'danger');
  c.append(save,remove);show(await api('/ki-einstellungen'));
  }
  function create(practice=false){if(practice)main.append(btn('← PM-Praxisprüfung',()=>navigate('practice'),'exam-back'));const c=card(practice?'PM-Praxisprüfung anlegen':'Prüfung vorbereiten');c.classList.add('exam-form');
