@@ -8,6 +8,7 @@ on:
       - 'php/Pdv*.php'
       - 'public/assets/exam-learning.*'
       - 'scripts/test-exam-learning.php'
+      - 'scripts/test-exam-learning-mysql.php'
       - '.github/workflows/exam-learning.yml'
   workflow_dispatch:
 permissions:
@@ -23,3 +24,26 @@ jobs:
           extensions: mbstring
       - run: php -l php/ExamLearning.php && php scripts/test-exam-learning.php
       - run: node --check public/assets/exam-learning.js
+
+  mysql-learning:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: learning-ci-only
+          MYSQL_DATABASE: idv_learning_test
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping -h localhost -plearning-ci-only" --health-interval=10s --health-timeout=5s --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring,pdo_mysql
+      - run: php scripts/test-exam-learning-mysql.php
+        env:
+          LEARNING_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=idv_learning_test
+          LEARNING_TEST_PASSWORD: learning-ci-only
