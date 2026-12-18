@@ -1946,6 +1946,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 .exam-countdown-large{margin-left:auto;align-items:flex-end;text-align:right}.exam-countdown-large strong{font-size:32px}
 </style>
 <style>.activity-entry{display:grid;gap:12px;padding:18px 0;border-bottom:1px solid var(--line)}.activity-entry .duty-head>div{display:grid;gap:6px;min-width:0}.activity-entry .duty-head button{width:max-content;max-width:100%;text-align:left}.activity-absences{display:grid;gap:8px;font-size:13px}.activity-absence{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.activity-badge{display:inline-block;margin:4px 0 0 7px;font-size:10px;white-space:normal}</style>
+<link rel="stylesheet" href="/assets/rulebook.css?v=1">
 </head>
 <body>
 
@@ -1996,7 +1997,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 </div>
 <dialog id="personalDialog" aria-label="Personalakte"></dialog><dialog id="sfDialog" aria-label="Sonderfunktionen bearbeiten"></dialog><dialog id="porDialog" aria-label="POR-Freigabe"></dialog>
 
-<script src="/assets/panel-navigation.js?v=20261218-1"></script>
+<script src="/assets/panel-navigation.js?v=20261218-2"></script>
 <script src="/assets/panel-motion.js?v=6"></script>
 <script src="/assets/panel-modern.js?v=9"></script>
 <script src="/assets/panel-modern-record.js?v=2"></script>
@@ -2441,6 +2442,7 @@ function zeichneMenue() {
 function dashboardJonasHtml(){return window.IDVDashboardFigur?.render()||'<div class="hello-jonas"><img class="hello-jonas-portrait" src="/assets/idv-jonas-schulz-dashboard.png" alt="Jonas Schulz"><div class="hello-jonas-message"><div class="hello-jonas-bubble">'+esc(D?.dashboard?.jonasSpruch||'Schon wieder hier? Na dann, ran an die Arbeit!')+'</div></div></div>';}
 
 function zeichne() {
+  if(['pdv','gesetzesquellen','regelki'].includes(tab)){if(!can(tab)){$('#inhalt').textContent='Kein Regelwerksrecht.';return;}window.IDVRulebook?.open($('#inhalt'),tab==='regelki'?'ai':tab==='gesetzesquellen'?'laws':'pdv');return;}
   if(tab==='aktivitaet'){if(!can(tab)){$('#inhalt').textContent='Kein Aktivitätsrecht.';return;}window.IDVActivityControl?.open($('#inhalt'));return;}
   if(tab==='dienstzeiten'){
     if(!can(tab)){$('#inhalt').textContent='Kein Dienstzeiten-Recht.';return;}
@@ -6807,5 +6809,6 @@ document.addEventListener('click',async e=>{
 <script src="/assets/surveys.js?v=11" defer></script>
 <script src="/assets/duty-times.js?v=3" defer></script>
 <script src="/assets/activity-control.js?v=1" defer></script>
+<script src="/assets/rulebook.js?v=1" defer></script>
 </body>
 </html>
