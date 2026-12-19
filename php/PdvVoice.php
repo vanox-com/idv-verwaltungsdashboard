@@ -6,6 +6,7 @@ namespace IDV;
 // The API key and Realtime connection never leave the server.
 const PDV_VOICE_MODEL='gpt-realtime-2.1-mini';
 function pdvVoiceText(array $result): string {
+    if(!empty($result['reply']))return trim((string)$result['reply']);
     $out=[];
     foreach($result['points']??[] as $p){$out[]=(string)$p['document'].', '.str_replace('§','Paragraf ',(string)$p['section']).'. '.(string)$p['analysis'];}
     foreach($result['training']??[] as $t)$out[]='Ergänzender Ausbildungshinweis, keine Rechtsgrundlage: '.(string)$t['title'].'. '.(string)$t['text'];

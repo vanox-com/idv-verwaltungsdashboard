@@ -4,7 +4,7 @@ let active=null;
 const synth=window.speechSynthesis;
 function voices(){return (synth?.getVoices?.()||[]).filter(v=>v.localService===true&&/^de(?:[-_]|$)/i.test(v.lang))}
 function select(persona){const pool=voices();const dialect=pool.filter(v=>/bayer|bair|bavarian|munich|münchen/i.test(v.name));const names=persona==='leonie'?/katja|anna|helena|amala|female|petra/i:/conrad|stefan|markus|hans|male|daniel/i;return dialect.find(v=>names.test(v.name))||dialect[0]||pool.find(v=>names.test(v.name))||pool[0]}
-function textOf(result){return result.speech?.text||[...(result.points||[]).map(p=>p.document+', '+String(p.section).replace(/§/g,'Paragraf ')+'. '+p.analysis),...(result.related||[]).slice(0,2).map(p=>p.document+', '+String(p.section).replace(/§/g,'Paragraf ')+'. '+p.quote),...(result.training||[]).map(t=>t.title+'. '+t.text),result.hint].filter(Boolean).join('\n\n')}
+function textOf(result){return result.speech?.text||result.reply||[...(result.points||[]).map(p=>p.document+', '+String(p.section).replace(/§/g,'Paragraf ')+'. '+p.analysis),...(result.related||[]).slice(0,2).map(p=>p.document+', '+String(p.section).replace(/§/g,'Paragraf ')+'. '+p.quote),...(result.training||[]).map(t=>t.title+'. '+t.text),result.hint].filter(Boolean).join('\n\n')}
 function chunks(text){const items=[];let s=text.replace(/\s+/g,' ').trim();while(s.length>240){let n=s.lastIndexOf(' ',240);if(n<120)n=240;items.push(s.slice(0,n));s=s.slice(n).trim()}if(s)items.push(s);return items}
 function finish(a,state='idle',label=''){if(active!==a)return;active=null;clearTimeout(a.timer);cancelAnimationFrame(a.raf);try{synth.cancel()}catch{}if(a.connected())a.update(state,0,label)}
 function stop(){if(active)finish(active)}

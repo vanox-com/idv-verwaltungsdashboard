@@ -235,9 +235,57 @@ function pdvAiRefresh(): never {
     respond(200,['status'=>'checked','checked'=>$cache['checked'],'fresh'=>count($cache['texts']??[])]);
 }
 
+// Local conversational partner: source-bound, no external model or paid request.
+function pdvPartnerSmallTalk(string $question,string $persona): ?string {
+    $q=mb_strtolower(trim($question));$q=preg_replace("/[!?.,:'’]+/u",'', $q)??$q;
+    $q=trim(preg_replace('/\s+/u',' ',$q)??$q);
+    $q=trim(preg_replace('/\s+(?:scheiß\s+)?(?:günther|guenther|leonie)$/u','',$q)??$q);
+    $l=$persona==='leonie';
+    if(preg_match('/^(?:hi|hey|hallo|servus|moin|grüß di|guten morgen|guten abend|na du)$/u',$q))return $l?'Hey! Na, wie läuft die Schicht bisher?':'Servus! Na, alles fit? Was steht heute an?';
+    if(preg_match('/^(?:wie geht(?:s| es)(?: dir)?|alles gut(?: bei dir)?|alles fit|na wie läufts|wie läufts|wie läuft es)$/u',$q))return $l?'Alles gut bei mir. Bis jetzt läuft die Schicht ganz entspannt. Und bei dir?':'Ja, passt soweit. Könnte schlimmer sein! Wie schaut’s bei dir aus?';
+    if(preg_match('/^(?:danke(?: dir| schön| kollege| für die hilfe)?|vielen dank|merci|super danke|perfekt danke)$/u',$q))return $l?'Immer gern! Dafür sind wir ja zu zweit.':'Sicher doch, jederzeit!';
+    if(preg_match('/^(?:ok|okay|jo|ja|alles klar|verstanden|passt|gut|super|perfekt)$/u',$q))return $l?'Alles klar, dann passt’s.':'Passt, machen wir so.';
+    if(preg_match('/^(?:tschüss|ciao|bis dann|bis später|bis morgen|schönen feierabend|feierabend)$/u',$q))return $l?'Mach’s gut! Bis zur nächsten Schicht.':'Hau rein, bis zur nächsten Schicht!';
+    if(preg_match('/^(?:kaffee|lust auf(?: einen)? kaffee|wollen wir(?: einen)? kaffee(?: holen| trinken)?|lass uns(?: einen)? kaffee holen)$/u',$q))return $l?'Oh ja, Kaffee klingt gerade richtig gut. Wollen wir eine kurze Pause einlegen?':'Na klar, ein Kaffee wär jetzt was. Wo halten wir an?';
+    if(preg_match('/^(?:mir ist langweilig|langweilig|heute ist nichts los|heute ist wenig los|was geht|was machen wir(?: jetzt)?)$/u',$q))return $l?'Manchmal ist eine ruhige Schicht auch ganz angenehm. Was hast du im Kopf?':'Na ja, lieber ruhig als Chaos. Hast du noch was auf dem Zettel?';
+    if(preg_match('/^(?:ich bin müde|bin müde|ich bin kaputt|ich hatte einen langen tag|war ein langer tag)$/u',$q))return $l?'Oh je, dann lass uns kurz durchatmen. Alles in Ordnung bei dir?':'Kenn ich. Machen wir mal langsam. Brauchst du eine kurze Pause?';
+    if(preg_match('/^(?:ich hab(?:e)? hunger|hunger|wollen wir was essen|lass uns was essen)$/u',$q))return $l?'Gute Idee! Wo würdest du denn gern was essen?':'Endlich sagst du’s. Was wollen wir uns holen?';
+    return null;
+}
+function pdvPartnerSearchQuestion(string $question,array $context): string {
+    if(!preg_match('/^(?:und\b|also\b|was (?:jetzt|dann|ist damit)\b|wieso\b|warum\b|wie genau\b|(?:darf|kann|muss|soll) (?:ich|er|sie|man|wir|der) (?:das|es|ihn|sie|dann|auch|noch)\b|(?:ist|war|wäre) das\b|welcher paragraf\b)/iu',trim($question)))return $question;
+    $prior=[];foreach(array_slice($context,-2) as $item)if(is_string($item)&&pdvPartnerSmallTalk($item,'guenther')===null)$prior[]=$item;
+    return trim(implode(' ',$prior).' '.$question);
+}
+function pdvPartnerExcerpt(string $quote,string $question): ?string {
+    $terms=pdvSearchTerms($question);$best=null;$bestScore=0;
+    foreach(preg_split('/\R+/u',$quote)?:[] as $line){
+        $line=trim($line);
+        if(mb_strlen($line)<20||mb_strlen($line)>460||!preg_match('/[.!?;]$/u',$line)||preg_match('/^(?:§|Art(?:ikel|\.)\s*\d)/iu',$line))continue;
+        $score=0;$lower=mb_strtolower($line);foreach($terms as $term=>$weight)$score+=$weight*min(2,substr_count($lower,$term));
+        if($score>$bestScore&&$score>=3){$best=$line;$bestScore=$score;}
+    }
+    return $best;
+}
+function pdvPartnerReply(string $question,string $persona,array $related,array $training,string $search): string {
+    if(($small=pdvPartnerSmallTalk($question,$persona))!==null)return $small;
+    $l=$persona==='leonie';
+    if(!$related){
+        if($training){$title=trim((string)($training[0]['title']??''));return ($l?'Dazu habe ich einen Hinweis aus der Ausbildung gefunden':'Warte, aus der Ausbildung gibt’s dazu einen Hinweis').($title!==''?' ('.$title.')':'').'. Eine passende Vorschrift habe ich aber gerade nicht gefunden. Lass uns das erst klären, bevor wir uns festlegen.';}
+        return $l?'Hm, da bin ich mir gerade nicht sicher. Was genau ist passiert? Erzähl mir noch ein bisschen mehr, dann schauen wir gemeinsam nach.':'Puh, da möchte ich dir keinen Schmarrn erzählen. Was ist denn genau passiert? Gib mir noch ein bisschen Kontext.';
+    }
+    $first=$related[0];$label=(string)$first['document'].', '.(string)$first['section'];
+    $excerpt=pdvPartnerExcerpt((string)$first['quote'],$search);
+    $introductions=$l?['Warte mal, ich habe eine passende Stelle gefunden.','Schau mal, da würde ich zuerst ins Regelwerk schauen.','Okay, lass uns das in Ruhe anschauen.']:['Moment, dazu gibt’s was im Regelwerk.','Schau, da würde ich zuerst hier nachsehen.','Jo, schauen wir uns das mal an.'];
+    $intro=$introductions[abs(crc32($question))%count($introductions)];
+    $answer=$intro.' In '.$label.($excerpt!==null?' steht dazu: „'.$excerpt.'“':' habe ich eine Fundstelle, die dazu passen könnte.');
+    if(count($related)>1)$answer.=' Es gibt noch weitere Stellen, die wir berücksichtigen sollten.';
+    return $answer.($l?' Ob das auf unseren Fall zutrifft, hängt vom genauen Ablauf ab. Lass uns keinen vorschnellen Schluss ziehen.':' Ob das bei uns wirklich so zutrifft, müssen wir am konkreten Ablauf festmachen. Nicht vorschnell entscheiden.');
+}
+
 function pdvAsk(array $u): never {
     $b=body();$q=pdvText($b['question']??null,5000);
-    if(mb_strlen($q)<5)fail(400,'Bitte eine konkrete RP-Frage stellen.');
+    if(mb_strlen($q)<2)fail(400,'Bitte eine Nachricht eingeben.');
     $v=pdvCurrent();$docs=[];
     if($v['version']>0)$docs[]=['title'=>'PDV · Version '.$v['version'],'text'=>$v['text']];
     $registry=pdvLaws();$laws=$registry['sources'];$fresh=pdvAiSnapshot($registry);$texts=$fresh['texts']??[];
@@ -245,14 +293,17 @@ function pdvAsk(array $u): never {
     $freshness=count($texts).' von '.count($laws).' Gesetzesquellen aus der letzten Google-Docs-Prüfung. '.($fresh?'Prüfzeit: '.gmdate('c',$fresh['checked']).'.':'Noch keine aktuelle Prüfung; gespeicherte Gesetzesfassungen werden verwendet.');
     $stored=[];foreach($laws as $i=>$s)if(!isset($texts[$i]))$stored[]=$s['title'];
     if($stored)$freshness.=' Gespeicherter Stand: '.implode(', ',$stored).'.';
-    $persona=($b['persona']??'')==='leonie'?'Scheiß Leonie':'Scheiß Günther';
+    $persona=($b['persona']??'')==='leonie'?'leonie':'guenther';
     $context=[];if(is_array($b['context']??null))foreach(array_slice($b['context'],-3) as $item){if(is_string($item)&&mb_check_encoding($item,'UTF-8'))$context[]=mb_substr($item,0,800);}
-    $search=implode(" ",$context).' '.$q;
-    require_once __DIR__.'/ExamLearning.php';$training=[];try{$training=examLearningPartner($search);}catch(\Throwable $e){error_log('IDV partner learning unavailable');}
-    $sources=$docs?pdvEvidence($search,$docs):[];
-    $related=pdvRelatedSources($sources);
-    $result=['points'=>[],'hint'=>$related?'Die passenden RP-Originalstellen stehen oben. Lokale Suche ohne generative KI: Bitte die Vorschriften im Zusammenhang prüfen.':($training?'Keine passende RP-Rechtsgrundlage gefunden. Die Ausbildungshinweise sind nur ergänzend.':'Keine passende belegte RP-Vorschrift gefunden. Bitte den Sachverhalt präzisieren.'),'version'=>$v['version'],'sources'=>count($docs),'freshness'=>$freshness,'provider'=>'Lokal','model'=>'Regelwerk & Wissensspeicher','training'=>$training,'related'=>$related];
-    require_once __DIR__.'/PdvVoice.php';$result['speech']=pdvVoiceOffer($u,$persona==='Scheiß Leonie'?'leonie':'guenther',$result);respond(200,$result);
+    $search=pdvPartnerSearchQuestion($q,$context);
+    $training=[];$related=[];
+    if(pdvPartnerSmallTalk($q,$persona)===null){
+        require_once __DIR__.'/ExamLearning.php';try{$training=examLearningPartner($search);}catch(\Throwable $e){error_log('IDV partner learning unavailable');}
+        $sources=$docs?pdvEvidence($search,$docs):[];$related=pdvRelatedSources($sources);
+    }
+    $reply=pdvPartnerReply($q,$persona,$related,$training,$search);
+    $result=['points'=>[],'reply'=>$reply,'hint'=>$reply,'version'=>$v['version'],'sources'=>count($docs),'freshness'=>$freshness,'provider'=>'Lokal','model'=>'Regelwerk & Wissensspeicher','training'=>$training,'related'=>$related];
+    require_once __DIR__.'/PdvVoice.php';$result['speech']=pdvVoiceOffer($u,$persona,$result);respond(200,$result);
 }
 function pdvDispatch(array $u,string $method,string $uri): never {
     if(!pdvCanRead($u))fail(403,'Kein Regelwerkszugriff.');
