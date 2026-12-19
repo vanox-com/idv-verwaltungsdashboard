@@ -17,9 +17,108 @@ function reader(host,text){host.replaceChildren();if(!text){host.append(el('div'
  search.oninput=()=>{clearTimeout(timer);timer=setTimeout(draw,90)};search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(timer);draw();nav.querySelector('button')?.click()}};draw();
 }
 
-function continuousReader(host,text){host.replaceChildren();if(!text){host.append(el('div','Noch keine PDV veröffentlicht.','pdv-empty'));return}const all=sections(text),layout=el('div',null,'pdv-reader'),side=el('div',null,'pdv-reader-side'),nav=el('nav',null,'pdv-toc'),status=el('div','','pdv-search-status'),searchWrap=el('div',null,'pdv-search-wrap'),search=el('input');search.type='search';search.placeholder='§, Begriff oder Stichwort …';search.setAttribute('aria-label','PDV durchsuchen');const clear=btn('×',()=>{search.value='';draw();search.focus()},'pdv-search-clear');clear.setAttribute('aria-label','Suche zurücksetzen');searchWrap.append(el('span','⌕','pdv-search-icon'),search,clear);side.append(el('h3','Inhalt'),searchWrap,status,nav);const body=el('div',null,'pdv-continuous');layout.append(side,body);host.append(layout);let selected=-1,timer;
- function draw(){const q=search.value.trim();nav.replaceChildren();body.replaceChildren();let matches=0;for(const [index,s] of all.entries()){if(q&&!match(s.text,q))continue;matches++;const article=el('section',null,'pdv-continuous-section');article.id='pdv-section-'+index;const title=el('h2');highlight(title,s.title,q);const content=el('div',null,'pdv-reading-body');for(const line of s.text.split('\n').slice(1)){if(!line.trim()){content.append(el('div',null,'pdv-spacer'));continue}const p=el('p');highlight(p,line,q);content.append(p)}article.append(title,content);body.append(article);const b=btn('',()=>{selected=index;for(const link of nav.querySelectorAll('button')){const active=Number(link.dataset.section)===selected;link.classList.toggle('pdv-active',active);if(active)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current')}article.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})},'pdv-toc-link');b.dataset.section=String(index);const label=el('strong');highlight(label,s.title,q);b.append(label);nav.append(b)}status.textContent=q?matches+' Treffer · Suche löschen für Gesamtansicht':matches+' Abschnitte · vollständig lesbar';clear.hidden=!q;if(!matches)body.append(el('p','Keine passenden Abschnitte.','pdv-empty'))}
- search.oninput=()=>{clearTimeout(timer);timer=setTimeout(draw,90)};search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(timer);draw();nav.querySelector('button')?.click()}};draw()
+// Public reading view: formatting only; the published source remains unchanged.
+const publicChapters=new Set(['Allgemeines','Regelungen zum täglichen Dienstbetrieb','Laufbahnen','Beschwerde und Disziplinar Management','Sonstiges','Ausbildung','Beweismittel']);
+function publicLinebreaks(text){return String(text||'').replace(/\r\n?|\u000b|\u000c|\u2028|\u2029/g,'\n')}
+function publicBlocks(text){
+ const blocks=[];let depth=0,space=false;
+ for(const raw of publicLinebreaks(text).split('\n')){
+  const line=raw.trim();if(!line){space=true;continue}
+  const numbered=line.match(/^(\d+(?:\.\d+)*\.|\(\d+\)|[a-z]\))\s+(.+)$/i),bullet=line.match(/^([-–—•▪◦])\s+(.+)$/);
+  let kind='plain',marker='',body=line,indent=0;
+  if(numbered){kind='number';marker=numbered[1];body=numbered[2];depth=marker.startsWith('(')||/[a-z]\)/i.test(marker)?1:Math.max(0,marker.split('.').length-2);indent=depth}
+  else if(bullet){kind='bullet';marker=bullet[1];body=bullet[2];indent=Math.min(depth+1,3)}
+  else{indent=blocks.length&&!space?depth:0}
+  blocks.push({kind,marker,text:body,depth:Math.min(indent,3),space});space=false;
+ }
+ return blocks;
+}
+function publicDocument(text){
+ const out=[],used=new Set();let group='';
+ for(const [index,s] of sections(publicLinebreaks(text)).entries()){
+  const lines=s.text.split('\n'),title=lines.shift().trim(),isContents=title.toLowerCase()==='inhaltsverzeichnis';
+  const body=[];let nextGroup='';
+  // Chapter captions imported at the END of the preceding paragraph belong to the next chapter.
+  while(lines.length&&(!lines[lines.length-1].trim()||publicChapters.has(lines[lines.length-1].trim()))){
+   const last=lines.pop().trim();if(last){if(nextGroup){lines.push(last);break}nextGroup=last}
+  }
+  for(const line of lines)body.push(line);
+  if(isContents&&nextGroup&&!body.some(l=>l.trim())){group=nextGroup;continue}
+  const m=title.match(/^((?:§\s*\d+[a-z]?|Art(?:ikel|\.)\s*\d+[a-z]?))(?=\s|[.:–—-]|$)/i);
+  const number=m?m[1]:'',name=m?title.slice(m[0].length).replace(/^\s+/, ''):title;
+  let id=number?(number.startsWith('§')?'paragraf-':'artikel-')+number.match(/\d+[a-z]?/i)[0].toLowerCase():'abschnitt-'+(index+1);
+  if(used.has(id))id+='-'+(index+1);used.add(id);
+  out.push({id,index,title,number,name,group,blocks:publicBlocks(body.join('\n')),searchText:[title,...body,group].join('\n')});
+  if(nextGroup)group=nextGroup;
+ }
+ return out;
+}
+function publicParagraphs(text){
+ if(text.length<420||typeof Intl.Segmenter!=='function')return [text];
+ const segments=Array.from(new Intl.Segmenter('de',{granularity:'sentence'}).segment(text),s=>s.segment);
+ const out=[];let current='';for(const sentence of segments){if(current.trim().length>=220&&current.length+sentence.length>400){out.push(current.trim());current=''}current+=sentence}if(current.trim())out.push(current.trim());return out;
+}
+function publicTerms(q){return normalize(q).split(/\s+/).filter(Boolean)}
+function publicMatches(s,q){const value=normalize(s);return publicTerms(q).every(t=>value.includes(t))}
+function publicHighlight(node,value,query){
+ const terms=publicTerms(query).sort((a,b)=>b.length-a.length);if(!terms.length){node.textContent=value;return}
+ // Map normalized characters back to the original positions, including umlauts and § whitespace.
+ let folded='',positions=[];let previous='';for(let i=0;i<value.length;i++){
+  const c=value[i];if(/\s/.test(c)&&previous==='§')continue;
+  const n=c.toLocaleLowerCase('de-DE').normalize('NFD').replace(/[\u0300-\u036f]/g,'');for(const ch of n){folded+=ch;positions.push(i)}previous=c;
+ }
+ const ranges=[];for(const term of terms){let at=0;while((at=folded.indexOf(term,at))!==-1){ranges.push([positions[at],positions[at+term.length-1]+1]);at+=term.length}}
+ ranges.sort((a,b)=>a[0]-b[0]);let cursor=0;for(let i=0;i<ranges.length;i++){let [start,end]=ranges[i];while(i+1<ranges.length&&ranges[i+1][0]<=end){end=Math.max(end,ranges[++i][1])}if(start>cursor)node.append(document.createTextNode(value.slice(cursor,start)));node.append(el('mark',value.slice(start,end)));cursor=end}if(cursor<value.length)node.append(document.createTextNode(value.slice(cursor)));
+}
+function continuousReader(host,text){
+ host.replaceChildren();const all=publicDocument(text);if(!all.length){host.append(el('p','Noch keine PDV veröffentlicht.','pdv-public-empty'));return ()=>{}}
+ const layout=el('div',null,'pdv-public-reader'),side=el('aside',null,'pdv-public-sidebar'),nav=el('nav',null,'pdv-public-toc'),status=el('div','','pdv-public-count');
+ nav.setAttribute('aria-label','Inhaltsverzeichnis der Polizeidienstvorschrift');status.setAttribute('aria-live','polite');side.id='pdvInhalt';
+ const controls=el('div',null,'pdv-public-search'),search=el('input');search.type='search';search.placeholder='Paragraph oder Stichwort';search.setAttribute('aria-label','PDV durchsuchen');
+ const clear=btn('×',()=>{search.value='';draw();search.focus()},'pdv-public-clear');clear.setAttribute('aria-label','Suche zurücksetzen');
+ controls.append(el('span','⌕','pdv-public-search-icon'),search,clear);
+ const mobile=btn('Inhaltsverzeichnis',()=>setMenu(!layout.classList.contains('menu-open')),'pdv-mobile-menu');mobile.setAttribute('aria-controls',side.id);mobile.setAttribute('aria-expanded','false');
+ const label=el('div',null,'pdv-public-sideheading');label.append(el('h2','Inhaltsverzeichnis'),el('span',all.length+' §','pdv-public-total'));
+ side.append(label,controls,status,nav);
+ const body=el('article',null,'pdv-public-document');body.setAttribute('aria-label','Polizeidienstvorschrift');layout.append(mobile,side,body);host.append(layout);
+ let timer=0,frame=0,active='',links=[],rules=[],focusTimer=0;
+ const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ function setMenu(open){layout.classList.toggle('menu-open',open);mobile.setAttribute('aria-expanded',String(open));mobile.textContent=open?'Inhaltsverzeichnis schließen':'Inhaltsverzeichnis'}
+ function select(id,scrollSide=false){if(id===active)return;active=id;for(const a of links){const on=a.dataset.id===id;a.classList.toggle('current',on);if(on){a.setAttribute('aria-current','location');if(scrollSide&&nav.clientHeight){const r=a.getBoundingClientRect(),b=nav.getBoundingClientRect();if(r.top<b.top||r.bottom>b.bottom)nav.scrollTop+=r.top-b.top-30}}else a.removeAttribute('aria-current')}}
+ function onScroll(){if(frame)return;frame=requestAnimationFrame(()=>{frame=0;if(!rules.length)return;const top=(document.querySelector('.pdv-appbar')?.offsetHeight||88)+(window.innerWidth>760?54:70);let item=rules[0];for(const s of rules){if(s.getBoundingClientRect().top>top)break;item=s}select(item.id,true)})}
+ function moveTo(rule,update=true){if(!rule)return;setMenu(false);if(update)history.replaceState(null,'','#'+rule.id);select(rule.id,true);rule.scrollIntoView({block:'start',behavior:reduced()?'auto':'smooth'});rule.focus({preventScroll:true})}
+ function hashTarget(){const hash=location.hash.slice(1);return rules.find(r=>r.id===hash||r.dataset.legacy===hash)}
+ function onHash(){if(search.value){search.value='';draw()}const item=hashTarget();if(item)moveTo(item,false)}
+ function onKey(e){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(window.innerWidth<=760)setMenu(true);search.focus()}else if(e.key==='Escape'&&layout.classList.contains('menu-open')){setMenu(false);mobile.focus()}}
+ function draw(){
+  const q=search.value.trim(),matches=all.filter(s=>publicMatches(s.searchText,q));nav.replaceChildren();body.replaceChildren();links=[];rules=[];active='';let lastGroup=null,groupNav=null;
+  status.textContent=q?matches.length+' von '+all.length+' Abschnitten':'';
+  clear.hidden=!q;
+  if(!matches.length){const empty=el('div',null,'pdv-public-empty');empty.append(el('h2','Keine Treffer'),el('p','Versuche einen anderen Suchbegriff oder eine Paragraphennummer.'),btn('Suche zurücksetzen',()=>{search.value='';draw();search.focus()},'pdv-public-reset'));body.append(empty);return}
+  for(const s of matches){
+   if(s.group!==lastGroup){lastGroup=s.group;groupNav=el('div',null,'pdv-public-navgroup');if(s.group){groupNav.append(el('h3',s.group));body.append(el('h2',s.group,'pdv-public-chapter'))}nav.append(groupNav)}
+   const rule=el('section',null,'pdv-public-rule');rule.id=s.id;rule.dataset.legacy='pdv-section-'+s.index;rule.tabIndex=-1;
+   const head=el('header',null,'pdv-public-rulehead'),title=el('h3',null,'pdv-public-rule-title');if(s.number){const n=el('span',null,'pdv-public-number');publicHighlight(n,s.number,q);title.append(n)}const name=el('span',null,'pdv-public-rulename');publicHighlight(name,s.name,q);title.append(name);
+   const link=btn('Link',async()=>{const url=new URL(location.href);url.hash=s.id;try{await navigator.clipboard.writeText(url.href);link.textContent='Kopiert';setTimeout(()=>{if(link.isConnected)link.textContent='Link'},1800)}catch{history.replaceState(null,'',url.hash);link.textContent='Link in Adresszeile';setTimeout(()=>{if(link.isConnected)link.textContent='Link'},2200)}},'pdv-public-copy');link.title='Direktlink zu '+s.title+' kopieren';link.setAttribute('aria-label',link.title);
+   head.append(title,link);rule.append(head);
+   const contents=el('div',null,'pdv-public-clauses');
+   for(const block of s.blocks){const p=el('div',null,'pdv-clause '+block.kind+(block.space?' has-space':''));p.style.setProperty('--depth',block.depth);p.dataset.depth=String(block.depth);
+    if(block.marker){const marker=el('span',null,'pdv-clause-marker');publicHighlight(marker,block.marker,q);p.append(marker)}
+    const paragraphs=el('div',null,'pdv-clause-paragraphs');for(const part of publicParagraphs(block.text)){const paragraph=el('p',null,'pdv-clause-text');publicHighlight(paragraph,part,q);paragraphs.append(paragraph)}p.append(paragraphs);contents.append(p)}
+   rule.append(contents);body.append(rule);rules.push(rule);
+   const a=el('a',null,'pdv-public-navlink');a.href='#'+s.id;a.dataset.id=s.id;a.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();moveTo(rule)};const label=el('span',null,'pdv-public-navlabel');
+   if(s.number){const n=el('span',null,'pdv-public-navnum');publicHighlight(n,s.number,q);label.append(n)}
+   const t=el('span');publicHighlight(t,s.name,q);label.append(t);a.append(label);
+   if(q){const snippet=s.blocks.find(b=>publicMatches(b.marker+' '+b.text,q));if(snippet){const preview=el('small');const text=snippet.marker+' '+snippet.text;publicHighlight(preview,text.length>180?text.slice(0,177)+'…':text,q);a.append(preview)}}
+   groupNav.append(a);links.push(a);
+  }
+  select(rules[0].id);
+ }
+ search.oninput=()=>{clearTimeout(timer);timer=setTimeout(draw,100)};
+ search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(timer);draw();moveTo(rules[0])}};
+ window.addEventListener('scroll',onScroll,{passive:true});window.addEventListener('hashchange',onHash);document.addEventListener('keydown',onKey);
+ draw();if(hashTarget())focusTimer=setTimeout(()=>moveTo(hashTarget(),false),80);else onScroll();
+ return ()=>{clearTimeout(timer);clearTimeout(focusTimer);cancelAnimationFrame(frame);window.removeEventListener('scroll',onScroll);window.removeEventListener('hashchange',onHash);document.removeEventListener('keydown',onKey)};
 }
 function publicLink(){const a=el('a','Öffentliche PDV ↗','pdv-public-link');a.href='/pdv.html';a.target='_blank';a.rel='noopener noreferrer';return a}
 function diffLines(before,after){const a=before?before.split('\n'):[],b=after?after.split('\n'):[];if(!a.length)return b.map(text=>({kind:'added',text}));if(!b.length)return a.map(text=>({kind:'removed',text}));if(a.length*b.length>100000){return [{kind:'changed',before,after}]}
@@ -150,6 +249,28 @@ function ai(host){const account=String(ME?.id??'');if(chatAccount!==account){cha
  void api('/pdv/ai-config').then(r=>{if(chatAccount===account&&shell.isConnected){providerStatus=r;render()}}).catch(()=>{});
  if(Date.now()-refreshAt>900000){refreshAt=Date.now();refreshState='Quellenprüfung läuft im Hintergrund · Chat ist bereits verfügbar.';render();void write('/pdv/ai-sources/refresh',{},'POST').then(r=>{if(chatAccount!==account)return;refreshState=r.status==='running'?'Quellenprüfung läuft bereits.':r.fresh+' Gesetzesquellen überprüft bzw. aus aktuellem Zwischenspeicher.';if(host.isConnected)render()}).catch(()=>{if(chatAccount===account){refreshState='Quellenprüfung nicht verfügbar · gespeicherter Stand.';if(host.isConnected)render()}})}
 }
-async function publicOpen(host){try{const r=await fetch('/api/pdv-public',{cache:'no-store'});if(!r.ok)throw Error('PDV derzeit nicht erreichbar.');const d=await r.json();host.append(el('p',d.version?'Version '+d.version+' · Stand '+stamp(d.date):'Noch keine veröffentlichte Fassung.','mut'));const nav=el('div',null,'pdv-controls'),content=el('div');host.append(nav,content);const read=btn('Dienstvorschrift',()=>{continuousReader(content,d.text);read.classList.add('pdv-active');log.classList.remove('pdv-active')},'pdv-active'),log=btn('Änderungsprotokoll',()=>{showHistory(content,d.history);log.classList.add('pdv-active');read.classList.remove('pdv-active')});nav.append(read,log);continuousReader(content,d.text)}catch(err){host.append(el('p',err.message,'fehler'))}}
-window.IDVRulebook={open,publicOpen,sections,diffLines};
+async function publicOpen(host){
+ const version=document.getElementById('pdvVersion'),bar=document.getElementById('pdvViewControls');host.replaceChildren(el('div','Dienstvorschrift wird geladen …','pdv-public-empty'));
+ try{
+  const header=document.querySelector('.pdv-appbar');
+  if(header&&typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>document.body.style.setProperty('--header-measured',header.offsetHeight+'px'));observer.observe(header)}
+  const d=await publicGet('/api/pdv-public');if(version)version.textContent=d.version?'Version '+d.version+' · '+stamp(d.date):'Keine veröffentlichte Fassung';
+  host.replaceChildren();bar.replaceChildren();
+  const tabs=el('div',null,'pdv-public-tabs'),content=el('div',null,'pdv-public-view');host.append(content);let cleanup=()=>{},mode='read';
+  const read=btn('Dienstvorschrift',()=>switchView('read')),log=btn('Änderungen',()=>switchView('history'));
+  tabs.append(read,log);bar.append(tabs);
+  const preferences=el('div',null,'pdv-public-preferences'),size=btn('Aa',()=>{const large=document.body.classList.toggle('pdv-large-type');size.setAttribute('aria-pressed',String(large));try{localStorage.setItem('pdv-font',large?'large':'normal')}catch{}},'pdv-public-pref');
+  size.title='Schriftgröße umschalten';size.setAttribute('aria-label','Größere Schrift');size.setAttribute('aria-pressed',String(document.body.classList.contains('pdv-large-type')));
+  const theme=btn('',()=>{const light=document.body.classList.toggle('pdv-light');updateTheme();try{localStorage.setItem('pdv-theme',light?'light':'dark')}catch{}},'pdv-public-pref');
+  function updateTheme(){const light=document.body.classList.contains('pdv-light');theme.textContent=light?'☾':'☀';theme.title=light?'Dunkles Design':'Helles Design';theme.setAttribute('aria-label',theme.title)}
+  try{document.body.classList.toggle('pdv-light',localStorage.getItem('pdv-theme')==='light');document.body.classList.toggle('pdv-large-type',localStorage.getItem('pdv-font')==='large')}catch{}size.setAttribute('aria-pressed',String(document.body.classList.contains('pdv-large-type')));updateTheme();
+  preferences.append(size,theme);bar.append(preferences);
+  function switchView(next,initial=false){if(!initial&&mode===next)return;mode=next;cleanup();cleanup=()=>{};for(const [button,on] of [[read,next==='read'],[log,next==='history']])button.setAttribute('aria-pressed',String(on));content.classList.toggle('pdv-public-history',next==='history');
+   if(next==='read'){cleanup=continuousReader(content,d.text);if(!initial&&!location.hash)window.scrollTo({top:0,behavior:'auto'})}
+   else{showHistory(content,d.history||{});window.scrollTo({top:0,behavior:'auto'})}
+  }
+  switchView('read',true);
+ }catch(err){host.replaceChildren(el('p',err.message,'pdv-public-empty'),btn('Erneut versuchen',()=>publicOpen(host),'pdv-public-reset'))}
+}
+window.IDVRulebook={open,publicOpen,sections,diffLines,publicDocument,publicBlocks,publicMatches,publicParagraphs};
 })();
