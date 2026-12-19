@@ -108,3 +108,15 @@
 
 /* Review flow: one action group per stage, contextual validation and collapsed management. */
 .review-management details>summary,.review-extra>summary{cursor:pointer;font-weight:650;font-size:13px;color:var(--txt)}.review-management details[open]>summary,.review-extra[open]>summary{margin-bottom:14px}.review-management label,.review-finish-actions label{display:grid;gap:6px;margin:12px 0;color:var(--mut);font-size:12px}.review-management select,.review-management textarea,.review-finish-actions textarea{width:100%;margin:0}.review-management details{max-width:740px}.review-action-feedback{font-size:13px;margin:12px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.review-action-feedback:empty{display:none}.review-action-feedback[data-error="true"]{color:var(--bad,#ef9a9a);border-left:3px solid var(--bad,#ef9a9a);padding:8px 10px;background:color-mix(in srgb,var(--bad,#ef9a9a) 8%,transparent)}.review-finish-actions[hidden]{display:none!important}.review-finish-actions{margin-top:8px}.review-finish-actions>strong{display:block;color:var(--acc)}.review-secondary-actions{margin-top:15px;padding-top:12px;border-top:1px solid var(--line)}.review-extra .review-box{margin:0!important;border:0;padding:0!important;background:transparent}.review-head{scroll-margin-top:100px}
+
+/* Practical exam ownership transfer */
+.practice-handoff{margin:12px 0;padding:16px;border:1px solid var(--line,#344359);border-radius:12px;display:grid;gap:10px}
+.practice-handoff[hidden]{display:none}
+.practice-handoff label{display:grid;gap:6px;max-width:560px}
+.practice-handoff p{margin:0;line-height:1.55}
+.practice-handoff textarea{resize:vertical}
+.practice-handoff>button{justify-self:start}
+.practice-handoff-history{margin-top:12px;font-size:13px;border-top:1px solid var(--line,#344359);padding-top:10px}
+.practice-handoff-history summary{cursor:pointer;color:var(--mut)}
+.practice-handoff-event{display:grid;gap:4px;padding:10px 0;border-bottom:1px solid var(--line,#344359)}
+.practice-handoff-event p{white-space:pre-wrap;margin:0}

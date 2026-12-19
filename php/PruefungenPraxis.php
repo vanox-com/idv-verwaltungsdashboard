@@ -130,6 +130,24 @@ function praxisTemplate(int $uid): int {
     if($r)return (int)$r[0]['id'];
     sql("INSERT INTO ausbildung_pruefung_vorlagen(art,titel,minuten,grenze,fragen,erstellt_von) VALUES('praxis',?,0,80,?,?)",[$title,pruefungJson(['schema'=>PRAXIS_SCHEMA]),$uid]);return (int)db()->lastInsertId();
 }
+// A practical exam has exactly one assigned reviewer. Transfer is only a
+// change of ownership while the assessment is open, never a new examination.
+function praxisUebergabeDarf(array $p,int $uid,bool $manager): bool {
+    return ($p['art']??'')==='praxis'&&($p['status']??'')==='abgegeben'&&$uid>0
+        &&($manager||$uid===(int)($p['erst']??0));
+}
+function praxisUebergabeZielGueltig(array $p,$target): bool {
+    return is_int($target)&&$target>0&&$target!==(int)($p['erst']??0);
+}
+function praxisUebergabeHistorie(array $p,int $uid,int $target,string $reason,string $oldName,string $newName): array {
+    $h=pruefungHistorie($p,'praxis_uebergeben',$uid,$reason);
+    $i=count($h)-1;
+    $h[$i]['prueferVorher']=['erst'=>(int)$p['erst'],'zweit'=>0,'status'=>$p['status']];
+    $h[$i]['prueferNachher']=['erst'=>$target,'zweit'=>0,'status'=>'abgegeben'];
+    $h[$i]['prueferNamen']=['vorher'=>$oldName,'nachher'=>$newName];
+    return $h;
+}
+
 function dispatchPraxis(array $u,string $method,string $uri): bool {
     $root='/api/ausbildung/pruefungen/praxis';if($uri!==$root&&!str_starts_with($uri,$root.'/'))return false;
     $uid=(int)$u['id'];$manager=pruefungVerwaltung($u);$lead=$manager;
@@ -159,7 +177,7 @@ function dispatchPraxis(array $u,string $method,string $uri): bool {
         $p=pruefungRow($id);pruefungAccess($p,$u);if(!praxisMarker($p))fail(404,'Kein strukturierter Praxisbogen');
         $payload=pruefungRead($p['antworten']);$theory=$p['status']==='abgegeben'?praxisTheory((int)$p['anwaerter_id']):$payload['theorie'];
         $reviewer=sql('SELECT anzeigename FROM users WHERE id=?',[(int)$p['erst']])[0]['anzeigename']??'';
-        respond(200,['schema'=>praxisSchema(),'pruefung'=>array_intersect_key($p,array_flip(['id','kandidat','erst','status','revision','ergebnis']))+pruefungArchivInfo($p),'pruefer'=>$reviewer,'termin'=>$payload['termin'],'formular'=>$payload['formular'],'theorie'=>$theory,'auswertung'=>praxisCalculate($payload['formular'],$theory),'bearbeiten'=>$p['status']==='abgegeben'&&((int)$p['erst']===$uid||$manager),'berichtigen'=>$manager&&$p['status']==='freigegeben','protokoll'=>pruefungRead($p['protokoll'])]);
+        respond(200,['schema'=>praxisSchema(),'pruefung'=>array_intersect_key($p,array_flip(['id','kandidat','erst','status','revision','ergebnis']))+pruefungArchivInfo($p),'pruefer'=>$reviewer,'termin'=>$payload['termin'],'formular'=>$payload['formular'],'theorie'=>$theory,'auswertung'=>praxisCalculate($payload['formular'],$theory),'bearbeiten'=>$p['status']==='abgegeben'&&((int)$p['erst']===$uid||$manager),'uebergeben'=>praxisUebergabeDarf($p,$uid,$manager),'berichtigen'=>$manager&&$p['status']==='freigegeben','protokoll'=>pruefungRead($p['protokoll'])]);
     }
     if($method!=='POST')fail(405,'Nicht erlaubt');
     $b=body();$pdo=db();$pdo->beginTransaction();
@@ -167,6 +185,30 @@ function dispatchPraxis(array $u,string $method,string $uri): bool {
         $p=pruefungRow($id,true);pruefungAccess($p,$u);if(!praxisMarker($p))fail(404,'Kein strukturierter Praxisbogen');
         if(($b['revision']??null)!==(int)$p['revision'])fail(409,'Prüfung wurde zwischenzeitlich geändert. Neu laden.');
         $action=$b['aktion']??'';
+        if($action==='uebergeben'){
+            if(!praxisUebergabeDarf($p,$uid,$manager))fail(403,'Nur der aktuelle Prüfer oder die Leitung können eine offene Praxisprüfung übergeben.');
+            $target=$b['pruefer']??null;
+            if(!praxisUebergabeZielGueltig($p,$target))fail(400,'Bitte einen anderen Prüfer auswählen.');
+            $targetRow=sql('SELECT id,anzeigename FROM users WHERE id=? FOR UPDATE',[$target])[0]??null;
+            if(!$targetRow||!pruefungReviewer($target)||pruefungReviewerEntzogen($target))fail(409,'Der ausgewählte Prüfer ist nicht mehr berechtigt.');
+            $reason=praxisText($b['begruendung']??'');
+            $payload=pruefungRead($p['antworten']);
+            // Save a supplied draft in the same transaction. Requests without a
+            // draft retain the existing answers and notes rather than clearing them.
+            if(array_key_exists('formular',$b)){
+                if(!is_array($b['formular']))fail(400,'Ungültiger Praxisbogen');
+                $payload['formular']=praxisNormalize($b['formular']);
+            }
+            $theory=praxisTheory((int)$p['anwaerter_id']);
+            $payload['theorie']=$theory;
+            $result=praxisCalculate($payload['formular'],$theory);
+            $oldName=sql('SELECT anzeigename FROM users WHERE id=?',[(int)$p['erst']])[0]['anzeigename']??('Prüfer #'.(int)$p['erst']);
+            $history=praxisUebergabeHistorie($p,$uid,$target,$reason,$oldName,(string)$targetRow['anzeigename']);
+            sql('UPDATE ausbildung_pruefungen SET erst=?,zweit=0,antworten=?,ergebnis=?,revision=revision+1,protokoll=? WHERE id=?',
+                [$target,pruefungJson($payload),$result['total'],pruefungJson($history),$id]);
+            $pdo->commit();
+            respond(200,['ok'=>true,'id'=>$id,'erst'=>$target,'status'=>'abgegeben','revision'=>(int)$p['revision']+1,'pruefer'=>(string)$targetRow['anzeigename']]);
+        }
         if(!in_array($action,['speichern','abschliessen','berichtigen'],true))fail(400,'Unbekannte Aktion');
         $correction=$action==='berichtigen';
         if($correction?(!$manager||$p['status']!=='freigegeben'):($p['status']!=='abgegeben'||((int)$p['erst']!==$uid&&!$manager)))fail(403,'Keine Bearbeitungsberechtigung');

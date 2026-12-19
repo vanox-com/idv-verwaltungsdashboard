@@ -49,6 +49,33 @@ async function open(host,id,ctx){
  const f=structuredClone(r.formular),schema=r.schema,readOnly=!r.bearbeiten&&!r.berichtigen;let revision=Number(r.pruefung.revision),active='overview';let locked=readOnly||!r.bearbeiten;
  const title=box(r.pruefung.kandidat+' · PM-Praxisprüfung');title.append(el('p','Termin: '+r.termin.split('-').reverse().join('.')+' · Prüfer/in: '+r.pruefer+' · '+(r.pruefung.status==='freigegeben'?'Abgeschlossen':'In Bewertung'),'mut'));host.append(title);
  if(r.pruefung.status==='freigegeben'&&!r.pruefung.archiviert){if(r.pruefung.archivAb)title.append(el('p','Automatische Archivierung: '+new Date(r.pruefung.archivAb).toLocaleString('de-DE')+' · danach nur Leitung zugriffsberechtigt.','mut'));title.append(button('Prüfung archivieren',()=>ctx.archive(r.pruefung)));}
+ // Transfer the saved/edited form and assignment together; no second exam.
+ if(r.uebergeben){
+  const panel=el('div',undefined,'practice-handoff');panel.hidden=true;
+  const toggle=button('Prüfung übergeben',()=>{panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)target.focus();});
+  toggle.setAttribute('aria-expanded','false');title.append(toggle,panel);
+  panel.append(el('strong','Zuständigkeit übergeben'),el('p','Der aktuelle Zwischenstand wird gespeichert. Der neue Prüfer übernimmt die Prüfung vollständig.','mut'));
+  const reviewers=Array.isArray(ctx.reviewers)?ctx.reviewers:[];
+  const target=field(panel,'Neuer Prüfer / neue Prüferin',select([['','Bitte auswählen'],...reviewers.filter(x=>Number(x.id)!==Number(r.pruefung.erst)).map(x=>[x.id,x.anzeigename+' · DN '+x.dienstnummer])]));
+  const note=el('textarea');note.rows=2;note.maxLength=4000;note.placeholder='Optional: Hinweise für die Übernahme';field(panel,'Übergabenotiz',note);
+  const commit=button('Speichern und übergeben',()=>ctx.run(async()=>{
+   const selected=reviewers.find(x=>String(x.id)===target.value);
+   if(!selected||Number(selected.id)===Number(r.pruefung.erst))throw Error('Bitte einen anderen Prüfer auswählen.');
+   if(![...Object.values(f.sections),f.drive].every(x=>validExtra(x.extra)))throw Error('Bitte ungültige Minuspunkte korrigieren, bevor du übergibst.');
+   if(!confirm('Praxisprüfung inklusive aktuellem Zwischenstand verbindlich an '+selected.anzeigename+' übergeben?'))return;
+   commit.disabled=true;
+   try{
+    const result=await ctx.api('/praxis/'+id,{revision,aktion:'uebergeben',pruefer:Number(selected.id),formular:f,begruendung:note.value.trim()});
+    ctx.clean();await ctx.afterTransfer(result.pruefer||selected.anzeigename);
+   }finally{commit.disabled=false}
+  }),'p');panel.append(commit);
+ }
+ const history=(r.protokoll||[]).filter(x=>x.aktion==='praxis_uebergeben');
+ if(history.length){
+  const log=el('details',undefined,'practice-handoff-history');log.append(el('summary','Übergabeverlauf ('+history.length+')'));
+  for(const entry of history){const old=entry.prueferNamen?.vorher||'#'+entry.prueferVorher?.erst,newName=entry.prueferNamen?.nachher||'#'+entry.prueferNachher?.erst;const event=el('div',undefined,'practice-handoff-event');event.append(el('strong',old+' → '+newName),el('small',new Date(entry.am).toLocaleString('de-DE'),'mut'));if(entry.notiz)event.append(el('p',entry.notiz));log.append(event);}
+  title.append(log);
+ }
  const nav=el('div',undefined,'practice-tabs');title.append(nav);
  const content=el('div');host.append(content);
  const savebar=el('section',undefined,'box practice-save');const saveHint=el('p','','mut');savebar.append(saveHint);host.append(savebar);

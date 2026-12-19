@@ -183,12 +183,19 @@ function pruefungLoeschenDarf(array $u,array $p,?int $now=null): bool {
         &&($p['art']??'')!=='praxis'
         &&empty($p['start_am'])&&empty($p['abgabe_am']);
 }
+function pruefungPraxisUebergeben(array $p): bool {
+    $history=is_array($p['protokoll']??null)?$p['protokoll']:pruefungRead($p['protokoll']??'[]');
+    foreach($history as $entry)if(($entry['aktion']??'')==='praxis_uebergeben')return true;
+    return false;
+}
 function pruefungSichtbar(array $p,int $uid,bool $leitung): bool {
     if($leitung)return true;
     if(pruefungArchivInfo($p)['archiviert'])return false;
+    // Before the first transfer, the creator may also read the exam. After
+    // a transfer, visibility follows the current examiner, not the original actor.
+    if(($p['art']??'')==='praxis'&&pruefungPraxisUebergeben($p))return $uid>0&&$uid===(int)$p['erst'];
     if($p['status']==='freigegeben')return $uid>0&&($uid===(int)$p['erst']||$uid===(int)$p['zweit']||$uid===pruefungPraxisErsteller($p));
-    // Practice has one reviewer; creator and assigned reviewer may read active attempts.
-    if(($p['art']??'')==='praxis')return !in_array($p['status'],['freigegeben','annulliert'],true)&&$uid>0&&($uid===(int)$p['erst']||$uid===pruefungPraxisErsteller($p));
+    if(($p['art']??'')==='praxis')return $uid>0&&($uid===(int)$p['erst']||$uid===pruefungPraxisErsteller($p));
     return ((int)$p['erst']===$uid&&in_array($p['status'],['bereit','laufend','abgegeben'],true))
         ||((int)$p['zweit']===$uid&&$p['status']==='erstkorrigiert');
 }
