@@ -20,3 +20,11 @@ assert.equal(lib.publicDocument('').length,0);
 const long=Array.from({length:10},(_,i)=>'Satz '+i+' enthält eine ausführliche Regelung für den fiktiven Polizeidienst.').join(' ');
 const paragraphs=Array.from(lib.publicParagraphs(long));assert.ok(paragraphs.length>1);assert.equal(paragraphs.join(' '),long);
 console.log('PASS: chapter grouping, preserved markers and text, soft line breaks, nested clauses, stable links and search.');
+
+const external=lib.publicExternalDocument('Inhaltsübersicht\n\n§1 Geltungsbereich\n§2 Ausstattung\nAnlagen\n\n§1 Geltungsbereich\n\nErster echter Absatz.\n§2 Ausstattung\nZweiter echter Absatz.\nAnlage 1\n\nAnlage 1\n','dress');
+assert.deepEqual(Array.from(external,x=>x.id),['paragraf-1','paragraf-2','anlage-1']);
+assert.equal(external[0].blocks[0].text,'Erster echter Absatz.');
+assert.equal(external[2].annex,true);
+assert.equal(lib.publicExternalDocument('§1 A\nText\n§1 A\nWeiterer Text','laws').length,2);
+assert.equal(lib.publicExternalDocument('Inhaltsverzeichnis\n§1 A\nInhalt\n§1 A\nWeiterer Text','laws').length,3);
+console.log('PASS: external Docs table of contents, actual paragraphs, preserved duplicate headings and annex.');

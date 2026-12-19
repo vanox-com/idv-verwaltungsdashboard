@@ -137,3 +137,30 @@
 @media(max-width:370px){.pdv-public-version{font-size:9px;max-width:82px}.pdv-brand h1{font-size:15px}.pdv-brand img{width:35px}.pdv-appbar-inner{padding-left:12px;padding-right:12px}.pdv-public-page .pdv-public-shell{padding:0 12px}}
 @media(prefers-reduced-motion:reduce){.pdv-public-page *, .pdv-public-page *::before,.pdv-public-page *::after{scroll-behavior:auto!important;transition:none!important}}
 @media print{.pdv-public-page{--bg:#fff;--txt:#000;--body-text:#111;--acc:#183a64;--line:#ccc;background:white;color:black}.pdv-appbar{position:static;background:white}.pdv-view-controls,.pdv-public-sidebar,.pdv-mobile-menu,.pdv-public-copy,.pdv-public-footer{display:none!important}.pdv-public-reader{display:block}.pdv-public-document{width:100%;padding:0}.pdv-public-rulehead,.pdv-public-chapter{break-after:avoid}.pdv-public-rule{padding:16px 0}.pdv-clause{break-inside:avoid}.pdv-brand p,.pdv-public-version{color:#444}}
+
+/* Subtle photographic background matching the public training monitor.
+   The reading surface remains quiet, with a stronger veil behind text. */
+.pdv-public-page{position:relative;isolation:isolate}
+.pdv-public-page::before,.pdv-public-page::after{content:"";position:fixed;pointer-events:none}
+.pdv-public-page::before{inset:-26px;z-index:-2;background:url('/assets/idv-winter-einsatzteam-v2.jpg') 65% center/cover no-repeat,url('/assets/idv-einsatzbesprechung.webp') center/cover no-repeat;filter:blur(16px)}
+.pdv-public-page::after{inset:0;z-index:-1;background:linear-gradient(115deg,rgba(16,21,29,.83),rgba(16,21,29,.96) 47%,rgba(16,21,29,.92))}
+.pdv-public-page.pdv-light::after{background:linear-gradient(115deg,rgba(248,250,252,.91),rgba(248,250,252,.98) 47%,rgba(248,250,252,.95))}
+.pdv-source-toolbar{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:22px 0 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.pdv-source-info{min-width:0}
+.pdv-source-info h2{margin:0 0 4px;font-size:22px;font-weight:690;letter-spacing:-.03em}
+.pdv-source-status{margin:0;color:var(--mut);font-size:12px}
+.pdv-source-actions{display:flex;align-items:center;gap:9px;min-width:0;flex-wrap:wrap}
+.pdv-source-actions select{font:inherit;font-size:13px;font-weight:550;color:var(--txt);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 10px;max-width:min(440px,65vw);min-width:0}
+.pdv-public-page .pdv-source-anchor{display:inline-flex;align-items:center;gap:5px;color:var(--acc);border:1px solid var(--line);background:var(--surface);border-radius:8px;font-size:12px;font-weight:600;padding:8px 11px;text-decoration:none}
+.pdv-public-page .pdv-source-anchor:hover{border-color:var(--acc);background:var(--accent-soft)}
+.pdv-external-reader{min-width:0}
+.pdv-public-tabrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:10px 24px;padding-bottom:5px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.pdv-public-tabrow span:last-child{font-variant-numeric:tabular-nums;color:var(--acc);text-align:right}
+.pdv-annex{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.pdv-annex p{flex:1 1 100%;margin:0 0 6px;font-size:.92em;color:var(--mut)}
+.pdv-annex-frame{width:100%;height:min(78vh,850px);border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:8px}
+.pdv-public-page .pdv-public-tabs button{white-space:nowrap}
+@media(min-width:1051px) and (max-width:1250px){.pdv-public-page{--header-height:125px}.pdv-appbar-inner{flex-wrap:wrap;gap:10px 16px;padding-top:12px;padding-bottom:12px}.pdv-view-controls{width:100%;justify-content:space-between}}
+@media(max-width:760px){.pdv-public-page .pdv-public-tabs button{font-size:11px;padding:7px 7px}.pdv-public-tabs{min-width:0}.pdv-source-toolbar{padding:18px 0 12px}.pdv-source-actions{width:100%;gap:7px}.pdv-source-actions select{flex:1 1 100%;max-width:100%}.pdv-source-info h2{font-size:19px}.pdv-public-tabrow{gap:10px;font-size:.92em}.pdv-annex{padding:12px}}
+@media(max-width:460px){.pdv-view-controls{flex-wrap:wrap;gap:6px;justify-content:flex-end}.pdv-public-tabs{flex:1 1 100%;display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:1px}.pdv-public-page .pdv-public-tabs button{padding:7px 5px}.pdv-public-preferences{gap:6px}.pdv-public-page .pdv-public-pref{width:31px;height:29px;font-size:15px}}
+@media print{.pdv-public-page::before,.pdv-public-page::after,.pdv-source-actions,.pdv-annex-frame{display:none!important}.pdv-source-toolbar{padding:8px 0}.pdv-annex{background:white}}

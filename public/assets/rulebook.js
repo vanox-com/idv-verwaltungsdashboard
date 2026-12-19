@@ -53,6 +53,31 @@ function publicDocument(text){
  }
  return out;
 }
+
+// Google Docs text exports can contain a table of contents followed by the
+// same headings. Remove only an explicitly labelled, repeated TOC.
+function publicExternalDocument(text,kind){
+ const clean=publicLinebreaks(text).replace(/^\uFEFF/,'');let parts=sections(clean);
+ const toc=parts[0]?.text.match(/(?:^|\n)\s*Inhalts(?:übersicht|verzeichnis)\s*(?:\n|$)/i);
+ if(toc&&parts.length>2){
+  const first=normalize(parts[1].title);
+  const repeat=parts.findIndex((s,i)=>i>1&&normalize(s.title)===first);
+  if(repeat>1){
+   const initial=parts.slice(1,repeat),repeated=initial.every(s=>parts.slice(repeat).some(t=>normalize(t.title)===normalize(s.title)));
+   const justIndex=initial.every(s=>s.text.split('\n').slice(1).every(l=>!l.trim()||/^(?:Anlagen?|Seite\s+\d+|\d+)$/i.test(l.trim())));
+   if(repeated&&justIndex){const prefix=parts[0].text.slice(0,toc.index).trim();parts=parts.slice(repeat);if(prefix)parts.unshift({title:prefix.split('\n')[0],text:prefix})}
+  }
+ }
+ let source=parts.map(p=>p.text).join('\n'),annex='';
+ if(kind==='dress'){
+  const pos=source.search(/^[ \t]*Anlage\s+1[ \t]*$/mi);
+  if(pos>=0){annex=source.slice(pos);source=source.slice(0,pos)}
+ }
+ const result=publicDocument(source);
+ if(annex){const lines=annex.split('\n'),title=lines.shift().trim();const body=lines.filter(l=>normalize(l)!==normalize(title)).join('\n');result.push({id:'anlage-1',index:result.length,title,number:'',name:title,group:'Anlagen',blocks:publicBlocks(body),searchText:annex,annex:true})}
+ return result;
+}
+
 function publicParagraphs(text){
  if(text.length<420||typeof Intl.Segmenter!=='function')return [text];
  const segments=Array.from(new Intl.Segmenter('de',{granularity:'sentence'}).segment(text),s=>s.segment);
@@ -70,17 +95,17 @@ function publicHighlight(node,value,query){
  const ranges=[];for(const term of terms){let at=0;while((at=folded.indexOf(term,at))!==-1){ranges.push([positions[at],positions[at+term.length-1]+1]);at+=term.length}}
  ranges.sort((a,b)=>a[0]-b[0]);let cursor=0;for(let i=0;i<ranges.length;i++){let [start,end]=ranges[i];while(i+1<ranges.length&&ranges[i+1][0]<=end){end=Math.max(end,ranges[++i][1])}if(start>cursor)node.append(document.createTextNode(value.slice(cursor,start)));node.append(el('mark',value.slice(start,end)));cursor=end}if(cursor<value.length)node.append(document.createTextNode(value.slice(cursor)));
 }
-function continuousReader(host,text){
- host.replaceChildren();const all=publicDocument(text);if(!all.length){host.append(el('p','Noch keine PDV veröffentlicht.','pdv-public-empty'));return ()=>{}}
+function continuousReader(host,text,options={}){
+ host.replaceChildren();const all=options.kind?publicExternalDocument(text,options.kind):publicDocument(text);if(!all.length){host.append(el('p','Noch kein lesbarer Inhalt verfügbar.','pdv-public-empty'));return ()=>{}}
  const layout=el('div',null,'pdv-public-reader'),side=el('aside',null,'pdv-public-sidebar'),nav=el('nav',null,'pdv-public-toc'),status=el('div','','pdv-public-count');
- nav.setAttribute('aria-label','Inhaltsverzeichnis der Polizeidienstvorschrift');status.setAttribute('aria-live','polite');side.id='pdvInhalt';
- const controls=el('div',null,'pdv-public-search'),search=el('input');search.type='search';search.placeholder='Paragraph oder Stichwort';search.setAttribute('aria-label','PDV durchsuchen');
+ nav.setAttribute('aria-label','Inhaltsverzeichnis '+(options.title||'der Polizeidienstvorschrift'));status.setAttribute('aria-live','polite');side.id='pdvInhalt';
+ const controls=el('div',null,'pdv-public-search'),search=el('input');search.type='search';search.placeholder='Paragraph oder Stichwort';search.setAttribute('aria-label',options.kind?'Dokument durchsuchen':'PDV durchsuchen');
  const clear=btn('×',()=>{search.value='';draw();search.focus()},'pdv-public-clear');clear.setAttribute('aria-label','Suche zurücksetzen');
  controls.append(el('span','⌕','pdv-public-search-icon'),search,clear);
  const mobile=btn('Inhaltsverzeichnis',()=>setMenu(!layout.classList.contains('menu-open')),'pdv-mobile-menu');mobile.setAttribute('aria-controls',side.id);mobile.setAttribute('aria-expanded','false');
- const label=el('div',null,'pdv-public-sideheading');label.append(el('h2','Inhaltsverzeichnis'),el('span',all.length+' §','pdv-public-total'));
+ const label=el('div',null,'pdv-public-sideheading');label.append(el('h2','Inhaltsverzeichnis'),el('span',all.length+(options.kind?' Abs.':' §'),'pdv-public-total'));
  side.append(label,controls,status,nav);
- const body=el('article',null,'pdv-public-document');body.setAttribute('aria-label','Polizeidienstvorschrift');layout.append(mobile,side,body);host.append(layout);
+ const body=el('article',null,'pdv-public-document');body.setAttribute('aria-label',options.title||'Polizeidienstvorschrift');layout.append(mobile,side,body);host.append(layout);
  let timer=0,frame=0,active='',links=[],rules=[],focusTimer=0;
  const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  function setMenu(open){layout.classList.toggle('menu-open',open);mobile.setAttribute('aria-expanded',String(open));mobile.textContent=open?'Inhaltsverzeichnis schließen':'Inhaltsverzeichnis'}
@@ -91,7 +116,7 @@ function continuousReader(host,text){
  function onHash(){if(search.value){search.value='';draw()}const item=hashTarget();if(item)moveTo(item,false)}
  function onKey(e){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(window.innerWidth<=760)setMenu(true);search.focus()}else if(e.key==='Escape'&&layout.classList.contains('menu-open')){setMenu(false);mobile.focus()}}
  function draw(){
-  const q=search.value.trim(),matches=all.filter(s=>publicMatches(s.searchText,q));nav.replaceChildren();body.replaceChildren();links=[];rules=[];active='';let lastGroup=null,groupNav=null;
+  const q=search.value.trim(),exact=normalize(q).match(/^§\d+[a-z]?$/i),hits=exact?all.filter(s=>normalize(s.number)===exact[0]):[],matches=hits.length?hits:all.filter(s=>publicMatches(s.searchText,q));nav.replaceChildren();body.replaceChildren();links=[];rules=[];active='';let lastGroup=null,groupNav=null;
   status.textContent=q?matches.length+' von '+all.length+' Abschnitten':'';
   clear.hidden=!q;
   if(!matches.length){const empty=el('div',null,'pdv-public-empty');empty.append(el('h2','Keine Treffer'),el('p','Versuche einen anderen Suchbegriff oder eine Paragraphennummer.'),btn('Suche zurücksetzen',()=>{search.value='';draw();search.focus()},'pdv-public-reset'));body.append(empty);return}
@@ -104,7 +129,10 @@ function continuousReader(host,text){
    const contents=el('div',null,'pdv-public-clauses');
    for(const block of s.blocks){const p=el('div',null,'pdv-clause '+block.kind+(block.space?' has-space':''));p.style.setProperty('--depth',block.depth);p.dataset.depth=String(block.depth);
     if(block.marker){const marker=el('span',null,'pdv-clause-marker');publicHighlight(marker,block.marker,q);p.append(marker)}
-    const paragraphs=el('div',null,'pdv-clause-paragraphs');for(const part of publicParagraphs(block.text)){const paragraph=el('p',null,'pdv-clause-text');publicHighlight(paragraph,part,q);paragraphs.append(paragraph)}p.append(paragraphs);contents.append(p)}
+    const paragraphs=el('div',null,'pdv-clause-paragraphs');const cells=options.kind?block.text.split(/\t+/).map(v=>v.trim()).filter(Boolean):[];
+    if(cells.length===2){paragraphs.classList.add('pdv-public-tabrow');for(const cell of cells){const value=el('span');publicHighlight(value,cell,q);paragraphs.append(value)}}
+    else for(const part of publicParagraphs(block.text)){const paragraph=el('p',null,'pdv-clause-text');publicHighlight(paragraph,part,q);paragraphs.append(paragraph)}p.append(paragraphs);contents.append(p)}
+   if(s.annex&&options.url){const original=el('div',null,'pdv-annex');original.append(el('p','Die Abbildungen der Anlage sind im Google-Docs-Original enthalten.'));const show=btn('Anlage im Original ansehen',()=>{if(original.querySelector('iframe')){original.querySelector('iframe').remove();show.textContent='Anlage im Original ansehen';return}const frame=el('iframe',null,'pdv-annex-frame');frame.src=options.url.replace(/\/edit$/,'/preview');frame.title='Originaldokument mit Abbildungen';frame.loading='lazy';frame.referrerPolicy='no-referrer';original.append(frame);show.textContent='Originalansicht schließen'},'pdv-public-reset');const originalLink=el('a','In Google Docs öffnen ↗','pdv-source-anchor');originalLink.href=options.url;originalLink.target='_blank';originalLink.rel='noopener noreferrer';original.append(show,originalLink);contents.append(original)}
    rule.append(contents);body.append(rule);rules.push(rule);
    const a=el('a',null,'pdv-public-navlink');a.href='#'+s.id;a.dataset.id=s.id;a.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();moveTo(rule)};const label=el('span',null,'pdv-public-navlabel');
    if(s.number){const n=el('span',null,'pdv-public-navnum');publicHighlight(n,s.number,q);label.append(n)}
@@ -254,23 +282,66 @@ async function publicOpen(host){
  try{
   const header=document.querySelector('.pdv-appbar');
   if(header&&typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>document.body.style.setProperty('--header-measured',header.offsetHeight+'px'));observer.observe(header)}
-  const d=await publicGet('/api/pdv-public');if(version)version.textContent=d.version?'Version '+d.version+' · '+stamp(d.date):'Keine veröffentlichte Fassung';
+  const d=await publicGet('/api/pdv-public');
+  const pdvVersionText=d.version?'Version '+d.version+' · '+stamp(d.date):'Keine veröffentlichte Fassung';if(version)version.textContent=pdvVersionText;
   host.replaceChildren();bar.replaceChildren();
-  const tabs=el('div',null,'pdv-public-tabs'),content=el('div',null,'pdv-public-view');host.append(content);let cleanup=()=>{},mode='read';
-  const read=btn('Dienstvorschrift',()=>switchView('read')),log=btn('Änderungen',()=>switchView('history'));
-  tabs.append(read,log);bar.append(tabs);
+  const tabs=el('div',null,'pdv-public-tabs'),content=el('div',null,'pdv-public-view');host.append(content);
+  let cleanup=()=>{},mode='read',generation=0,pollTimer=0,retryTimer=0;
+  const read=btn('Dienstvorschrift',()=>switchView('read')),laws=btn('Gesetze',()=>switchView('laws')),dress=btn('Kleiderordnung',()=>switchView('dress')),log=btn('Änderungen',()=>switchView('history'));
+  tabs.append(read,laws,dress,log);bar.append(tabs);
   const preferences=el('div',null,'pdv-public-preferences'),size=btn('Aa',()=>{const large=document.body.classList.toggle('pdv-large-type');size.setAttribute('aria-pressed',String(large));try{localStorage.setItem('pdv-font',large?'large':'normal')}catch{}},'pdv-public-pref');
   size.title='Schriftgröße umschalten';size.setAttribute('aria-label','Größere Schrift');size.setAttribute('aria-pressed',String(document.body.classList.contains('pdv-large-type')));
   const theme=btn('',()=>{const light=document.body.classList.toggle('pdv-light');updateTheme();try{localStorage.setItem('pdv-theme',light?'light':'dark')}catch{}},'pdv-public-pref');
   function updateTheme(){const light=document.body.classList.contains('pdv-light');theme.textContent=light?'☾':'☀';theme.title=light?'Dunkles Design':'Helles Design';theme.setAttribute('aria-label',theme.title)}
   try{document.body.classList.toggle('pdv-light',localStorage.getItem('pdv-theme')==='light');document.body.classList.toggle('pdv-large-type',localStorage.getItem('pdv-font')==='large')}catch{}size.setAttribute('aria-pressed',String(document.body.classList.contains('pdv-large-type')));updateTheme();
   preferences.append(size,theme);bar.append(preferences);
-  function switchView(next,initial=false){if(!initial&&mode===next)return;mode=next;cleanup();cleanup=()=>{};for(const [button,on] of [[read,next==='read'],[log,next==='history']])button.setAttribute('aria-pressed',String(on));content.classList.toggle('pdv-public-history',next==='history');
-   if(next==='read'){cleanup=continuousReader(content,d.text);if(!initial&&!location.hash)window.scrollTo({top:0,behavior:'auto'})}
-   else{showHistory(content,d.history||{});window.scrollTo({top:0,behavior:'auto'})}
+  const modeNames={read:'',laws:'gesetze',dress:'kleiderordnung',history:'aenderungen'};
+  function modeUrl(next,key,keepHash=false){const url=new URL(location.href);if(modeNames[next])url.searchParams.set('ansicht',modeNames[next]);else url.searchParams.delete('ansicht');if(next==='laws'&&key)url.searchParams.set('gesetz',key);else url.searchParams.delete('gesetz');if(!keepHash)url.hash='';history.replaceState(null,'',url)}
+  function showExternal(kind,token){
+   const toolbar=el('div',null,'pdv-source-toolbar'),info=el('div',null,'pdv-source-info'),label=el('h2',kind==='laws'?'Gesetze':'Kleiderordnung'),checked=el('p','Google-Docs-Quellen werden geprüft …','pdv-source-status');
+   info.append(label,checked);const actions=el('div',null,'pdv-source-actions'),picker=el('select');picker.setAttribute('aria-label','Gesetz auswählen');picker.hidden=true;
+   const source=el('a','Google Docs ↗','pdv-source-anchor');source.target='_blank';source.rel='noopener noreferrer';source.hidden=true;
+   const refresh=btn('↻',()=>load(false),'pdv-public-pref');refresh.title='Quellenstand prüfen';refresh.setAttribute('aria-label','Quellenstand prüfen');actions.append(picker,source,refresh);toolbar.append(info,actions);
+   const area=el('div',null,'pdv-external-reader');content.replaceChildren(toolbar,area);area.append(el('div','Dokumente werden geladen …','pdv-public-empty'));
+   const fallbackDress='https://docs.google.com/document/d/10Ul82vEedywvf0Vx9yw8keLmTTQBsyXPHEJwQGO3N-c/edit?tab=t.0';
+   let docs=[],selected=new URL(location.href).searchParams.get('gesetz')||'',rendered=null,loading=false,attempts=0;
+   function renderDoc(keepHash,force=false){
+    const doc=docs.find(x=>x.key===selected)||docs[0];if(!doc)return;
+    const previously=rendered;selected=doc.key;picker.value=selected;source.href=doc.url;source.hidden=false;
+    modeUrl(kind,selected,keepHash);if(!force&&previously&&previously.key===doc.key&&previously.text===doc.text)return;
+    cleanup();rendered=doc;const scroll=window.scrollY;cleanup=continuousReader(area,doc.text,{kind,title:doc.title,url:doc.url});
+    if(previously&&previously.key===doc.key&&!location.hash)window.scrollTo({top:scroll,behavior:'auto'});else if(!keepHash)window.scrollTo({top:0,behavior:'auto'});
+   }
+   picker.onchange=()=>{selected=picker.value;renderDoc(false,true)};
+   function empty(message){cleanup();cleanup=()=>{};rendered=null;area.replaceChildren(el('div',message,'pdv-public-empty'));picker.hidden=true;if(kind==='dress'){source.href=fallbackDress;source.hidden=false}else source.hidden=true}
+   async function load(initial){
+    if(loading||generation!==token)return;loading=true;refresh.disabled=true;
+    try{
+     const payload=await publicGet('/api/pdv-public/documents/'+kind);if(generation!==token)return;
+     if(payload.status==='refreshing'){checked.textContent='Quellenprüfung läuft …';if(attempts++<4)retryTimer=setTimeout(()=>load(initial),4000);return}
+     attempts=0;docs=Array.isArray(payload.documents)?payload.documents:[];
+     checked.textContent=(payload.checkedAt?'Google Docs geprüft: '+stamp(payload.checkedAt):'Google Docs')+(payload.unavailable?' · '+payload.unavailable+' nicht öffentlich abrufbar':'');
+     if(version)version.textContent=kind==='laws'?'Gesetze · Google Docs':'Kleiderordnung · Google Docs';
+     const pickerValue=selected;picker.replaceChildren();for(const doc of docs){const opt=el('option',doc.title);opt.value=doc.key;picker.append(opt)}picker.hidden=kind!=='laws'||!docs.length;
+     if(!docs.length){empty(kind==='laws'?(payload.configured?'Keine Gesetzesquelle ist derzeit öffentlich abrufbar.':'Im Verwaltungs-Tool sind noch keine Google-Docs-Gesetze hinterlegt.'):'Die Kleiderordnung konnte nicht anonym aus Google Docs geladen werden. Das Original ist weiterhin erreichbar.');return}
+     const exists=docs.some(x=>x.key===pickerValue);selected=exists?pickerValue:docs[0].key;renderDoc(initial||!!rendered&&rendered.key===selected);
+    }catch(err){if(generation!==token)return;checked.textContent='Quellenprüfung derzeit nicht erreichbar';if(!rendered)empty('Die Dokumente konnten nicht geladen werden. Bitte erneut versuchen.')}
+    finally{if(generation===token){loading=false;refresh.disabled=false}}
+   }
+   void load(true);pollTimer=setInterval(()=>{if(!document.hidden)void load(false)},90000);
   }
-  switchView('read',true);
+  function switchView(next,initial=false){
+   if(!initial&&mode===next)return;mode=next;generation++;clearInterval(pollTimer);clearTimeout(retryTimer);cleanup();cleanup=()=>{};
+   for(const [button,on] of [[read,next==='read'],[laws,next==='laws'],[dress,next==='dress'],[log,next==='history']])button.setAttribute('aria-pressed',String(on));
+   content.classList.toggle('pdv-public-history',next==='history');
+   if(!initial)modeUrl(next,null);if(version)version.textContent=next==='read'||next==='history'?pdvVersionText:'Google Docs';
+   if(next==='read'){cleanup=continuousReader(content,d.text);if(!initial)window.scrollTo({top:0,behavior:'auto'})}
+   else if(next==='history'){showHistory(content,d.history||{});window.scrollTo({top:0,behavior:'auto'})}
+   else{showExternal(next,generation);if(!initial)window.scrollTo({top:0,behavior:'auto'})}
+  }
+  const requested=new URL(location.href).searchParams.get('ansicht');
+  switchView(Object.keys(modeNames).find(k=>modeNames[k]===requested)||'read',true);
  }catch(err){host.replaceChildren(el('p',err.message,'pdv-public-empty'),btn('Erneut versuchen',()=>publicOpen(host),'pdv-public-reset'))}
 }
-window.IDVRulebook={open,publicOpen,sections,diffLines,publicDocument,publicBlocks,publicMatches,publicParagraphs};
+window.IDVRulebook={open,publicOpen,sections,diffLines,publicDocument,publicBlocks,publicMatches,publicParagraphs,publicExternalDocument};
 })();

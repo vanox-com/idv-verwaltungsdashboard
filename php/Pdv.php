@@ -48,12 +48,62 @@ function pdvHistory(int $page,bool $public=false): array {
         if(!$public)$item['author']=$v['author'];$out[]=$item;
     }return ['entries'=>$out,'page'=>$page,'hasMore'=>$start>10];
 }
+
+/* Public document shelf. Only successful anonymous Google exports may cross
+ * this boundary; never expose text stored in the administration registry. */
+const PDV_DRESS_URL='https://docs.google.com/document/d/10Ul82vEedywvf0Vx9yw8keLmTTQBsyXPHEJwQGO3N-c/edit?tab=t.0';
+const PDV_PUBLIC_DOC_TTL=180;
+function pdvPublicCandidates(string $kind,array $registry): array {
+    $items=$kind==='dress'?[['title'=>'Hessische Polizei-Dienstkleidungsverwaltungsvorschrift (HesPolDkVV)','url'=>PDV_DRESS_URL]]:($registry['sources']??[]);
+    $out=[];$seen=[];
+    foreach($items as $item){
+        if(!is_array($item)||!preg_match('#^https://docs\.google\.com/document/d/([A-Za-z0-9_-]+)(?:[/?].*)?$#D',(string)($item['url']??''),$m))continue;
+        $id=$m[1];if(isset($seen[$id])||($kind==='laws'&&str_contains(PDV_DRESS_URL,'/d/'.$id.'/')))continue;
+        $seen[$id]=true;
+        $out[]=['title'=>(string)($item['title']??'Gesetz'),'url'=>'https://docs.google.com/document/d/'.$id.'/edit','key'=>substr(hash('sha256',$id),0,20)];
+    }
+    return $out;
+}
+function pdvPublicDocPayload(array $items,array $download,int $checked): array {
+    $documents=[];
+    foreach($items as $i=>$item){
+        $text=$download['texts'][$i]??null;
+        if(!is_string($text)||trim($text)==='')continue;
+        $documents[]=$item+['text'=>$text,'checkedAt'=>gmdate('c',$checked)];
+    }
+    return ['documents'=>$documents,'checkedAt'=>gmdate('c',$checked),'unavailable'=>count($items)-count($documents),'configured'=>count($items),'status'=>'checked'];
+}
+function pdvPublicDocs(string $kind): array {
+    $key='idv_pdv_public_docs_v2_'.$kind;$lock='idv_pdv_docs_public_'.$kind;
+    $items=pdvPublicCandidates($kind,$kind==='laws'?pdvLaws():[]);
+    $fingerprint=hash('sha256',pdvJson($items));$now=time();
+    $cached=pdvOption($key);
+    $valid=fn($v)=>is_array($v)&&($v['fingerprint']??'')===$fingerprint&&is_int($v['checked']??null)&&$v['checked']>=$now-PDV_PUBLIC_DOC_TTL;
+    if($valid($cached))return $cached['payload'];
+    if(!$items)return pdvPublicDocPayload([],[],time());
+    $got=sql('SELECT GET_LOCK(?,0) AS ok',[$lock]);
+    if((int)($got[0]['ok']??0)!==1)return ['documents'=>[],'status'=>'refreshing','checkedAt'=>null,'unavailable'=>0,'configured'=>count($items)];
+    try {
+        $cached=pdvOption($key);
+        if($valid($cached))return $cached['payload'];
+        $download=pdvGoogleBatch($items);
+        // Registry changes during a download must not publish the old list.
+        if($kind==='laws'&&hash('sha256',pdvJson(pdvPublicCandidates($kind,pdvLaws())))!==$fingerprint)
+            return ['documents'=>[],'status'=>'refreshing','checkedAt'=>null,'unavailable'=>0,'configured'=>count($items)];
+        $checked=time();$payload=pdvPublicDocPayload($items,$download,$checked);
+        pdvSet($key,['fingerprint'=>$fingerprint,'checked'=>$checked,'payload'=>$payload]);
+        return $payload;
+    }finally{sql('SELECT RELEASE_LOCK(?)',[$lock]);}
+}
+
 function pdvPublic(string $method,string $uri): never {
     if($method!=='GET')fail(405,'Nicht erlaubt');
     if($uri==='/api/pdv-public'){
         $v=pdvCurrent();
         respond(200,['version'=>$v['version'],'text'=>$v['text'],'date'=>$v['date'],'history'=>pdvHistory(1,true)]);
     }
+    if($uri==='/api/pdv-public/documents/laws')respond(200,pdvPublicDocs('laws'));
+    if($uri==='/api/pdv-public/documents/dress')respond(200,pdvPublicDocs('dress'));
     if($uri==='/api/pdv-public/history')respond(200,pdvHistory(max(1,min(1000,(int)($_GET['page']??1))),true));
     if(preg_match('#^/api/pdv-public/history/([1-9][0-9]{0,8})$#D',$uri,$m)){
         if((int)$m[1]>(int)(pdvOption(PDV_CURRENT)['version']??0))fail(404,'Version nicht gefunden.');

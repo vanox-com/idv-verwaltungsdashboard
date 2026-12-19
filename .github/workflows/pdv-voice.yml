@@ -8,6 +8,7 @@ on:
       - 'public/pdv.html'
       - 'public/assets/pdv-public.css'
       - 'scripts/test-pdv-public-reader.cjs'
+      - 'scripts/test-pdv-public-docs.php'
       - 'scripts/test-pdv-voice-retrieval.php'
       - 'scripts/test-partner-voice.cjs'
       - '.github/workflows/pdv-voice.yml'
@@ -23,5 +24,5 @@ jobs:
         with:
           php-version: '8.2'
           extensions: mbstring
-      - run: php -l php/Pdv.php && php -l php/PdvVoice.php && php scripts/test-pdv-voice-retrieval.php
+      - run: php -l php/Pdv.php && php -l php/PdvVoice.php && php scripts/test-pdv-voice-retrieval.php && php scripts/test-pdv-public-docs.php
       - run: node --check public/assets/rulebook.js && node --check public/assets/partner-voice.js && node scripts/test-panel-activity-rulebook.cjs && node scripts/test-partner-voice.cjs && node scripts/test-pdv-public-reader.cjs
