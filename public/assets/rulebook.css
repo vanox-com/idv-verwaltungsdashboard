@@ -88,3 +88,12 @@ html[data-panel-motion=off] .partner-avatar,html[data-panel-motion=off] .partner
 .partner-dictation-status{font-size:11px;line-height:1.35;color:var(--mut);min-height:1.35em;padding-inline:5px}
 @keyframes partner-mic-pulse{50%{box-shadow:0 0 0 4px #e66a6a25}}
 @media(prefers-reduced-motion:reduce){.partner-input-row .partner-mic{transition:none;animation:none!important}}
+
+/* Local model setup and clear search-only fallback. */
+.partner-setup-steps{display:grid;gap:12px;padding-left:22px;margin:0;font-size:13px;line-height:1.55}
+.partner-setup-code{padding:10px 12px;border:1px solid var(--rb-line);border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--rb-subtle);font-size:12px;color:var(--txt);user-select:all;margin:7px 0 0}
+.partner-connection-status{padding:10px 12px;border:1px solid var(--rb-line);border-radius:9px;background:var(--rb-subtle)}
+.partner-local-warning{padding:13px 15px;border:1px solid #d5a35b66;border-left:3px solid #d5a35b;border-radius:10px;margin-bottom:12px;background:#d5a35b10}
+.partner-local-warning p{line-height:1.6;margin:6px 0 10px}
+.partner-source-link{display:block;color:var(--rb-accent);margin:10px 0 3px;text-decoration:underline}
+.partner-reply{font-size:15px;line-height:1.75}

@@ -53,4 +53,9 @@ check(str_contains(pdvPartnerReply($allowed,'guenther',$other,[],$allowed),'Vora
 check(!str_contains(pdvPartnerReply('Darf ich das?','leonie',$other,[],'Darf ich das?'),'zulässig'),'no verdict without substantive evidence');
 check(!str_contains(pdvPartnerReply('Was ist das?','guenther',[],[],'Was ist das?'),'§'),'no invented citations');
 check(pdvVoiceText(['reply'=>$reply,'related'=>$related,'hint'=>'alt'])===$reply,'voice speaks only the conversational reply');
+$modelEvidence=pdvPartnerModelEvidence($hits,[['title'=>'Dienstwaffen','text'=>'Dienstwaffen und Ausrüstung sind zu prüfen.']],$docs,$observed);
+check(count($modelEvidence)>=2,'model evidence includes rule and learning material');
+check($modelEvidence[0]['kind']==='rule'&&isset($modelEvidence[0]['id'],$modelEvidence[0]['text']),'verbatim model evidence with source ID');
+check(count(pdvPartnerModelEvidence($hits,[],$docs,'Darf ich das?'))===0,'no unrelated evidence for generic questions');
+check(str_contains(pdvPartnerSearchQuestion('Welche Strafe?',['Dienstwaffe weitergeben']),'Dienstwaffe'),'context for short penalty follow-up');
 echo "PASS: RP retrieval, original-source verification, signed speech, WAV and WebSocket framing.\n";

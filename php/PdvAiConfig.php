@@ -26,7 +26,7 @@ function pdvAiConnection(): array {
     return ['provider'=>'Lokal','model'=>'Regelwerk & Wissensspeicher','key'=>'','url'=>''];
 }
 function pdvAiStatus(array $u): array {
-    return ['provider'=>'Lokal','model'=>'Regelwerk & Wissensspeicher','ready'=>true,'admin'=>($u['rolle']??'')==='Administrator','openai'=>false,'zeroCost'=>true];
+    return ['provider'=>'Lokal','model'=>'Ollama auf dem eigenen PC','ready'=>false,'admin'=>($u['rolle']??'')==='Administrator','openai'=>false,'zeroCost'=>true,'localModel'=>true];
 }
 function pdvAiProviderError(string $provider,int $code,$raw): never {fail(403,'Externe KI-Anbieter sind im Null-Kosten-Modus gesperrt.');}
 function pdvAiRequest(array $connection,array $payload): array {

@@ -303,7 +303,7 @@ function pdvPartnerSmallTalk(string $question,string $persona): ?string {
     return null;
 }
 function pdvPartnerSearchQuestion(string $question,array $context): string {
-    if(!preg_match('/^(?:und\b|also\b|was (?:jetzt|dann|ist damit)\b|wieso\b|warum\b|wie genau\b|(?:darf|kann|muss|soll) (?:ich|er|sie|man|wir|der) (?:das|es|ihn|sie|dann|auch|noch)\b|(?:ist|war|wäre) das\b|welcher paragraf\b)/iu',trim($question)))return $question;
+    if(!preg_match('/^(?:und\b|also\b|was (?:jetzt|dann|ist damit)\b|wieso\b|warum\b|wie genau\b|(?:darf|kann|muss|soll) (?:ich|er|sie|man|wir|der) (?:das|es|ihn|sie|dann|auch|noch)\b|(?:ist|war|wäre) das\b|welcher paragraf\b|(?:welche|welcher|welches) (?:strafe|sanktion|maßnahme|absatz|paragraf)\b|was droht\b|wie viel\b|bis wann\b)/iu',trim($question)))return $question;
     $prior=[];foreach(array_slice($context,-2) as $item)if(is_string($item)&&pdvPartnerSmallTalk($item,'guenther')===null)$prior[]=$item;
     return trim(implode(' ',$prior).' '.$question);
 }
@@ -416,23 +416,55 @@ function pdvPartnerReply(string $question,string $persona,array $related,array $
     return $l?'Hm, da bin ich mir gerade nicht sicher. Was genau ist passiert? Erzähl mir noch ein bisschen mehr, dann schauen wir gemeinsam nach.':'Puh, da möchte ich dir keinen Schmarrn erzählen. Was ist denn genau passiert? Gib mir noch ein bisschen Kontext.';
 }
 
+// Model inputs are retrieved server-side from the authorized RP corpus. The
+// browser sends these to its own loopback model, never to an external provider.
+function pdvPartnerModelEvidence(array $hits,array $training,array $docs,string $search): array {
+    $urls=[];foreach($docs as $d)$urls[$d['title']]=(string)($d['url']??'');
+    $ranked=[];foreach($hits as $h){
+        $score=pdvPartnerMatchScore($h['text'],$search);
+        $explicit=pdvPartnerExplicitSection($h['section'],$search);
+        if($score<3&&!$explicit)continue;
+        $h['rank']=$score+($explicit?40:0);$ranked[]=$h;
+    }
+    usort($ranked,fn($a,$b)=>$b['rank']<=>$a['rank']);
+    $out=[];$chars=0;$seen=[];
+    // Reserve room for multiple documents and sections rather than one long hit.
+    foreach($ranked as $h){
+        $key=$h['document']."|".$h['section'];$len=mb_strlen($h['text']);
+        if(count($out)>=10||$chars+$len>16500||($seen[$key]??0)>=2)continue;
+        $seen[$key]=($seen[$key]??0)+1;$chars+=$len;
+        $out[]=['id'=>$h['id'],'kind'=>'rule','document'=>$h['document'],'section'=>$h['section'],'text'=>$h['text'],'url'=>$urls[$h['document']]??''];
+    }
+    foreach(array_slice($training,0,3) as $i=>$t){
+        $txt=mb_substr((string)($t['text']??''),0,1400);
+        if($txt===''||pdvPartnerMatchScore($txt.' '.($t['title']??''),$search)<3)continue;
+        $out[]=['id'=>'T'.($i+1),'kind'=>'training','document'=>(string)($t['title']??'Ausbildungswissen'),'section'=>'Lernhinweis (keine Rechtsgrundlage)','text'=>$txt,'url'=>''];
+    }
+    return $out;
+}
+
 function pdvAsk(array $u): never {
     $b=body();$q=pdvText($b['question']??null,5000);
     if(mb_strlen($q)<2)fail(400,'Bitte eine Nachricht eingeben.');
     $v=pdvCurrent();$docs=[];
-    if($v['version']>0)$docs[]=['title'=>'PDV · Version '.$v['version'],'text'=>$v['text']];
+    if($v['version']>0)$docs[]=['title'=>'PDV · Version '.$v['version'],'text'=>$v['text'],'url'=>'/pdv.html'];
     $registry=pdvLaws();$laws=$registry['sources'];$fresh=pdvAiSnapshot($registry);$texts=$fresh['texts']??[];
-    foreach($laws as $i=>$s)$docs[]=['title'=>$s['title'],'text'=>$texts[$i]??$s['text']];
+    foreach($laws as $i=>$s)$docs[]=['title'=>$s['title'],'text'=>$texts[$i]??$s['text'],'url'=>$s['url']??''];
     $freshness=count($texts).' von '.count($laws).' Gesetzesquellen aus der letzten Google-Docs-Prüfung. '.($fresh?'Prüfzeit: '.gmdate('c',$fresh['checked']).'.':'Noch keine aktuelle Prüfung; gespeicherte Gesetzesfassungen werden verwendet.');
     $stored=[];foreach($laws as $i=>$s)if(!isset($texts[$i]))$stored[]=$s['title'];
     if($stored)$freshness.=' Gespeicherter Stand: '.implode(', ',$stored).'.';
     $persona=($b['persona']??'')==='leonie'?'leonie':'guenther';
     $context=[];if(is_array($b['context']??null))foreach(array_slice($b['context'],-3) as $item){if(is_string($item)&&mb_check_encoding($item,'UTF-8'))$context[]=mb_substr($item,0,800);}
     $search=pdvPartnerSearchQuestion($q,$context);
-    $training=[];$related=[];
+    $training=[];$related=[];$sources=[];
     if(pdvPartnerSmallTalk($q,$persona)===null){
         require_once __DIR__.'/ExamLearning.php';try{$training=examLearningPartner($search);}catch(\Throwable $e){error_log('IDV partner learning unavailable');}
         $sources=$docs?pdvEvidence($search,$docs):[];$related=pdvPartnerRankRelated(pdvRelatedSources($sources),$search);
+    }
+    if(($b['mode']??'')==='local-model'){
+        $evidence=pdvPartnerModelEvidence($sources,$training,$docs,$search);
+        // No canned answer is returned in model mode. The local model composes it.
+        respond(200,['version'=>$v['version'],'sources'=>count($docs),'freshness'=>$freshness,'evidence'=>$evidence]);
     }
     $reply=pdvPartnerReply($q,$persona,$related,$training,$search);
     $result=['points'=>[],'reply'=>$reply,'hint'=>$reply,'version'=>$v['version'],'sources'=>count($docs),'freshness'=>$freshness,'provider'=>'Lokal','model'=>'Regelwerk & Wissensspeicher','training'=>$training,'related'=>$related];
