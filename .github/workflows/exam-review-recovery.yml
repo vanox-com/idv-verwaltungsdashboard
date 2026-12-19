@@ -1,0 +1,24 @@
+name: Prüfungskorrektur und Prüferwechsel
+on:
+  push:
+    paths:
+      - 'php/Pruefungen.php'
+      - 'public/assets/pruefungen-korrektur.js'
+      - 'public/assets/pruefungszentrum.js'
+      - 'scripts/test-exam-review-recovery.php'
+      - 'scripts/test-exam-review-flow.cjs'
+      - '.github/workflows/exam-review-recovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring
+      - run: php -l php/Pruefungen.php && php scripts/test-exam-review-recovery.php
+      - run: node --check public/assets/pruefungen-korrektur.js && node --check public/assets/pruefungszentrum.js && node scripts/test-exam-review-flow.cjs

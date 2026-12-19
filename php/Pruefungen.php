@@ -208,8 +208,9 @@ function pruefungRueckgabeZuteilung(array $p,int $returner): array {
     return ['erst'=>pruefungErstBearbeiter($p),'zweit'=>$returner];
 }
 /** Return to the current first reviewer when already reopened, otherwise to the actual first reviewer. */
-function pruefungLeitungRueckgabeZiel(array $p): int {
-    return ($p['status']??'')==='abgegeben'?(int)$p['erst']:pruefungErstBearbeiter($p);
+function pruefungLeitungRueckgabeZiel(array $p,?callable $eligible=null): int {
+    if($eligible===null)return ($p['status']??'')==='abgegeben'?(int)$p['erst']:pruefungErstBearbeiter($p);
+    return pruefungRueckgabePlan($p,0,$eligible,true)['erst']??0;
 }
 function pruefungLeitungAenderungen(array $vorher,array $nachher): array {
     $out=[];
@@ -230,11 +231,83 @@ function pruefungAccess(array $p,array $u): void {
     if(!pruefungSichtbar($p,(int)$u['id'],pruefungVerwaltung($u)))fail(403,'Kein Zugriff auf diese Prüfung.');
 }
 function pruefungReviewer(int $id): bool {
+    if($id<1)return false;
     $r=sql("SELECT id,rolle,dienstnummer,gesperrt,muss_passwort_aendern FROM users WHERE id=? AND gesperrt=0 AND muss_passwort_aendern=0",[$id]);
     if(!$r||!hasPanelLoginRole($r[0]['rolle']))return false;
     if($r[0]['rolle']==='Ausbilder'&&!sql('SELECT 1 FROM ausbildung_ausbilder WHERE user_id=? AND aktiv=1',[$id]))return false;
     return (int)(rights($r[0])['ausbildung']??0)>=1;
 }
+/** A temporary password reset or lock alone does not count as a revoked reviewer. */
+function pruefungReviewerEntzogen(int $id): bool {
+    if($id<1)return true;
+    $row=sql('SELECT id,rolle,dienstnummer,gesperrt,muss_passwort_aendern FROM users WHERE id=?',[$id])[0]??null;
+    if(!$row||!hasPanelLoginRole($row['rolle']))return true;
+    if($row['rolle']==='Ausbilder'&&!sql('SELECT 1 FROM ausbildung_ausbilder WHERE user_id=? AND aktiv=1',[$id]))return true;
+    if(function_exists(__NAMESPACE__.'\\ausbildungsZugangArchiviert')&&ausbildungsZugangArchiviert((string)$row['dienstnummer']))return true;
+    return (int)(rights($row)['ausbildung']??0)<1;
+}
+/** Only interrupted second reviews with a revoked first reviewer are automatically returned.
+ * Preserve every answer, score, comment and the historic first actor. Do not select a new second reviewer.
+ */
+function pruefungOrphanPlan(array $p,callable $revoked,callable $eligible): ?array {
+    if(($p['status']??'')!=='erstkorrigiert'||!in_array($p['art']??'',['pm','pk','dgl'],true))return null;
+    $first=(int)$p['erst'];$actual=pruefungErstBearbeiter($p);$second=(int)$p['zweit'];
+    if($second<1||$second===$actual||$second===$first||!$eligible($second)||!$revoked($first)||!$revoked($actual))return null;
+    return ['erst'=>$second,'zweit'=>0,'status'=>'abgegeben'];
+}
+function pruefungRecoverOrphans(int $uid,bool $leitung,?int $id=null): void {
+    if($uid<1)return;
+    $where=" WHERE p.status='erstkorrigiert' AND v.art IN ('pm','pk','dgl') AND p.zweit>0";
+    $params=[];
+    if(!$leitung){$where.=' AND p.zweit=?';$params[]=$uid;}
+    if($id!==null){$where.=' AND p.id=?';$params[]=$id;}
+    $rows=sql('SELECT p.id,p.erst,p.zweit,p.status,p.revision,p.protokoll,v.art FROM ausbildung_pruefungen p JOIN ausbildung_pruefung_vorlagen v ON v.id=p.vorlage_id'.$where,$params);
+    $revoked=[];$eligible=[];
+    $isRevoked=static function(int $id)use(&$revoked): bool {return $revoked[$id]??=pruefungReviewerEntzogen($id);};
+    $isEligible=static function(int $id)use(&$eligible): bool {return $eligible[$id]??=pruefungReviewer($id);};
+    foreach($rows as $p){
+        $next=pruefungOrphanPlan($p,$isRevoked,$isEligible);
+        if(!$next)continue;
+        $h=pruefungHistorie($p,'pruefer_automatisch',null,'Erstprüferzugang entzogen. Der bisherige Zweitprüfer übernimmt die Erstkorrektur. Neuer Zweitprüfer bei Übergabe auszuwählen.');
+        $i=count($h)-1;$h[$i]['zurueck']=true;
+        $h[$i]['prueferVorher']=['erst'=>(int)$p['erst'],'zweit'=>(int)$p['zweit'],'status'=>$p['status']];
+        $h[$i]['prueferNachher']=$next;
+        // Revision guard: never overwrite a concurrently edited or already recovered attempt.
+        sql("UPDATE ausbildung_pruefungen SET erst=?,zweit=0,status='abgegeben',revision=revision+1,protokoll=? WHERE id=? AND revision=? AND status='erstkorrigiert' AND erst=? AND zweit=?",
+            [$next['erst'],pruefungJson($h),(int)$p['id'],(int)$p['revision'],(int)$p['erst'],(int)$p['zweit']]);
+    }
+}
+/** A returned first-stage attempt may have no second assigned yet. */
+function pruefungZuteilungPlan(array $p,$first,$second,callable $eligible): array {
+    $oldFirst=(int)$p['erst'];$oldSecond=(int)$p['zweit'];$status=$p['status'];
+    if(!is_int($first)||$first<1||!$eligible($first))return ['error'=>'Bitte einen aktiven Erstprüfer auswählen.'];
+    $second=$second??0;
+    if(!is_int($second)||$second<0||($second>0&&($first===$second||!$eligible($second))))return ['error'=>'Bitte einen anderen aktiven Zweitprüfer auswählen oder bei der Erstkorrektur noch offen lassen.'];
+    $firstChanged=$first!==$oldFirst;$secondChanged=$second!==$oldSecond;
+    if(!$firstChanged&&!$secondChanged)return ['error'=>'Keine Änderung der Prüferzuteilung.'];
+    $next=$status;
+    if(in_array($status,['erstkorrigiert','zweitkorrigiert','freigegeben'],true)){
+        if($firstChanged)$next='abgegeben';
+        else{
+            if($second===0)return ['error'=>'Für die Zweitkorrektur muss ein Zweitprüfer zugeteilt sein. Alternativ die Erstkorrektur erneut öffnen.'];
+            if(!pruefungZweitZielGueltig($second,pruefungErstBearbeiter($p),$first))return ['error'=>'Der tatsächliche Erstprüfer darf nicht Zweitprüfer sein.'];
+            if($secondChanged)$next='erstkorrigiert';
+        }
+    }
+    return ['erst'=>$first,'zweit'=>$second,'status'=>$next];
+}
+/** Select an eligible return destination, never an unavailable account. */
+function pruefungRueckgabePlan(array $p,int $returner,callable $eligible,bool $leitung=false): ?array {
+    $assigned=(int)$p['erst'];$actual=pruefungErstBearbeiter($p);$second=(int)$p['zweit'];
+    $candidates=($p['status']==='abgegeben'?[$assigned,$actual,$second]:[$actual,$assigned,$second]);
+    if(!$leitung)$candidates[]=$returner;
+    $target=0;foreach(array_unique($candidates) as $candidate)if($candidate>0&&$eligible($candidate)){$target=$candidate;break;}
+    if(!$target)return null;
+    $nextSecond=$leitung?$second:$returner;
+    if($nextSecond===$target||$nextSecond<1||!$eligible($nextSecond))$nextSecond=0;
+    return ['erst'=>$target,'zweit'=>$nextSecond];
+}
+
 // Creation is a reviewer capability, independent of leadership/template/archive privileges.
 function pruefungAnlegenDarf(array $u): bool {
     $uid=(int)($u['id']??0);
@@ -371,8 +444,9 @@ function dispatchPruefung(array $u,string $method,string $uri): bool {
     require_once __DIR__.'/PruefungenPraxis.php';
     if(dispatchPraxis($u,$method,$uri))return true;
     pruefungFinalizeExpired();
-    if($method==='GET'&&$uri===$root.'/live')respond(200,['pruefungen'=>pruefungListenZeilen($uid,$lead)]);
+    if($method==='GET'&&$uri===$root.'/live'){pruefungRecoverOrphans($uid,$lead);respond(200,['pruefungen'=>pruefungListenZeilen($uid,$lead)]);}
     if($method==='GET'&&$uri===$root){
+        pruefungRecoverOrphans($uid,$lead);
         $rows=pruefungListenZeilen($uid,$lead);
         $reviewers=[];foreach(sql("SELECT id,anzeigename,dienstnummer FROM users WHERE gesperrt=0 AND muss_passwort_aendern=0 ORDER BY anzeigename") as $r)if(pruefungReviewer((int)$r['id']))$reviewers[]=$r;
         $anlegen=pruefungAnlegenDarf($u);
@@ -459,6 +533,7 @@ function dispatchPruefung(array $u,string $method,string $uri): bool {
     if(!preg_match('#^/api/ausbildung/pruefungen/([1-9][0-9]*)(?:/(korrektur|freigabe|annullieren|link|berichtigen|wiedereroeffnen|zweitpruefer|pruefer|archivieren|loeschen))?$#D',$uri,$m))fail(404,'Nicht gefunden');
     $id=(int)$m[1];$action=$m[2]??'';
     if($method==='GET'&&$action===''){
+        pruefungRecoverOrphans($uid,$verwaltung,$id);
         $p=pruefungRow($id);pruefungAccess($p,$u);if(praxisMarker($p))fail(400,'Bitte den festen Praxisbogen öffnen');
         unset($p['token_hash']);$p+=pruefungArchivInfo($p);
         foreach(['fragen','antworten','bewertung','protokoll','fokus'] as $k)$p[$k]=pruefungRead($p[$k]);
@@ -467,7 +542,7 @@ function dispatchPruefung(array $u,string $method,string $uri): bool {
             unset($p['fragen'],$p['antworten'],$p['bewertung']);
         }else $p['automatisch']=array_map(fn($q,$i)=>pruefungAuto($q,$p['antworten'][$i]??null),$p['fragen'],array_keys($p['fragen']));
         require_once __DIR__.'/PruefungenKIConfig.php';
-        respond(200,['pruefung'=>$p,'user'=>$uid,'leitung'=>$lead,'verwaltung'=>$verwaltung,'korrekturRechte'=>pruefungKorrekturRechte($p,$uid,$verwaltung),'linkErneuern'=>pruefungLinkErneuernDarf($p,$uid,$verwaltung),'erstBearbeiter'=>in_array($p['status'],['erstkorrigiert','zweitkorrigiert','freigegeben'],true)?pruefungErstBearbeiter($p):null,'leitungRueckgabeZiel'=>$verwaltung&&pruefungBerichtigungStatus($p['status'])?pruefungLeitungRueckgabeZiel($p):null,'kiBereit'=>examAiStatus()['bereit']]);
+        respond(200,['pruefung'=>$p,'user'=>$uid,'leitung'=>$lead,'verwaltung'=>$verwaltung,'korrekturRechte'=>pruefungKorrekturRechte($p,$uid,$verwaltung),'linkErneuern'=>pruefungLinkErneuernDarf($p,$uid,$verwaltung),'erstBearbeiter'=>in_array($p['status'],['erstkorrigiert','zweitkorrigiert','freigegeben'],true)?pruefungErstBearbeiter($p):null,'erstVerfuegbar'=>pruefungReviewer((int)$p['erst']),'zweitVerfuegbar'=>pruefungReviewer((int)$p['zweit']),'rueckgabeZiel'=>pruefungKorrekturRechte($p,$uid,$verwaltung)['zweit']?(pruefungRueckgabePlan($p,$uid,__NAMESPACE__.'\pruefungReviewer')['erst']??0):null,'leitungRueckgabeZiel'=>$verwaltung&&pruefungBerichtigungStatus($p['status'])?pruefungLeitungRueckgabeZiel($p,__NAMESPACE__.'\pruefungReviewer'):null,'kiBereit'=>examAiStatus()['bereit']]);
     }
     if($method!=='POST'||$action==='')fail(405,'Nicht erlaubt');
     if($action==='loeschen'&&($u['rolle']??'')!=='Administrator')fail(403,'Nur Administratoren dürfen Prüfungen löschen.');
@@ -501,18 +576,19 @@ function dispatchPruefung(array $u,string $method,string $uri): bool {
             $i=count($history)-1;
             $history[$i]['vorher']=['status'=>$status,'ergebnis'=>$p['ergebnis'],'bewertung'=>pruefungRead($p['bewertung'])];
             if($action==='wiedereroeffnen'){
+                $assignment=pruefungRueckgabePlan($p,$uid,__NAMESPACE__.'\pruefungReviewer',true);
+                if(!$assignment)fail(409,'Bitte zuerst einen aktiven Erstprüfer zuteilen.');
+                $history[$i]['zurueck']=true;
                 $history[$i]['nachher']=['status'=>'abgegeben','ergebnis'=>$p['ergebnis'],'bewertung'=>pruefungRead($p['bewertung'])];
-                sql("UPDATE ausbildung_pruefungen SET status='abgegeben',revision=revision+1,protokoll=? WHERE id=?",[pruefungJson($history),$id]);
+                $history[$i]['prueferVorher']=['erst'=>(int)$p['erst'],'zweit'=>(int)$p['zweit'],'status'=>$status];
+                $history[$i]['prueferNachher']=$assignment+['status'=>'abgegeben'];
+                sql("UPDATE ausbildung_pruefungen SET erst=?,zweit=?,status='abgegeben',revision=revision+1,protokoll=? WHERE id=?",[$assignment['erst'],$assignment['zweit'],pruefungJson($history),$id]);
             }else{
                 [$result,$total]=pruefungBewertung(pruefungRead($p['fragen']),$b['bewertung']??null);
                 if(($b['zurueck']??false)===true){
-                    $target=pruefungLeitungRueckgabeZiel($p);
-                    if(!pruefungReviewer($target))fail(409,'Erstprüfer nicht mehr berechtigt. Bitte zuerst die Prüferzuteilung ändern.');
-                    $second=(int)$p['zweit'];
-                    // A legacy assignment may match the actual first reviewer. The next handoff
-                    // must select a valid different reviewer; preserve the other assignment if possible.
-                    if($second===$target)$second=(int)$p['erst'];
-                    if($second===$target||$second<1||!pruefungReviewer($second))fail(409,'Bitte zuerst zwei unterschiedliche berechtigte Prüfer zuteilen.');
+                    $assignment=pruefungRueckgabePlan($p,$uid,__NAMESPACE__.'\pruefungReviewer',true);
+                    if(!$assignment)fail(409,'Bitte zuerst einen aktiven Erstprüfer zuteilen.');
+                    $target=$assignment['erst'];$second=$assignment['zweit'];
                     $history[$i]['zurueck']=true;
                     $history[$i]['aenderungen']=pruefungLeitungAenderungen($history[$i]['vorher']['bewertung'],$result);
                     $history[$i]['nachher']=['status'=>'abgegeben','ergebnis'=>$total,'bewertung'=>$result];
@@ -526,20 +602,14 @@ function dispatchPruefung(array $u,string $method,string $uri): bool {
             }
         }elseif($action==='pruefer'||$action==='zweitpruefer'){
             if(!$verwaltung||$status==='annulliert'||$p['art']==='praxis')fail(403,'Prüferwechsel nur durch die Leitung');
-            $first=$action==='zweitpruefer'?(int)$p['erst']:($b['erst']??null);$second=$b['zweit']??null;
-            if(!is_int($first)||!is_int($second)||$first===$second||!pruefungReviewer($first)||!pruefungReviewer($second))fail(400,'Zwei unterschiedliche berechtigte Prüfer auswählen');
+            $first=$action==='zweitpruefer'?(int)$p['erst']:($b['erst']??null);$second=$b['zweit']??0;
             if($note==='')fail(400,'Begründung für den Prüferwechsel erforderlich');
-            if(in_array($status,['erstkorrigiert','zweitkorrigiert','freigegeben'],true)&&$first===(int)$p['erst']&&!pruefungZweitZielGueltig($second,pruefungErstBearbeiter($p),$first))fail(400,'Der tatsächliche Erstprüfer darf nicht Zweitprüfer sein');
-            $firstChanged=$first!==(int)$p['erst'];$secondChanged=$second!==(int)$p['zweit'];
-            if(!$firstChanged&&!$secondChanged)fail(400,'Keine Änderung der Prüfer');
-            $next=$status;
-            // A changed reviewer must actually perform their stage again, including after release.
-            if(in_array($status,['erstkorrigiert','zweitkorrigiert','freigegeben'],true)){
-                if($firstChanged)$next='abgegeben';
-                elseif($secondChanged)$next='erstkorrigiert';
-            }
+            $plan=pruefungZuteilungPlan($p,$first,$second,__NAMESPACE__.'\pruefungReviewer');
+            if(isset($plan['error']))fail(400,$plan['error']);
+            $first=$plan['erst'];$second=$plan['zweit'];$next=$plan['status'];
             $i=count($history)-1;$history[$i]['prueferVorher']=['erst'=>(int)$p['erst'],'zweit'=>(int)$p['zweit'],'status'=>$status];
             $history[$i]['prueferNachher']=['erst'=>$first,'zweit'=>$second,'status'=>$next];
+            if($next==='abgegeben'&&$status!=='abgegeben')$history[$i]['zurueck']=true;
             sql('UPDATE ausbildung_pruefungen SET erst=?,zweit=?,status=?,revision=revision+1,protokoll=? WHERE id=?',[$first,$second,$next,pruefungJson($history),$id]);
         }elseif($action==='korrektur'){
             $rights=pruefungKorrekturRechte($p,$uid,$verwaltung);$first=$rights['erst'];$second=$rights['zweit'];
@@ -547,8 +617,8 @@ function dispatchPruefung(array $u,string $method,string $uri): bool {
             $history[count($history)-1]['stufe']=$first?'erst':'zweit';
             if($second&&($b['zurueck']??false)===true){
                 if($note==='')fail(400,'Begründung erforderlich');
-                $assignment=pruefungRueckgabeZuteilung($p,$uid);
-                if(!pruefungReviewer($assignment['erst'])||!pruefungReviewer($assignment['zweit'])||$assignment['erst']===$assignment['zweit'])fail(409,'Erstprüfer nicht mehr berechtigt. Bitte durch die Leitung neu zuteilen.');
+                $assignment=pruefungRueckgabePlan($p,$uid,__NAMESPACE__.'\pruefungReviewer');
+                if(!$assignment)fail(409,'Kein aktiver Erstprüfer verfügbar. Bitte durch die Leitung neu zuteilen.');
                 $i=count($history)-1;$history[$i]['zurueck']=true;
                 $history[$i]['prueferVorher']=['erst'=>(int)$p['erst'],'zweit'=>(int)$p['zweit'],'status'=>$status];
                 $history[$i]['prueferNachher']=$assignment+['status'=>'abgegeben'];
@@ -582,7 +652,7 @@ function dispatchPruefung(array $u,string $method,string $uri): bool {
             if(!$lead||$status!=='zweitkorrigiert')fail(403,'Freigabe erst nach beiden Korrekturen durch Ausbildungsleitung');
             sql("UPDATE ausbildung_pruefungen SET status='freigegeben',revision=revision+1,protokoll=? WHERE id=?",[pruefungJson($history),$id]);
         }
-        $saved=($action==='korrektur'||$action==='pruefer'||$action==='zweitpruefer'||$action==='berichtigen')?sql('SELECT erst,zweit,status FROM ausbildung_pruefungen WHERE id=?',[$id])[0]:null;
+        $saved=in_array($action,['korrektur','pruefer','zweitpruefer','berichtigen','wiedereroeffnen'],true)?sql('SELECT erst,zweit,status FROM ausbildung_pruefungen WHERE id=?',[$id])[0]:null;
         $pdo->commit();respond(200,['ok'=>true,'link'=>$link,'zuteilung'=>$saved]);
     }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 }
