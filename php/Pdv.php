@@ -257,30 +257,109 @@ function pdvPartnerSearchQuestion(string $question,array $context): string {
     $prior=[];foreach(array_slice($context,-2) as $item)if(is_string($item)&&pdvPartnerSmallTalk($item,'guenther')===null)$prior[]=$item;
     return trim(implode(' ',$prior).' '.$question);
 }
-function pdvPartnerExcerpt(string $quote,string $question): ?string {
-    $terms=pdvSearchTerms($question);$best=null;$bestScore=0;
+// Distinguish substantive terms from conversational and modal words: "darf"
+// alone must not make an unrelated paragraph support a yes/no answer.
+function pdvPartnerContentTerms(string $question): array {
+    $generic=['darf','dürf','dürfen','muss','müssen','müss','soll','sollen','kann','können','könn','recht','regel','regelwerk','frage','erlaubt','erlaub','verboten','verbot','untersagt','einfach','jetzt','dann','denn','darauf','dazu','mein','meine','meiner','meinem','deine','unser','unserem','unsere','euch','einmal','welche','welch','worauf','wieso','warum','irgendwie','eigentlich','genau','dieses','situation','sachverhalt','passiert','steht','stehen','paragraph','paragraf','artikel'];
+    return array_diff_key(pdvSearchTerms($question),array_fill_keys($generic,true));
+}
+function pdvPartnerMatchScore(string $text,string $question): int {
+    $lower=mb_strtolower($text);$score=0;
+    foreach(pdvPartnerContentTerms($question) as $term=>$weight)$score+=$weight*min(2,substr_count($lower,$term));
+    return $score;
+}
+function pdvPartnerExcerpt(string $quote,string $question,bool $explicit=false): ?string {
+    $best=null;$bestScore=0;
     foreach(preg_split('/\R+/u',$quote)?:[] as $line){
         $line=trim($line);
-        if(mb_strlen($line)<20||mb_strlen($line)>460||!preg_match('/[.!?;]$/u',$line)||preg_match('/^(?:§|Art(?:ikel|\.)\s*\d)/iu',$line))continue;
-        $score=0;$lower=mb_strtolower($line);foreach($terms as $term=>$weight)$score+=$weight*min(2,substr_count($lower,$term));
+        if(mb_strlen($line)<15||mb_strlen($line)>900||!preg_match('/[.!?;]$/u',$line)||preg_match('/^(?:§|Art(?:ikel|\.)\s*\d)/iu',$line))continue;
+        $score=pdvPartnerMatchScore($line,$question);
+        if($explicit)$score=max(3,$score);
         if($score>$bestScore&&$score>=3){$best=$line;$bestScore=$score;}
     }
     return $best;
 }
+function pdvPartnerExplicitSection(string $section,string $question): bool {
+    if(!preg_match('/^(§|Art\.)\s*(\d+[a-z]?)/iu',$section,$m))return false;
+    $label=$m[1]==='§'?'(?:§|Paragraf(?:en)?)':'Art(?:ikel|\.)';
+    return preg_match('/'.$label.'\s*'.preg_quote($m[2],'/').'(?![\pL\pN])/iu',$question)===1;
+}
+function pdvPartnerRankRelated(array $related,string $search): array {
+    $ranked=[];foreach($related as $i=>$s){
+        $explicit=pdvPartnerExplicitSection((string)$s['section'],$search);
+        $excerpt=pdvPartnerExcerpt((string)$s['quote'],$search,$explicit);
+        $ranked[]=['source'=>$s,'score'=>$excerpt===null?0:pdvPartnerMatchScore($excerpt,$search)+($explicit?25:0),'order'=>$i];
+    }
+    usort($ranked,fn($a,$b)=>($b['score']<=>$a['score'])?:($a['order']<=>$b['order']));
+    return array_map(fn($r)=>$r['source'],$ranked);
+}
+function pdvPartnerRuleType(string $line): string {
+    $line=mb_strtolower($line);
+    // Exceptions, restrictions and negated requirements may not be turned into
+    // unconditional prohibitions or permissions.
+    if(preg_match('/\b(?:wenn|sofern|soweit|falls|ausnahme|ausgenommen|außer)\b|es sei denn|(?:nur|ausschließlich)\s+(?:bei|mit|nach|durch|für|unter|im|in|wenn|sofern|auf|von)\b|darf nur\b|dürfen nur\b/u',$line))return 'conditional';
+    if(preg_match('/\b(?:nicht\s+(?:verboten|untersagt|unzulässig|verpflichtet|erforderlich|zwingend|nur|zu)|keine\s+pflicht|(?:muss|müssen)\s+[^.!?]{0,80}\bnicht\b)/u',$line))return 'unclear';
+    $ban=preg_match('/\b(?:verboten|untersagt|unzulässig)\b|\b(?:darf|dürfen)\s+[^.!?]{0,150}\bnicht\b|\bnicht\s+(?:erlaubt|zulässig|gestattet)\b/u',$line)===1;
+    $duty=preg_match('/\b(?:muss|müssen|verpflichtet|obliegt)\b|\b(?:ist|sind)\s+[^.!?]{0,100}\bzu\s+\pL+/u',$line)===1;
+    $permission=preg_match('/\b(?:erlaubt|zulässig|gestattet|darf|dürfen)\b/u',$line)===1;
+    if($ban&&$duty)return 'conditional';
+    if($ban)return 'prohibited';
+    if($duty)return 'required';
+    if($permission)return 'permitted';
+    return 'unclear';
+}
+function pdvPartnerSpecificAdvice(string $search,string $excerpt,string $kind,bool $l): ?string {
+    // Match the described act AND the actual rule, never the question alone.
+    $q=mb_strtolower($search);$r=mb_strtolower($excerpt);
+    if($kind==='prohibited'&&preg_match('/dienstwaff|dienst(?:ausrüstung|mittel|material)|dienstausrüstung/u',$q)&&preg_match('/verkauf|weiterg|überlass|abgeb|herausg/u',$q)&&preg_match('/dienstwaff|dienstlich[^.!?]{0,60}ausrüstung|dienstausrüstung|dienstmittel/u',$r)&&preg_match('/unbefugt|nicht berechtigt/u',$r)&&preg_match('/überlass|weiterg|abgeb|herausg|verkauf/u',$r)){
+        $item=str_contains($q,'waff')?'Dienstwaffe':'Dienstausrüstung';
+        return ($l?'Da wäre ich vorsichtig.':'Du, da würde ich aufpassen.').' Wenn es sich tatsächlich um dienstlich ausgegebene Ausrüstung handelt und der Empfänger nicht berechtigt ist, darf die '.$item.' nicht an ihn überlassen werden. Entscheidend ist also, ob die Ausrüstung dienstlich ausgegeben wurde und ob der Empfänger berechtigt war. Klären wir das erst, bevor wir einen konkreten Verstoß feststellen.';
+    }
+    return null;
+}
 function pdvPartnerReply(string $question,string $persona,array $related,array $training,string $search): string {
     if(($small=pdvPartnerSmallTalk($question,$persona))!==null)return $small;
     $l=$persona==='leonie';
-    if(!$related){
-        if($training){$title=trim((string)($training[0]['title']??''));return ($l?'Dazu habe ich einen Hinweis aus der Ausbildung gefunden':'Warte, aus der Ausbildung gibt’s dazu einen Hinweis').($title!==''?' ('.$title.')':'').'. Eine passende Vorschrift habe ich aber gerade nicht gefunden. Lass uns das erst klären, bevor wir uns festlegen.';}
-        return $l?'Hm, da bin ich mir gerade nicht sicher. Was genau ist passiert? Erzähl mir noch ein bisschen mehr, dann schauen wir gemeinsam nach.':'Puh, da möchte ich dir keinen Schmarrn erzählen. Was ist denn genau passiert? Gib mir noch ein bisschen Kontext.';
+    foreach(pdvPartnerRankRelated($related,$search) as $source){
+        $explicit=pdvPartnerExplicitSection((string)$source['section'],$search);
+        $excerpt=pdvPartnerExcerpt((string)$source['quote'],$search,$explicit);
+        if($excerpt===null)continue;
+        $kind=pdvPartnerRuleType($excerpt);
+        if(($specific=pdvPartnerSpecificAdvice($search,$excerpt,$kind,$l))!==null)return $specific;
+        // A direct, conditional recommendation plus the substantive rule that
+        // explains it; the document and exact original text are shown separately.
+        $observed=preg_match('/\b(?:gesehen|beobachtet|passiert|hat|haben|wurde)\b/iu',$question)===1;
+        switch($kind){
+            case 'prohibited':
+                $opinion=$l?'So würde ich das nicht machen, wenn der geschilderte Fall unter diese Regel fällt.':'Du, so würde ich das nicht machen, wenn die Regel hier greift.';
+                $next=$observed?'Wenn du das beobachtet hast, klär zuerst, ob die genannten Voraussetzungen wirklich erfüllt waren.':'Ich würde die Handlung in dem beschriebenen Fall unterlassen, solange die genannten Voraussetzungen vorliegen.';
+                break;
+            case 'conditional':
+                $opinion=$l?'Das kann man nicht pauschal entscheiden. Die Bedingungen sind hier wichtig.':'Nicht einfach so, Kollege. Da kommt es auf die Voraussetzungen an.';
+                $next='Vergleichen wir den konkreten Ablauf mit diesen Bedingungen, bevor wir entscheiden, ob es zulässig ist.';
+                break;
+            case 'required':
+                $opinion=$l?'Das ist eine Pflicht, wenn die Vorschrift in unserem Fall anwendbar ist.':'Das ist nicht bloß eine Empfehlung, Kollege. Wenn die Vorschrift greift, müssen wir das einhalten.';
+                $next='Ich würde die darin genannte Pflicht erfüllen und prüfen, ob sie in der Situation tatsächlich einschlägig ist.';
+                break;
+            case 'permitted':
+                $opinion=$l?'Für den ausdrücklich geregelten Fall ist das möglich.':'Ja, soweit die Vorschrift genau diese Situation abdeckt, ist das möglich.';
+                $next='Ich würde trotzdem nicht über den dort beschriebenen Umfang hinausgehen.';
+                break;
+            default:
+                $opinion=$l?'Ich kann dir aus dieser Stelle noch kein sicheres Ja oder Nein geben.':'Puh, da möchte ich mich noch nicht festlegen.';
+                $next='Die Stelle erklärt zwar einen Teil der Situation, aber für eine eindeutige Entscheidung fehlen mir noch Informationen.';
+                break;
+        }
+        return $opinion."\n\n".($kind==='unclear'?'Was wir dazu wissen: ':'Für uns ist dabei entscheidend: ').$excerpt.' '.$next;
     }
-    $first=$related[0];$label=(string)$first['document'].', '.(string)$first['section'];
-    $excerpt=pdvPartnerExcerpt((string)$first['quote'],$search);
-    $introductions=$l?['Warte mal, ich habe eine passende Stelle gefunden.','Schau mal, da würde ich zuerst ins Regelwerk schauen.','Okay, lass uns das in Ruhe anschauen.']:['Moment, dazu gibt’s was im Regelwerk.','Schau, da würde ich zuerst hier nachsehen.','Jo, schauen wir uns das mal an.'];
-    $intro=$introductions[abs(crc32($question))%count($introductions)];
-    $answer=$intro.' In '.$label.($excerpt!==null?' steht dazu: „'.$excerpt.'“':' habe ich eine Fundstelle, die dazu passen könnte.');
-    if(count($related)>1)$answer.=' Es gibt noch weitere Stellen, die wir berücksichtigen sollten.';
-    return $answer.($l?' Ob das auf unseren Fall zutrifft, hängt vom genauen Ablauf ab. Lass uns keinen vorschnellen Schluss ziehen.':' Ob das bei uns wirklich so zutrifft, müssen wir am konkreten Ablauf festmachen. Nicht vorschnell entscheiden.');
+    // Learning material can add a substantive hint, but cannot establish a legal basis.
+    foreach($training as $t){
+        $excerpt=pdvPartnerExcerpt((string)($t['text']??''),$search);
+        if($excerpt!==null)return ($l?'Ich würde mich hier erst mal an unserem Ausbildungswissen orientieren.':'Schau, aus der Ausbildung haben wir dazu folgenden Anhaltspunkt.')."\n\n".$excerpt.' Das ist aber ein Ausbildungshinweis, keine Rechtsgrundlage. Bevor wir eine Maßnahme daraus ableiten, brauchen wir die passende Vorschrift.';
+    }
+    if($related)return $l?'Ich sehe mögliche Fundstellen, aber die beantworten deine Frage noch nicht eindeutig. Erzähl mir bitte genauer, was passiert ist oder welche konkrete Handlung du meinst.':'Du, ich hab da ein paar passende Stellen, aber daraus kann ich dir noch keine klare Antwort geben. Was genau ist passiert?';
+    return $l?'Hm, da bin ich mir gerade nicht sicher. Was genau ist passiert? Erzähl mir noch ein bisschen mehr, dann schauen wir gemeinsam nach.':'Puh, da möchte ich dir keinen Schmarrn erzählen. Was ist denn genau passiert? Gib mir noch ein bisschen Kontext.';
 }
 
 function pdvAsk(array $u): never {
@@ -299,7 +378,7 @@ function pdvAsk(array $u): never {
     $training=[];$related=[];
     if(pdvPartnerSmallTalk($q,$persona)===null){
         require_once __DIR__.'/ExamLearning.php';try{$training=examLearningPartner($search);}catch(\Throwable $e){error_log('IDV partner learning unavailable');}
-        $sources=$docs?pdvEvidence($search,$docs):[];$related=pdvRelatedSources($sources);
+        $sources=$docs?pdvEvidence($search,$docs):[];$related=pdvPartnerRankRelated(pdvRelatedSources($sources),$search);
     }
     $reply=pdvPartnerReply($q,$persona,$related,$training,$search);
     $result=['points'=>[],'reply'=>$reply,'hint'=>$reply,'version'=>$v['version'],'sources'=>count($docs),'freshness'=>$freshness,'provider'=>'Lokal','model'=>'Regelwerk & Wissensspeicher','training'=>$training,'related'=>$related];
