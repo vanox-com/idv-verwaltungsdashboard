@@ -26,12 +26,13 @@ function open(host){
  const headActions=el('div',undefined,'duty-head-actions'),conn=el('span','Verbindung wird geprüft …','duty-connection'),refresh=btn('↻ Aktualisieren',()=>void load(false));headActions.append(conn,refresh);head.append(intro,headActions);
  const nav=el('nav',undefined,'duty-tabs'),filters=el('section',undefined,'duty-controls'),note=el('p','','duty-note'),main=el('div',undefined,'duty-main');note.setAttribute('role','status');mount.append(head,nav,filters,note,main);
  let config=null,tab='summary',sub='summary',page=1,selected='',from=dateAdd(iso(new Date()),-6),to=iso(new Date()),seq=0,busy=false,roster=new Map(),timer=null;
+ const eventState={start:EVENT_START,end:EVENT_END,ran:false};
  let result=null,sort='minuten',order='desc',textFilter='',sessionFilter='all',chartMode='both',summaryCache=null,activePreset='7',pageSize=15,localPage=1;
  const alive=()=>mount.isConnected;
  function message(t='',bad=false){note.textContent=t;note.className='duty-note '+(bad?'duty-error':'mut')}
  function remember(rows){for(const p of rows)if(p?.citizenid)roster.set(String(p.citizenid),String(p.name||p.citizenid))}
  function status(){conn.textContent=config?.bereit?'API eingerichtet':'API nicht eingerichtet';conn.className='duty-connection '+(config?.bereit?'ready':'')}
- function drawNav(){nav.replaceChildren();for(const [id,title,subtext] of [['summary','Summen & Tageswerte','Dienst- und DGL-Zeiten'],['sessions','Einzelne Dienstzeiten','Ein- und Ausstempelungen'],['live','Aktuell im Dienst','Live-Besetzung'],...(config?.admin?[['config','API-Verbindung','Einstellungen']]:[])]){const b=btn('',()=>{if(tab===id)return;tab=id;page=localPage=1;result=null;textFilter='';drawNav();drawFilters();void load(true)},tab===id?'duty-active':'');b.append(el('strong',title),el('small',subtext));b.setAttribute('aria-pressed',String(tab===id));nav.append(b)}}
+ function drawNav(){nav.replaceChildren();for(const [id,title,subtext] of [['summary','Summen & Tageswerte','Dienst- und DGL-Zeiten'],['sessions','Einzelne Dienstzeiten','Ein- und Ausstempelungen'],['event','Sonderdienste','Teilnehmer und Dienstzeit auswerten'],['live','Aktuell im Dienst','Live-Besetzung'],...(config?.admin?[['config','API-Verbindung','Einstellungen']]:[])]){const b=btn('',()=>{if(tab===id)return;tab=id;page=localPage=1;result=null;textFilter='';drawNav();drawFilters();void load(true)},tab===id?'duty-active':'');b.append(el('strong',title),el('small',subtext));b.setAttribute('aria-pressed',String(tab===id));nav.append(b)}}
  function resetPage(){page=localPage=1}
  function setRange(a,b,preset){if(!a||!b||a>b||b>iso(new Date())||rangeDays(a,b)>92){message('Bitte einen gültigen Zeitraum von maximal 92 Tagen wählen.',true);return}from=a;to=b;activePreset=preset;result=null;resetPage();drawFilters();void load(true)}
  function choosePerson(id){selected=id;resetPage();drawFilters();if(tab==='summary'&&sub==='summary'&&result?.complete){render();return}void load(true)}
@@ -45,7 +46,7 @@ function open(host){
   }search.oninput=options;search.onkeydown=e=>{if(e.key==='Escape'){pop.hidden=true;trigger.setAttribute('aria-expanded','false');trigger.focus()}if(e.key==='Enter'){e.preventDefault();const hits=[...roster].filter(([id,name])=>norm(name+' '+id).includes(norm(search.value.trim())));if(hits.length===1)choosePerson(hits[0][0])}};wrap.addEventListener('focusout',e=>{if(e.relatedTarget&&!wrap.contains(e.relatedTarget)){pop.hidden=true;trigger.setAttribute('aria-expanded','false')}});options();wrap.append(label,trigger,pop);parent.append(wrap)
  }
  function drawFilters(){
-  filters.replaceChildren();filters.hidden=!config?.bereit||tab==='config'||tab==='live';if(filters.hidden)return;
+  filters.replaceChildren();filters.hidden=!config?.bereit||tab==='config'||tab==='live'||tab==='event';if(filters.hidden)return;
   const first=el('div',undefined,'duty-filter-top'),preset=el('div',undefined,'duty-presets');
   const today=iso(new Date()),month=today.slice(0,8)+'01',prevMonth=dateAdd(month,-1);
   for(const [id,label,a,b] of [['today','Heute',today,today],['7','7 Tage',dateAdd(today,-6),today],['30','30 Tage',dateAdd(today,-29),today],['month','Dieser Monat',month,today],['last','Letzter Monat',prevMonth.slice(0,8)+'01',prevMonth]]){const button=btn(label,()=>setRange(a,b,id),activePreset===id?'duty-active':'');button.setAttribute('aria-pressed',String(activePreset===id));preset.append(button)}
@@ -96,6 +97,7 @@ function open(host){
   const current=++seq;if(timer){clearTimeout(timer);timer=null}
   if(!quiet){message();drawFilters();}
   if(!config?.bereit||tab==='config'){main.replaceChildren();setup();return}
+  if(tab==='event'){main.replaceChildren();mountEvent(main,()=>typeof can==='function'&&can('pers')&&typeof D!=='undefined'&&Array.isArray(D?.personal)?D.personal:[],()=>alive()&&current===seq&&tab==='event'&&(typeof can!=='function'||can('dienstzeiten')),eventState);return}
   const path=tab==='summary'?sub:tab,params=path==='live'?{}:{from,to,page,...(path!=='summary'&&selected?{citizenid:selected}:{})};
   const key=from+'|'+to;
   if(!quiet){result=null;main.replaceChildren();main.append(el('p','Dienstzeiten werden geladen …','duty-loading'))}
@@ -205,5 +207,144 @@ function mountRecord(host,person,personnel){
  host.addEventListener('toggle',start);start();
 }
 
-window.IDVDutyTimes={open,duration,dgl,aggregateDays,sortPeople,rangeDays,mountRecord,resolveRecord};
+/* Special-duty reports: exact Berlin time window, read-only session aggregation. */
+const EVENT_START='2026-12-19T12:00',EVENT_END='2026-12-20T12:00';
+const berlinParts=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+function berlinLocal(ms){const p=Object.fromEntries(berlinParts.formatToParts(new Date(ms)).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+':'+p.second}
+function localBerlinTime(value){
+ if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(value||''))throw Error('Bitte gültige Uhrzeiten eingeben.');
+ const normalized=value.length===16?value+':00':value, naive=Date.parse(normalized+'Z');
+ if(!Number.isFinite(naive))throw Error('Ungültiger Zeitpunkt.');
+ const candidates=[1,2].map(offset=>naive-offset*3600000).filter(t=>berlinLocal(t)===normalized);
+ if(candidates.length!==1)throw Error('Diese Uhrzeit ist wegen der Zeitumstellung ungültig oder doppeldeutig. Bitte eine eindeutige Uhrzeit wählen.');
+ return candidates[0];
+}
+function eventStamp(value){
+ const s=value?.iso??value;
+ if(typeof s!=='string'||!s.trim())return NaN;
+ if(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(s))return Date.parse(s);
+ try{return localBerlinTime(s.trim().replace(' ','T').replace(/\.\d+$/,''));}catch{return NaN}
+}
+function eventDuration(ms){
+ const s=Math.floor(Math.max(0,ms)/1000);
+ return Math.floor(s/3600)+' h '+String(Math.floor(s/60)%60).padStart(2,'0')+' min'+(s%60?' '+String(s%60).padStart(2,'0')+' s':'');
+}
+function eventWindow(start,end,now=Date.now()){
+ const from=localBerlinTime(start),to=localBerlinTime(end);
+ if(to<=from)throw Error('Das Ende muss nach dem Beginn liegen.');
+ if(to-from>7*86400000)throw Error('Bitte einen Sonderdienst von maximal sieben Tagen auswählen.');
+ return {from,to,cutoff:Math.min(to,now),started:now>from,provisional:now<to,queryFrom:dateAdd(iso(new Date(from)),-1),queryTo:iso(new Date(Math.min(to,now)))};
+}
+function aggregateEvent(sessions,personnel,from,to){
+ const people=new Map(),names=new Map(),directory=new Map(),numbers=new Map();
+ for(const p of personnel||[]){
+  const name=recordName([p.vorname,p.nachname].filter(Boolean).join(' ')),dn=String(p.personalnummer??'').trim();
+  if(name){if(!directory.has(name))directory.set(name,[]);directory.get(name).push(p)}
+  if(dn){numbers.set(dn,(numbers.get(dn)||0)+1)}
+ }
+ for(const s of sessions){
+  const id=String(s?.citizenid??'').trim(),name=String(s?.name??'').trim(),key=recordName(name);
+  if(id&&key){if(!names.has(key))names.set(key,new Set());names.get(key).add(id)}
+  const start=eventStamp(s?.start);
+  if(!Number.isFinite(start))throw Error('Ein Dienstvorgang enthält keine gültige Einstempelzeit. Keine vollständige Auswertung möglich.');
+  if(start>=to)continue;
+  const running=Boolean(s.laeuft)&&!s.ende;
+  const sourceEnd=running?Math.min(to,Number.isFinite(s._reportStand)?s._reportStand:to):eventStamp(s.ende);
+  if(!Number.isFinite(sourceEnd)||(!running&&sourceEnd<start))throw Error('Ein Dienstvorgang enthält keine gültige Ausstempelzeit. Keine vollständige Auswertung möglich.');
+  const a=Math.max(start,from),b=Math.min(sourceEnd,to);
+  if(b<=a)continue;
+  if(!id)throw Error('Ein Dienstvorgang hat keine Charakter-ID. Keine vollständige Auswertung möglich.');
+  if(!people.has(id))people.set(id,{id,name:name||id,names:new Set(),intervals:[],running:false});
+  const p=people.get(id);if(key)p.names.add(key);p.intervals.push([a,b]);p.running ||=running;
+ }
+ const result=[];
+ for(const p of people.values()){
+  const intervals=[];
+  for(const [a,b] of p.intervals.sort((x,y)=>x[0]-y[0]||x[1]-y[1])){
+   const last=intervals.at(-1);if(last&&a<=last[1])last[1]=Math.max(last[1],b);else intervals.push([a,b]);
+  }
+  const key=p.names.size===1?[...p.names][0]:'',matches=directory.get(key)||[];
+  const dn=matches.length===1?String(matches[0].personalnummer??'').trim():'';
+  const assigned=!!(key&&names.get(key)?.size===1&&dn&&numbers.get(dn)===1);
+  result.push({id:p.id,name:p.name,dn:assigned?dn:'',assignment:assigned?'Zugeordnet':!personnel?.length?'Personalstamm nicht verfügbar':'Manuell prüfen',intervals,ms:intervals.reduce((n,[a,b])=>n+b-a,0),running:p.running});
+ }
+ return result.sort((a,b)=>b.ms-a.ms||a.name.localeCompare(b.name,'de')||a.id.localeCompare(b.id));
+}
+async function eventPages(params,alive,progress,request=api,now=Date.now()){
+ const rows=[];let last=1;rows.reportStand=now;
+ for(let page=1;page<=last;page++){
+  if(!alive())return null;
+  progress(page,last);
+  const r=await request('sessions',{...params,page});
+  if(!alive())return null;
+  if(!Array.isArray(r.data))throw Error('Unvollständige Dienstzeitdaten.');
+  const count=Number(r.meta?.letzte_seite??1);
+  if(!Number.isSafeInteger(count)||count<1||count>25)throw Error('Zu viele oder unvollständige Dienstzeitseiten. Bitte den Zeitraum verkürzen.');
+  if(page===1)last=count;else if(count!==last)throw Error('Die Dienstzeitdaten haben sich während des Abrufs geändert. Bitte erneut auswerten.');
+  const stand=eventStamp(r.meta?.stand);
+  if(Number.isFinite(stand))rows.reportStand=Math.min(rows.reportStand,stand);
+  for(const s of r.data)rows.push({...s,_reportStand:Number.isFinite(stand)?Math.min(stand,now):now});
+ }
+ return rows;
+}
+function eventCsv(rows,range){
+ const safe=value=>{let s=String(value??'');if(/^[\s\u0000-\u001f]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const time=ms=>berlinLocal(ms).replace('T',' ');
+ const output=[['Dienstnummer','Name','Dienstzeit','Sekunden','Dienstblöcke','Zuordnung','Vorgang läuft noch','Beginn Sonderdienst (Berlin)','Ende Sonderdienst (Berlin)','Auswertung bis (Berlin)','Stand']];
+ for(const p of rows)output.push([p.dn,p.name,eventDuration(p.ms),Math.floor(p.ms/1000),p.intervals.length,p.assignment,p.running?'Ja':'Nein',time(range.from),time(range.to),time(range.cutoff),range.provisional?'Vorläufig':'Abgeschlossen (API-Daten beim Abruf)']);
+ return '\ufeff'+output.map(r=>r.map(safe).join(';')).join('\r\n');
+}
+function mountEvent(host,personnel,alive,state){
+ const box=card('Sonderdienst auswerten','Dienstzeit exakt zwischen zwei Uhrzeiten zusammenrechnen · Zeitzone Europe/Berlin.');
+ const fields=el('div',undefined,'duty-event-fields'),start=el('input'),end=el('input');
+ start.type=end.type='datetime-local';start.value=state.start;end.value=state.end;start.step=end.step='60';
+ field(fields,'Beginn',start);field(fields,'Ende',end);
+ const run=btn('Auswertung erstellen',()=>void calculate(),'p');fields.append(run);
+ const presets=el('div',undefined,'duty-presets duty-event-presets');
+ function setDates(a,b){start.value=a;end.value=b;changed()}
+ presets.append(btn('24h-Dienst · 19.–20.12.2026',()=>setDates(EVENT_START,EVENT_END)),btn('Letzte 24 Stunden',()=>{const t=Date.now();setDates(berlinLocal(t-86400000).slice(0,16),berlinLocal(t).slice(0,16))}));
+ const note=el('p','','duty-note'),result=el('div',undefined,'duty-main');note.setAttribute('role','status');
+ box.append(fields,presets,note);host.append(box,result);
+ let job=0;
+ function tell(s='',bad=false){note.textContent=s;note.className='duty-note '+(bad?'duty-error':'mut')}
+ function changed(){job++;state.start=start.value;state.end=end.value;state.ran=false;run.disabled=false;result.replaceChildren();tell()}
+ start.oninput=end.oninput=changed;
+ function draw(rows,range,loadedAt){
+  result.replaceChildren();
+  const total=rows.reduce((n,p)=>n+p.ms,0),unassigned=rows.filter(p=>!p.dn).length;
+  const grid=el('div',undefined,'duty-metrics');grid.append(metric('Teilnehmer',fmt(rows.length),'Mit Dienstzeit im Zeitraum'),metric('Gesamtdienstzeit',eventDuration(total),'Alle Teilnehmenden'),metric('Ø Dienstzeit',rows.length?eventDuration(total/rows.length):'–','Pro Teilnehmer'),metric('Zu prüfen',fmt(unassigned),'Dienstnummer nicht eindeutig'));result.append(grid);
+  const tableBox=card('Teilnehmerliste',stamp(new Date(range.from).toISOString())+' – '+stamp(new Date(range.to).toISOString()));
+  const tools=el('div',undefined,'duty-table-tools'),search=el('input'),sort=el('select'),info=el('span','','mut');
+  search.type='search';search.placeholder='Name oder Dienstnummer suchen …';search.setAttribute('aria-label','Teilnehmer suchen');
+  for(const [v,label] of [['time','Dienstzeit absteigend'],['dn','Dienstnummer'],['name','Name']]){const opt=el('option',label);opt.value=v;sort.append(opt)}sort.setAttribute('aria-label','Teilnehmer sortieren');
+  const area=el('div'),action=el('div',undefined,'duty-table-tools');
+  const csv=btn('CSV herunterladen',()=>{if(!alive())return;const blob=new Blob([eventCsv(rows,range)],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='sonderdienst_'+state.start.slice(0,10)+'_'+state.end.slice(0,10)+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)});csv.disabled=!rows.length;
+  const copy=btn('Liste kopieren',async()=>{if(!alive())return;try{const heading='Sonderdienst '+stamp(new Date(range.from).toISOString())+' – '+stamp(new Date(range.to).toISOString())+(range.provisional?' · VORLÄUFIG':'');await navigator.clipboard.writeText([heading,...rows.map(p=>(p.dn?'DN '+p.dn:'DN prüfen')+' · '+p.name+' · '+eventDuration(p.ms))].join('\n'));copy.textContent='Kopiert ✓'}catch{tell('Kopieren nicht möglich. Bitte den CSV-Export verwenden.',true)}});copy.disabled=!rows.length;
+  action.append(csv,copy,el('small','Export enthält alle Teilnehmer, unabhängig von der Suche.','mut'));tools.append(search,sort,info);
+  function renderRows(){area.replaceChildren();const q=norm(search.value),list=rows.filter(p=>norm(p.name+' '+p.dn+' '+p.assignment).includes(q));if(sort.value==='name')list.sort((a,b)=>a.name.localeCompare(b.name,'de'));else if(sort.value==='dn')list.sort((a,b)=>Number(!a.dn)-Number(!b.dn)||a.dn.localeCompare(b.dn,'de',{numeric:true})||a.name.localeCompare(b.name,'de'));
+   info.textContent=list.length+' / '+rows.length;
+   const t=table(['Dienstnummer','Name','Dienstzeit','Dienstblöcke']);for(const p of list){const name=el('div',undefined,'duty-event-name');name.append(el('strong',p.name));if(!p.dn)name.append(el('small',p.assignment+' · ID: '+p.id,'mut'));if(p.running)name.append(el('small','Laufende Einstempelung im Abruf','mut'));
+    const times=el('details',undefined,'duty-event-details');times.append(el('summary',p.intervals.length+' '+(p.intervals.length===1?'Block':'Blöcke')+' ansehen'));for(const [a,b] of p.intervals)times.append(el('div',stamp(new Date(a).toISOString())+' – '+stamp(new Date(b).toISOString())+' · '+eventDuration(b-a),'mut'));
+    row(t.body,[p.dn||'Prüfen',name,el('strong',eventDuration(p.ms)),times]);
+   }area.append(t.wrap);if(!list.length)area.append(el('p',rows.length?'Keine passenden Teilnehmer.':'Keine Dienstzeit im gewählten Zeitraum erfasst.','mut'));
+  }
+  search.oninput=sort.onchange=renderRows;tableBox.append(action,tools,area,el('p','Dienstnummern stammen aus dem aktuellen Personalstamm; nicht eindeutig zuordenbare Namen bitte vor einer Sonderzahlung prüfen. Überlappende Einstempelungen werden nur einmal gezählt.','mut'),el('p','Abruf: '+stamp(new Date(loadedAt).toISOString())+' · UCP-Cache bis zu 2 Minuten.','mut duty-updated'));renderRows();result.append(tableBox);
+ }
+ async function calculate(){
+  const current=++job,valid=()=>alive()&&current===job,now=Date.now();state.start=start.value;state.end=end.value;state.ran=true;result.replaceChildren();run.disabled=true;
+  try{
+   const range=eventWindow(state.start,state.end,now);
+   if(!range.started){tell('Der Sonderdienst hat noch nicht begonnen. Die Teilnahme kann ab dem Beginn ausgewertet werden.');return}
+   tell('Dienstvorgänge werden vollständig geladen …');
+   const sessions=await eventPages({from:range.queryFrom,to:range.queryTo},valid,(page,last)=>tell('Dienstvorgänge werden geladen · Seite '+page+' von '+last+' …'),api,now);
+   if(!sessions||!valid())return;
+   if(sessions.reportStand<range.cutoff){range.cutoff=Math.max(range.from,sessions.reportStand);range.provisional=true;}
+   const rows=aggregateEvent(sessions,personnel(),range.from,range.cutoff);
+   draw(rows,range,now);tell(range.provisional?'Vorläufige Auswertung bis '+stamp(new Date(range.cutoff).toISOString())+'. Nach Dienstende bzw. nach Aktualisierung der API erneut auswerten.':'Auswertung abgeschlossen. Bitte unklare Dienstnummern vor der Auszahlung prüfen.');
+  }catch(e){if(valid()){result.replaceChildren();tell(e.message,true)}}finally{if(valid())run.disabled=false}
+ }
+ if(state.ran)void calculate();
+}
+
+window.IDVDutyTimes={open,duration,dgl,aggregateDays,sortPeople,rangeDays,mountRecord,resolveRecord,eventWindow,aggregateEvent,eventPages,eventCsv,localBerlinTime,eventDuration};
 })();
