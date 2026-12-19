@@ -288,7 +288,11 @@ function pdvPartnerRankRelated(array $related,string $search): array {
     $ranked=[];foreach($related as $i=>$s){
         $explicit=pdvPartnerExplicitSection((string)$s['section'],$search);
         $excerpt=pdvPartnerExcerpt((string)$s['quote'],$search,$explicit);
-        $ranked[]=['source'=>$s,'score'=>$excerpt===null?0:pdvPartnerMatchScore($excerpt,$search)+($explicit?25:0),'order'=>$i];
+        $score=$excerpt===null?0:pdvPartnerMatchScore($excerpt,$search)+($explicit?25:0);
+        // A rule that addresses the actual act and its specific prerequisites
+        // should outrank a more generic lexical match.
+        if($excerpt!==null&&pdvPartnerSpecificAdvice($search,$excerpt,pdvPartnerRuleType($excerpt),false)!==null)$score+=1000;
+        $ranked[]=['source'=>$s,'score'=>$score,'order'=>$i];
     }
     usort($ranked,fn($a,$b)=>($b['score']<=>$a['score'])?:($a['order']<=>$b['order']));
     return array_map(fn($r)=>$r['source'],$ranked);
