@@ -103,17 +103,31 @@ req GET /api/bootstrap 200
 assert_json 'any(.daten.personal[]; .personalnummer==41 and .status=="Aktiv") and any(.daten.kuendigungen[]; .personalnummer==41 and .rueckgenommen_am!=null)' "Withdrawal must restore active status"
 # Explicitly create an older inconsistent case in CI-only DB, mirroring the original bug.
 req POST /api/personal 200 '{"personalnummer":42,"vorname":"Legacy","nachname":"Fixture","status":"Aktiv","eintrittsdatum":"2026-09-12"}'
+req POST /api/personal 200 '{"personalnummer":40,"vorname":"Existing","nachname":"Fixture","status":"Aktiv","eintrittsdatum":"2026-09-12"}'
+for nr in 43 44 45 46 47; do
+ req POST /api/personal 200 '{"personalnummer":'"$nr"',"vorname":"Protected","nachname":"Fixture","status":"Aktiv","eintrittsdatum":"2026-09-12"}'
+done
 php tests/mysql8-legacy-termination-fixture.php
+# GET is still read-only; the panel automatically uses authenticated POST bootstrap.
 req GET /api/bootstrap 200
-r42="$(jq -r '.daten.personal[]|select(.personalnummer==42)|._revision' "$work/body")"
+assert_json 'any(.daten.personal[]; .personalnummer==42 and .status=="Aktiv")' "Read-only bootstrap changed legacy status"
 k42="$(jq -r '.daten.kuendigungen[]|select(.personalnummer==42)|.id' "$work/body")"
+r40="$(jq -r '.daten.personal[]|select(.personalnummer==40)|._revision' "$work/body")"
+k40="$(jq -r '.daten.kuendigungen[]|select(.personalnummer==40)|.id' "$work/body")"
+req PATCH /api/personal/40 200 '{"status":"Gekündigt","kuendigungsgrund":"CI explicit status change"}' "$r40"
+assert_json '.kuendigung_vorhanden==true and .kuendigung_angelegt==false and .kuendigung_id=='"$k40" "Status change did not reuse the existing case"
+req POST /api/bootstrap 200 '{}'
+assert_json 'any(.daten.personal[]; .personalnummer==42 and .status=="Gekündigt") and ([.daten.kuendigungen[]|select(.personalnummer==42)]|length)==1 and any(.daten.kuendigungen[]; .personalnummer==42 and .grund=="CI legacy record" and .waffe=="Informiert")' "Automatic repair lost original record or did not sync status"
+assert_json 'any(.daten.personal[]; .personalnummer==40 and .status=="Gekündigt") and ([.daten.kuendigungen[]|select(.personalnummer==40)]|length)==1 and any(.daten.kuendigungen[]; .personalnummer==40 and .grund=="CI existing case" and .waffe=="Informiert")' "Explicit status change duplicated or overwrote existing case"
+assert_json '([.daten.personal[]|select(.personalnummer>=43 and .personalnummer<=47 and .status=="Aktiv")]|length)==5' "Unsafe legacy identity, historic case, withdrawal, later status or duplicate was automatically modified"
+r42="$(jq -r '.daten.personal[]|select(.personalnummer==42)|._revision' "$work/body")"
 k42rev="$(jq -r '.daten.kuendigungen[]|select(.personalnummer==42)|._revision' "$work/body")"
-req POST "/api/kuendigungen/$k42/status-abgleichen" 400 '{"bestaetigt":false,"personal_revision":"'"$r42"'"}' "$k42rev"
-req POST "/api/kuendigungen/$k42/status-abgleichen" 409 '{"bestaetigt":true,"personal_revision":"0"}' "$k42rev"
-req POST "/api/kuendigungen/$k42/status-abgleichen" 200 '{"bestaetigt":true,"personal_revision":"'"$r42"'"}' "$k42rev"
-req GET /api/bootstrap 200
-assert_json 'any(.daten.personal[]; .personalnummer==42 and .status=="Gekündigt") and ([.daten.kuendigungen[]|select(.personalnummer==42)]|length)==1 and any(.daten.kuendigungen[]; .personalnummer==42 and .grund=="CI legacy record" and .waffe=="Informiert")' "Legacy repair lost original record or did not sync status"
+# Retry should neither create a second case nor write another revision.
+req POST /api/bootstrap 200 '{}'
+assert_json 'any(.daten.personal[]; .personalnummer==42 and (._revision|tostring)=="'"$r42"'") and any(.daten.kuendigungen[]; .id=='"$k42"' and (._revision|tostring)=="'"$k42rev"'")' "Automatic repair was not idempotent"
+# A repeat creation attempt must not add another active case.
+req POST /api/kuendigung 409 '{"modus":"personal","personal_revision":"'"$r42"'","nr":42,"vorname":"Legacy","nachname":"Fixture","eintritt":"2026-09-12","grund":"CI duplicate"}'
 req GET /api/users 200
 assert_json 'any(.users[]; (.dienstnummer|startswith("archiv-42-")) and (.gesperrt==1 or .gesperrt==true or .gesperrt=="1"))' "Terminated login not archived"
-echo "Linked termination, withdrawal, legacy status repair, original documents and login revocation OK"
+echo "Linked termination, withdrawal, automatic legacy repair, idempotency, protected identities, original documents and login revocation OK"
 echo "All stateful module scenarios passed."

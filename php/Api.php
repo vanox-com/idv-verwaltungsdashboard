@@ -355,7 +355,7 @@ function run(): void {
         }
         // Nur Ausbildungs-APIs sind für die isolierten Ausbildungsrollen zulässig.
         if(in_array($u['rolle'],['Ausbildungsleitung','Ausbilder'],true)){
-            if($method==='GET'&&$uri==='/api/bootstrap'){
+            if(in_array($method,['GET','POST'],true)&&$uri==='/api/bootstrap'){
                 // Minimales Dashboard-Grundgerüst – keinerlei Personal-,
                 // Polizeirat-, Disziplinar- oder sonstige Verwaltungsdaten.
                 require_once __DIR__.'/Settings.php';
@@ -404,7 +404,19 @@ function run(): void {
         require_once __DIR__.'/Bootstrap.php';
         require_once __DIR__.'/DisziplinRichtlinie.php';
         if(dispatchDisziplinRichtlinie($u,$method,$uri))return;
-        if($method==='GET'&&$uri==='/api/bootstrap')handleBootstrap($u);
+        if(in_array($method,['GET','POST'],true)&&$uri==='/api/bootstrap'){
+            if($method==='POST'){
+                require_once __DIR__.'/Personnel.php';
+                require_once __DIR__.'/TerminationArchive.php';
+                require_once __DIR__.'/TerminationEditing.php';
+                try{terminationAutoReconcile($u,rights($u));}
+                catch(\Throwable $e){
+                    if(db()->inTransaction())db()->rollBack();
+                    error_log('[IDV PHP] Automatischer Kündigungsabgleich nicht verfügbar: '.get_class($e));
+                }
+            }
+            handleBootstrap($u);
+        }
         if($method==='GET'&&$uri==='/api/system-optionen')handleSystemOptions($u);
         require_once __DIR__.'/ReadOnly.php';
         if($method==='GET'&&$uri==='/api/portal-design')handlePortalDesign($u);

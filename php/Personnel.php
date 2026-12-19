@@ -215,7 +215,7 @@ function addTermination(array $p,string $reason): int {
     $docs=sql('SELECT typ,titel,url,erstellt FROM generierte_dokumente WHERE personalnummer=? ORDER BY erstellt DESC',[$nr]);
     unset($p['row_revision']);
     $snapshot=json_encode([
-        'quelle'=>'bei_erstellung','gesichert_am'=>gmdate('Y-m-d\TH:i:s\Z'),
+        'quelle'=>'bei_erstellung','modus'=>'personal','gesichert_am'=>gmdate('Y-m-d\TH:i:s\Z'),
         'personal'=>$p,'generierte_dokumente'=>$docs
     ],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
     sql('INSERT INTO kuendigungen(personalnummer,vorname,nachname,rang,grund,handy,vertrag,eintritt,urkunde,personal_snapshot)
@@ -379,7 +379,9 @@ function dispatchPersonnel(array $u,string $method,string $uri): bool {
             if($p[0]['status']!=='Gekündigt')fail(409,'Die Person muss zuerst den Status „Gekündigt“ erhalten');
             $old=termMatches($p[0]);
             if(!$old&&$reason==='')fail(400,'Bitte einen Kündigungsgrund eingeben');
+            if(!$old&&dnTerminationConfirmed($p[0]))fail(409,'Für diese Personalakte besteht bereits ein Kündigungsnachweis im Papierkorb.');
             $id=$old?(int)$old[0]['id']:addTermination($p[0],$reason);
+            archiveTerminatedLogin($n,$u);
             if(!$old)auditAction($u,'Gekündigte Personalakte '.$n.' in Kündigungen übernommen','add');
             db()->commit();
         }catch(\Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
@@ -443,13 +445,14 @@ function dispatchPersonnel(array $u,string $method,string $uri): bool {
             if($rank!=='')
                 sql('INSERT INTO personal_rangantraege(personalnummer,alter_rang,beantragter_rang,begruendung,antragsteller_id,korrigiertes_befoerderungsdatum) VALUES(?,?,?,?,?,?)',
                     [$n,$before['dienstgrad']??'',$rank,$rankReason,$u['id'],$rankDate]);
-            $added=false;$oldTerm=false;
+            $added=false;$oldTerm=false;$termId=null;
             if($termination){
                 $saveStep='K01'; // Historische Kündigungen abgleichen
-                $oldTerm=(bool)termMatches($applied);
+                $matches=termMatches($applied);$oldTerm=(bool)$matches;
+                $termId=$oldTerm?(int)$matches[0]['id']:null;
                 if(!$oldTerm){
                     $saveStep='K02'; // Kündigung und Personalsnapshot anlegen
-                    addTermination($applied,trim((string)$b['kuendigungsgrund']));$added=true;
+                    $termId=addTermination($applied,trim((string)$b['kuendigungsgrund']));$added=true;
                     $saveStep='K03'; // Kündigung protokollieren
                     auditAction($u,'Kündigung automatisch angelegt: '.$n.' '.$applied['vorname'].' '.$applied['nachname'],'add');
                 }
@@ -460,6 +463,7 @@ function dispatchPersonnel(array $u,string $method,string $uri): bool {
             foreach(['vorname','nachname','status','gruppe','beschaeftigungsart','nebenjob','eintrittsdatum','rsa'] as $key)
                 if(array_key_exists($key,$changes)&&(string)($before[$key]??'')!==(string)($changes[$key]??''))
                     $delta[$key]=['alt'=>$before[$key]??null,'neu'=>$changes[$key]??null];
+            if($termination&&$termId!==null)$delta['kuendigung_vorgang']=$termId;
             $saveStep='P04'; // Änderungen protokollieren
             if($delta)sql('INSERT INTO personal_audit(personalnummer,user_id,aenderungen) VALUES(?,?,?)',
                 [$n,$u['id'],json_encode($delta,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
@@ -479,7 +483,7 @@ function dispatchPersonnel(array $u,string $method,string $uri): bool {
             }
             throw $e;
         }catch(\Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
-        respond(200,['ok'=>true,'rangantrag_angelegt'=>$rank!=='','kuendigung_angelegt'=>$added,'kuendigung_vorhanden'=>$oldTerm]);
+        respond(200,['ok'=>true,'rangantrag_angelegt'=>$rank!=='','kuendigung_angelegt'=>$added,'kuendigung_vorhanden'=>$oldTerm,'kuendigung_id'=>$termId]);
     }
     return false;
 }

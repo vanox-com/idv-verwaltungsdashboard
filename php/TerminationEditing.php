@@ -42,17 +42,95 @@ function terminationSnapshotMatches(array $p,array $k,array $snapshot): bool {
         && (string)($p['geburtsdatum']??'')===(string)($old['geburtsdatum']??'');
 }
 // Caller must hold the personal row lock inside the same transaction as the case.
-function terminationFinalizePerson(array $u,array $p,int $id,bool $repair): void {
+function terminationFinalizePerson(array $u,array $p,int $id,bool $repair,bool $automatic=false): void {
     $nr=(int)$p['personalnummer'];
     if($p['status']!=='Gekündigt'){
         sql("UPDATE personal SET status='Gekündigt' WHERE personalnummer=?",[$nr]);
         sql('INSERT INTO personal_audit(personalnummer,user_id,aenderungen) VALUES(?,?,?)',
             [$nr,$u['id'],json_encode(['status'=>['alt'=>$p['status'],'neu'=>'Gekündigt'],
-                ($repair?'kuendigung_statusabgleich':'kuendigung_vorgang')=>$id],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
+                ($repair?'kuendigung_statusabgleich':'kuendigung_vorgang')=>$id,
+                'automatisch'=>$automatic],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
     }
     archiveTerminatedLogin($nr,$u);
-    auditAction($u,($repair?'Personalstatus zu bestehender Kündigung abgeglichen':'Personalstatus über Kündigungen geändert')
+    auditAction($u,($automatic?'Personalstatus automatisch zu bestehender Kündigung abgeglichen':($repair?'Personalstatus zu bestehender Kündigung abgeglichen':'Personalstatus über Kündigungen geändert'))
         .': DN '.$nr.' '.$p['vorname'].' '.$p['nachname'].' · Vorgang #'.$id);
+}
+
+/** Legacy repair is deliberately conservative; new writes already update both
+ * records atomically. Never infer a dismissal from a name or number alone. */
+function terminationLegacyRepairable(array $p,array $k,array $snapshot): bool {
+    if($p['administrativ_geloescht_am']!==null||
+        !in_array($p['status'],['Aktiv','Abgemeldet','Inaktiv','Suspendiert'],true)||
+        !terminationSnapshotMatches($p,$k,$snapshot)||!$k['erfasst_am'])return false;
+    if((!empty($k['kuendigungsdatum'])&&$k['kuendigungsdatum']>(new \DateTimeImmutable('today',new \DateTimeZone('Europe/Berlin')))->format('Y-m-d'))||isset($snapshot['statusabgleich'])||
+        !in_array($snapshot['personal']['status']??null,['Aktiv','Abgemeldet','Inaktiv','Suspendiert'],true))return false;
+    // Cases created by the fixed API explicitly identify their mode and are
+    // transactionally synchronized. A later intentional restoration must not
+    // be overridden even if imported without a status audit.
+    if(isset($snapshot['modus']))return false;
+    $matches=termMatches($p);
+    if(count($matches)!==1||(int)$matches[0]['id']!==(int)$k['id'])return false;
+    return !sql("SELECT 1 FROM personal_audit WHERE personalnummer=? AND zeit>=?
+        AND JSON_EXTRACT(aenderungen,'$.status') IS NOT NULL LIMIT 1",
+        [(int)$p['personalnummer'],$k['erfasst_am']]);
+}
+function terminationRecordRepair(array $u,array $p,int $id,bool $automatic): void {
+    terminationFinalizePerson($u,$p,$id,true,$automatic);
+    sql("UPDATE kuendigungen SET personal_snapshot=JSON_SET(personal_snapshot,'$.statusabgleich',
+        JSON_OBJECT('am',DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%sZ'),'von',?,'alt',?,'automatisch',?)) WHERE id=?",
+        [(int)$u['id'],$p['status'],$automatic?1:0,$id]);
+}
+/** Invoked by the authenticated POST bootstrap, before returning dashboard
+ * data. No GET side effects, no client-provided case IDs, no new cases. */
+function terminationAutoReconcile(array $u,array $rights): int {
+    if(($rights['pers']??0)<2||($rights['kue']??0)<2)return 0;
+    $archive=($rights['kuearchiv']??0)>=2;
+    $candidates=sql("SELECT k.id,k.personalnummer FROM kuendigungen k
+        JOIN personal p ON p.personalnummer=k.personalnummer
+        WHERE p.administrativ_geloescht_am IS NULL
+          AND p.status IN ('Aktiv','Abgemeldet','Inaktiv','Suspendiert')
+          AND JSON_UNQUOTE(JSON_EXTRACT(k.personal_snapshot,'$.quelle'))='bei_erstellung'
+          AND JSON_EXTRACT(k.personal_snapshot,'$.modus') IS NULL
+          AND JSON_EXTRACT(k.personal_snapshot,'$.ruecknahme') IS NULL
+          AND JSON_EXTRACT(k.personal_snapshot,'$.statusabgleich') IS NULL
+          AND JSON_UNQUOTE(JSON_EXTRACT(k.personal_snapshot,'$.personal.status')) IN ('Aktiv','Abgemeldet','Inaktiv','Suspendiert')
+          AND k.erfasst_am IS NOT NULL
+          AND LOWER(TRIM(p.vorname))=LOWER(TRIM(k.vorname))
+          AND LOWER(TRIM(p.nachname))=LOWER(TRIM(k.nachname))
+          AND p.eintrittsdatum <=> k.eintritt
+          AND NOT EXISTS(SELECT 1 FROM personal_audit a WHERE a.personalnummer=p.personalnummer
+            AND a.zeit>=k.erfasst_am AND JSON_EXTRACT(a.aenderungen,'$.status') IS NOT NULL)
+          AND NOT EXISTS(SELECT 1 FROM personalnummer_neubelegungen a WHERE a.personalnummer=p.personalnummer
+            AND a.zeit>k.erfasst_am)
+          ".($archive?'':" AND ".terminationCurrentExpr('k'))."
+        ORDER BY k.id DESC");
+    $count=0;
+    foreach($candidates as $candidate){
+        $id=(int)$candidate['id'];$nr=(int)$candidate['personalnummer'];
+        db()->beginTransaction();
+        try{
+            $p=sql('SELECT * FROM personal WHERE personalnummer=? FOR UPDATE',[$nr])[0]??null;
+            $k=sql('SELECT k.*,'.terminationCurrentExpr('k').' AS aktuell FROM kuendigungen k WHERE k.id=? FOR UPDATE',[$id])[0]??null;
+            $snapshot=$k?json_decode((string)($k['personal_snapshot']??'null'),true):null;
+            if(!$p||!$k||(!$archive&&!(bool)$k['aktuell'])||!is_array($snapshot)||!terminationLegacyRepairable($p,$k,$snapshot)){
+                db()->rollBack();continue;
+            }
+            // Do not automatically archive an administrator or the actor's
+            // own login. The explicit/manual workflow remains available.
+            $accounts=sql("SELECT id,rolle FROM users WHERE dienstnummer REGEXP '^[0-9]{1,8}$'
+                AND CAST(dienstnummer AS UNSIGNED)=? FOR UPDATE",[$nr]);
+            if(array_filter($accounts,fn($a)=>$a['rolle']==='Administrator'||(int)$a['id']===(int)$u['id'])){
+                db()->rollBack();continue;
+            }
+            terminationRecordRepair($u,$p,$id,true);
+            db()->commit();$count++;
+        }catch(\Throwable $e){
+            if(db()->inTransaction())db()->rollBack();
+            // A single corrupt/contested legacy case may not block login.
+            error_log('[IDV PHP] Automatischer Kündigungsabgleich fehlgeschlagen: Vorgang #'.$id.' · '.get_class($e));
+        }
+    }
+    return $count;
 }
 
 function dispatchTerminationEditing(array $u,string $method,string $uri): bool {
@@ -96,7 +174,9 @@ function dispatchTerminationEditing(array $u,string $method,string $uri): bool {
                     versionConflict();
                 if(!terminationSamePerson($p,$values))fail(409,'Die ausgewählte Personalakte hat sich geändert. Bitte neu laden.');
                 if(termMatches($p))
-                    fail(409,'Für diese Personalakte besteht bereits eine Kündigung. Bitte den vorhandenen Vorgang öffnen und gegebenenfalls den Personalstatus abgleichen.');
+                    fail(409,'Für diese Personalakte besteht bereits eine Kündigung. Bitte den vorhandenen Vorgang öffnen; eindeutige offene Statusabweichungen werden beim Laden automatisch abgeglichen.');
+                if($p['status']==='Gekündigt'&&dnTerminationConfirmed($p))
+                    fail(409,'Für diese Personalakte besteht bereits ein Kündigungsnachweis im Papierkorb. Bitte den vorhandenen Vorgang wiederherstellen, statt einen zweiten anzulegen.');
                 // Authoritative identity fields cannot be changed through the termination form.
                 $values['vorname']=$p['vorname'];$values['nachname']=$p['nachname'];
                 $values['rang']=$p['dienstgrad'];$values['eintritt']=$p['eintrittsdatum'];
@@ -147,10 +227,7 @@ function dispatchTerminationEditing(array $u,string $method,string $uri): bool {
             if(!$k['erfasst_am']||sql("SELECT 1 FROM personal_audit WHERE personalnummer=? AND zeit>?
                 AND JSON_EXTRACT(aenderungen,'$.status') IS NOT NULL LIMIT 1",[$nr,$k['erfasst_am']]))
                 fail(409,'Nach der Kündigung wurde der Personalstatus bereits geändert. Bitte Verlauf manuell prüfen.');
-            terminationFinalizePerson($u,$p,$id,true);
-            sql("UPDATE kuendigungen SET personal_snapshot=JSON_SET(personal_snapshot,'$.statusabgleich',
-                JSON_OBJECT('am',DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%sZ'),'von',?,'alt',?)) WHERE id=?",
-                [(int)$u['id'],$p['status'],$id]);
+            terminationRecordRepair($u,$p,$id,false);
             db()->commit();
         }catch(\Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
         respond(200,['ok'=>true,'id'=>$id,'personalnummer'=>$nr,'status'=>'Gekündigt']);

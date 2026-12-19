@@ -2263,7 +2263,8 @@ async function starten() {
   const bereitsOffen=Boolean(ME&&D&&!$('#app').classList.contains('hide'));
   const letzteRechte=bereitsOffen?JSON.stringify(ME.rechte||{}):'';
   try {
-    const antwort = await api('/bootstrap');
+    // Authenticated POST also reconciles clearly linked legacy terminations before rendering.
+    const antwort = await api('/bootstrap',{method:'POST',body:'{}'});
     if (!antwort || !antwort.user || !antwort.daten || !antwort.daten.dashboard) {
       throw new Error('Der Server hat unvollständige Dashboarddaten zurückgegeben');
     }
