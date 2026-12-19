@@ -1,6 +1,9 @@
 /* Mock the local Ollama API; no actual network or provider account. */
 const assert=require('node:assert/strict');
-const ai=require('../public/assets/partner-local-ai.js');
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const sandbox=vm.createContext({AbortController,setTimeout,clearTimeout,console});
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../public/assets/partner-local-ai.js'),'utf8'),sandbox);
+const ai=sandbox.IDVPartnerLocalAI;
 const evidence=[{id:'Q1',kind:'rule',document:'Fiktive PDV',section:'§ 1',text:'Dienstliche Ausrüstung darf nicht\nan unbefugte Dritte überlassen werden.',url:'/pdv.html'},{id:'T1',kind:'training',document:'Lernhinweis',section:'Keine Rechtsgrundlage',text:'Die Lage und die Ausrüstung sind zu prüfen.'}];
 const valid={status:'grounded',answer:'Nein, wenn die Person unbefugt ist. Klär erst, wer zur Übernahme berechtigt ist.',citations:[{id:'Q1',quote:'Dienstliche Ausrüstung darf nicht an unbefugte Dritte überlassen werden.'}]};
 assert.equal(ai.parse(JSON.stringify(valid),evidence).related[0].quote,evidence[0].text);
@@ -15,7 +18,7 @@ assert.equal(ai.parse(JSON.stringify({status:'grounded',answer:'Lernhinweis beac
 assert.equal(ai.verifiedQuote('Test (a) $100 [12].\nBeleg.','Test (a) $100 [12]. Beleg.'),'Test (a) $100 [12].\nBeleg.');
 assert.equal(ai.modelName('qwen3:cloud'),'qwen3:8b');
 const sent=[];
-global.fetch=async (url,options)=>{
+sandbox.fetch=async (url,options)=>{
  sent.push({url,options});
  if(url.endsWith('/api/tags'))return {ok:true,json:async()=>({models:[{name:'qwen3:8b',size:5200000000},{name:'qwen3:14b',size:1,remote_model:'cloud'}]})};
  return {ok:true,json:async()=>({done:true,done_reason:'stop',message:{content:JSON.stringify(valid)}})};
