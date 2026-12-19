@@ -84,4 +84,36 @@ assert_json '(.hauptberuf | index(7))!=null and (.hauptberuf | index(8))!=null a
 req GET /api/bootstrap 200
 assert_json 'any(.daten.kuendigungen[]; .personalnummer==8)' "Termination absent from dashboard"
 echo "Dienstnummer free/occupied and automatic termination workflow OK"
+# New case creation is atomic with personnel status and login revocation.
+req POST /api/personal 200 '{"personalnummer":41,"vorname":"Linked","nachname":"Fixture","status":"Aktiv","eintrittsdatum":"2026-09-12"}'
+req GET /api/bootstrap 200
+r41="$(jq -r '.daten.personal[]|select(.personalnummer==41)|._revision' "$work/body")"
+req POST /api/kuendigung 409 '{"modus":"historisch","nr":41,"vorname":"Linked","nachname":"Fixture","eintritt":"2026-09-12","grund":"CI manual collision"}'
+req POST /api/kuendigung 409 '{"modus":"personal","personal_revision":"0","nr":41,"vorname":"Linked","nachname":"Fixture","eintritt":"2026-09-12","grund":"CI stale edit"}'
+req POST /api/kuendigung 409 '{"modus":"personal","personal_revision":"'"$r41"'","nr":41,"vorname":"Wrong","nachname":"Fixture","eintritt":"2026-09-12","grund":"CI wrong identity"}'
+req POST /api/kuendigung 200 '{"modus":"personal","personal_revision":"'"$r41"'","nr":41,"vorname":"Linked","nachname":"Fixture","eintritt":"2026-09-12","grund":"CI linked termination"}'
+k41="$(jq -r '.id' "$work/body")"
+req GET /api/bootstrap 200
+assert_json 'any(.daten.personal[]; .personalnummer==41 and .status=="Gekündigt") and ([.daten.kuendigungen[]|select(.personalnummer==41)]|length)==1' "New termination did not update personnel atomically"
+k41rev="$(jq -r '.daten.kuendigungen[]|select(.personalnummer==41)|._revision' "$work/body")"
+req GET /api/personal/freie-nummern 200
+assert_json '(.hauptberuf|index(41))!=null' "Terminated DN 41 is not free"
+req POST "/api/kuendigungen/$k41/ruecknahme" 200 '{"grund":"CI cancellation test"}' "$k41rev"
+req GET /api/bootstrap 200
+assert_json 'any(.daten.personal[]; .personalnummer==41 and .status=="Aktiv") and any(.daten.kuendigungen[]; .personalnummer==41 and .rueckgenommen_am!=null)' "Withdrawal must restore active status"
+# Explicitly create an older inconsistent case in CI-only DB, mirroring the original bug.
+req POST /api/personal 200 '{"personalnummer":42,"vorname":"Legacy","nachname":"Fixture","status":"Aktiv","eintrittsdatum":"2026-09-12"}'
+php tests/mysql8-legacy-termination-fixture.php
+req GET /api/bootstrap 200
+r42="$(jq -r '.daten.personal[]|select(.personalnummer==42)|._revision' "$work/body")"
+k42="$(jq -r '.daten.kuendigungen[]|select(.personalnummer==42)|.id' "$work/body")"
+k42rev="$(jq -r '.daten.kuendigungen[]|select(.personalnummer==42)|._revision' "$work/body")"
+req POST "/api/kuendigungen/$k42/status-abgleichen" 400 '{"bestaetigt":false,"personal_revision":"'"$r42"'"}' "$k42rev"
+req POST "/api/kuendigungen/$k42/status-abgleichen" 409 '{"bestaetigt":true,"personal_revision":"0"}' "$k42rev"
+req POST "/api/kuendigungen/$k42/status-abgleichen" 200 '{"bestaetigt":true,"personal_revision":"'"$r42"'"}' "$k42rev"
+req GET /api/bootstrap 200
+assert_json 'any(.daten.personal[]; .personalnummer==42 and .status=="Gekündigt") and ([.daten.kuendigungen[]|select(.personalnummer==42)]|length)==1 and any(.daten.kuendigungen[]; .personalnummer==42 and .grund=="CI legacy record" and .waffe=="Informiert")' "Legacy repair lost original record or did not sync status"
+req GET /api/users 200
+assert_json 'any(.users[]; (.dienstnummer|startswith("archiv-42-")) and (.gesperrt==1 or .gesperrt==true or .gesperrt=="1"))' "Terminated login not archived"
+echo "Linked termination, withdrawal, legacy status repair, original documents and login revocation OK"
 echo "All stateful module scenarios passed."

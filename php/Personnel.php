@@ -37,7 +37,7 @@ function dnTrashTerminationMatches(array $person,array $record,?string $lastReal
         $snapshot=json_decode($snapshot,true);
         if(json_last_error()!==JSON_ERROR_NONE)return false;
     }
-    if(is_array($snapshot)&&isset($snapshot['ruecknahme']))return false;
+    if(is_array($snapshot)&&(isset($snapshot['ruecknahme'])||($snapshot['modus']??'')==='historisch'))return false;
     $fold=static fn($value)=>function_exists('mb_strtolower')?mb_strtolower(trim((string)$value),'UTF-8'):strtolower(trim((string)$value));
     foreach(['vorname','nachname'] as $name){
         if($fold($record[$name]??'')!==$fold($person[$name]??''))return false;
@@ -197,6 +197,7 @@ function termMatches(array $p): array {
     $nr=(int)$p['personalnummer'];$entry=$p['eintrittsdatum']??null;
     return sql("SELECT k.id FROM kuendigungen k WHERE k.personalnummer=?
         AND JSON_EXTRACT(k.personal_snapshot,'$.ruecknahme') IS NULL
+        AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(k.personal_snapshot,'$.modus')),'')<>'historisch'
         AND LOWER(TRIM(COALESCE(k.vorname,'')))=LOWER(?)
         AND LOWER(TRIM(COALESCE(k.nachname,'')))=LOWER(?)
         AND (k.eintritt <=> ? OR (k.eintritt IS NULL AND ? IS NOT NULL AND k.erfasst_am>=?))

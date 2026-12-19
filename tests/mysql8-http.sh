@@ -111,7 +111,7 @@ check POST /api/routine/1/anwesenheit 200 '{"nr":1,"tagIndex":0,"anwesend":true}
 check POST /api/routine/1/archiv 200 '{"datum":"2026-11-04"}'
 check GET /api/routine/1/archiv 200
 check POST /api/routine/1/archiv/1/wiederherstellen 200 '{}'
-check POST /api/kuendigung 200 '{"nr":1,"vorname":"Test","nachname":"Person","rang":"PM","grund":"CI Test"}'
+check POST /api/kuendigung 200 '{"modus":"historisch","nr":1,"vorname":"Historic","nachname":"Fixture","rang":"PM","grund":"CI Test"}'
 check GET /api/kuendigungen/1/akte 200
 check PATCH /api/kuendigung/1 200 '{"waffe":"Informiert"}' 1
 check POST /api/dienstnummer-antraege 201 '{"alt_nr":1,"ziel_nr":3,"art":"personal","begruendung":"Test ordnungsgemaesser Wechsel"}'

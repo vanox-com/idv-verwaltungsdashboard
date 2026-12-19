@@ -24,6 +24,8 @@ function terminationListQuery(string $suffix=''): string {
       k.vertrag,k.eintritt,k.urkunde,k.zeugnis,k.kuendigung,k.waffe,k.copnet,k.emd,
       k.ic,k.discord,k.dienstgegenstaende,k.anzeige,k.kuendigungsdatum,k.erfasst_am,
       JSON_UNQUOTE(JSON_EXTRACT(k.personal_snapshot,'$.ruecknahme.am')) AS rueckgenommen_am,
+      JSON_UNQUOTE(JSON_EXTRACT(k.personal_snapshot,'$.modus')) AS erfassungsmodus,
+      (JSON_EXTRACT(k.personal_snapshot,'$.personal.personalnummer') IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(k.personal_snapshot,'$.quelle'))='bei_erstellung') AS personal_snapshot_vorhanden,
       (SELECT MAX(a.zeit) FROM personal_audit a JOIN personal p ON p.personalnummer=a.personalnummer
         WHERE a.personalnummer=k.personalnummer AND p.status='Gekündigt'
           AND LOWER(TRIM(COALESCE(p.vorname,'')))=LOWER(TRIM(COALESCE(k.vorname,'')))

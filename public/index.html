@@ -4108,11 +4108,10 @@ function vKue() {
   const hinweis=archiv?'Historische Kündigungen und Vorgänge ohne belegtes Datum. Vorhandene Unterlagen und die gesicherte Personalakte bleiben über „Akte & Dokumente“ abrufbar.':
     'Aktuelle Kündigungen aus den letzten 60 Kalendertagen. Ältere Vorgänge und undatierte Altbestände findest du im berechtigungsgeschützten Archiv.';
   const detailRow=(k,index=0,gesamt=1)=>{
-    const original=(D.personal||[]).find(p=>Number(p.personalnummer)===Number(k.personalnummer)&&
-      p.status==='Gekündigt'&&String(p.vorname||'').trim().toLowerCase()===String(k.vorname||'').trim().toLowerCase()&&
-      String(p.nachname||'').trim().toLowerCase()===String(k.nachname||'').trim().toLowerCase()&&
-      String(p.eintrittsdatum||'').slice(0,10)===String(k.eintritt||'').slice(0,10));
-    const ruecknahme=schreiben&&can('pers',2)&&!k.rueckgenommen_am&&original?
+    const original=kueZugehoerigePersonalakte(k);
+    const abgleich=schreiben&&can('pers',2)&&!k.rueckgenommen_am&&k.erfassungsmodus!=='historisch'&&
+      Number(k.personal_snapshot_vorhanden)===1&&original&&['Aktiv','Abgemeldet','Inaktiv','Suspendiert'].includes(original.status);
+    const ruecknahme=schreiben&&can('pers',2)&&!k.rueckgenommen_am&&k.erfassungsmodus!=='historisch'&&original?.status==='Gekündigt'?
       '<button type="button" data-kue-ruecknahme="'+Number(k.id)+'">Kündigung zurücknehmen</button> ':'';
     const offen=KUE_STATUS.filter(x=>x[0]!=='anzeige'&&/^(offen)?$/i.test(kueWert(k,x[0]))).length;
     const badges=KUE_STATUS.map(([feld,label])=>{
@@ -4123,7 +4122,7 @@ function vKue() {
     }).join(' ');
     const docs='<div class="kue-doc-links">'+['vertrag','urkunde','zeugnis','kuendigung'].map(x=>kueDokument(k[x],x)).join('')+'</div>'+
       '<button type="button" data-kue-akte="'+Number(k.id)+'">Akte &amp; alle Dokumente</button> '+
-      ruecknahme+
+      ruecknahme+(abgleich?'<button type="button" class="p" data-kue-status-abgleich="'+Number(k.id)+'">Personalstatus abgleichen</button> ':'')+
       (schreiben?'<button type="button" class="kue-docs-open" data-kue-docs-edit="'+Number(k.id)+'">Dokumente bearbeiten</button> '+
       '<button type="button" data-dg-type="fristgerecht" data-dg-nr="'+Number(k.personalnummer)+'" data-dg-context="'+Number(k.id)+'">Fristgerecht</button> '+
       '<button type="button" data-dg-type="fristlos" data-dg-nr="'+Number(k.personalnummer)+'" data-dg-context="'+Number(k.id)+'">Fristlos</button>':'');
@@ -4132,7 +4131,8 @@ function vKue() {
       k.statuswechsel_am?'Statuswechsel: '+fd(k.statuswechsel_am):'Unbekannt';
     return '<td>'+esc(k.personalnummer)+(gesamt>1?'<small class="kue-vorgang-index">Vorgang '+(index+1)+'/'+gesamt+' · #'+Number(k.id)+'</small>':'')+'</td><td><strong>'+esc([k.vorname,k.nachname].filter(Boolean).join(' '))+'</strong> '+
       (k.rueckgenommen_am?'<span class="tag ok">Zurückgenommen</span> ':'')+
-      '<span class="tag '+(offen?'warn':'ok')+'">'+(offen?offen+' offen':'erledigt')+'</span></td>'+
+      (abgleich?'<span class="tag warn" title="Personalakte ist noch nicht gekündigt">Personalstatus: '+esc(original.status)+'</span> ':'')+
+      '<span class="tag kue-open-count '+(offen?'warn':'ok')+'">'+(offen?offen+' offen':'erledigt')+'</span></td>'+
       '<td>'+esc(k.rang||'–')+'</td><td>'+esc(k.grund||'–')+'</td><td>'+esc(date)+'</td>'+
       '<td>'+docs+'</td><td class="kue-statuscell">'+badges+'</td>'+
       '<td>'+(schreiben?'<button class="kue-delete" type="button" data-kue-delete="'+Number(k.id)+'" title="Kündigung in Papierkorb verschieben">Löschen</button>':'')+'</td>';
@@ -4204,10 +4204,10 @@ async function kueStatusAendern(id,feld,knopf) {
     knopf.textContent=label+': '+neu;
     const row=knopf.closest('tr');
     const anzahl=KUE_STATUS.filter(x=>x[0]!=='anzeige'&&/^(offen)?$/i.test(kueWert(k,x[0]))).length;
-    const zaehler=row?.cells[1]?.querySelector('.tag');
+    const zaehler=row?.cells[1]?.querySelector('.kue-open-count');
     if(zaehler){
       zaehler.textContent=anzahl?anzahl+' offen':'erledigt';
-      zaehler.className='tag '+(anzahl?'warn':'ok');
+      zaehler.className='tag kue-open-count '+(anzahl?'warn':'ok');
     }
     knopf.disabled=false;
   }catch(err){alert('Status konnte nicht gespeichert werden: '+err.message);knopf.disabled=false;}
@@ -4216,14 +4216,20 @@ function kueFormFeld(label,id,typ,wert) {
   return '<div><label for="'+id+'">'+esc(label)+'</label><input id="'+id+'" type="'+(typ||'text')+
     '" value="'+esc(wert||'')+'" autocomplete="off"></div>';
 }
+function kueZugehoerigePersonalakte(k){
+  return (D.personal||[]).find(p=>Number(p.personalnummer)===Number(k.personalnummer)&&
+    String(p.vorname||'').trim().toLowerCase()===String(k.vorname||'').trim().toLowerCase()&&
+    String(p.nachname||'').trim().toLowerCase()===String(k.nachname||'').trim().toLowerCase()&&
+    String(p.eintrittsdatum||'').slice(0,10)===String(k.eintritt||'').slice(0,10));
+}
 function kueNeuDialog() {
   if(!can('kue',2))return;
   let dlg=$('#kueDialog');
   if(!dlg){dlg=document.createElement('dialog');dlg.id='kueDialog';document.body.appendChild(dlg);}
-  const personen=(D.personal||[]).filter(x=>x.vorname&&x.nachname).map(p=>
+  const personen=(can('pers',2)?D.personal||[]:[]).filter(x=>x.vorname&&x.nachname&&['Aktiv','Abgemeldet','Inaktiv','Suspendiert','Gekündigt'].includes(x.status)).map(p=>
     '<option value="'+Number(p.personalnummer)+'">'+esc(p.personalnummer+' · '+p.vorname+' '+p.nachname)+'</option>').join('');
-  dlg.innerHTML='<h2>Neue Kündigung erfassen</h2><p class="mut">Daten aus einer vorhandenen Personalakte übernehmen oder manuell eintragen.</p>'+
-    '<form id="kueForm"><label for="kuePerson">Personalakte übernehmen</label><select id="kuePerson"><option value="">Manuelle Eingabe</option>'+personen+'</select>'+
+  dlg.innerHTML='<h2>Neue Kündigung erfassen</h2><p class="mut">Bei Auswahl einer Personalakte wird die Person verbindlich gekündigt und ihr Panel-Zugang gesperrt. Manuelle historische Einträge verändern keine aktive Personalakte.</p>'+
+    '<form id="kueForm"><label for="kuePerson">Art des Vorgangs</label><select id="kuePerson"><option value="">Vorgang auswählen …</option>'+personen+'<option value="historisch">Historischen Eintrag manuell erfassen (kein Statuswechsel)</option></select><p class="mut" id="kueModusHinweis"></p>'+
     '<div class="kue-form">'+
     kueFormFeld('Personalnummer','k_nr','number','')+
     kueFormFeld('Dienstgrad','k_rang','text','')+
@@ -4242,7 +4248,10 @@ function kueNeuDialog() {
   $('#kueAbbruch').onclick=()=>dlg.close();
   $('#kuePerson').onchange=()=>{
     const p=(D.personal||[]).find(x=>String(x.personalnummer)===$('#kuePerson').value);
-    if(!p)return;
+    const identity=['nr','vorname','nachname','rang','eintritt'];
+    for(const f of identity)$('#k_'+f).readOnly=!!p;
+    if(!p){for(const f of [...identity,'handy','vertrag','urkunde'])$('#k_'+f).value='';$('#kueModusHinweis').textContent=$('#kuePerson').value==='historisch'?'Nur historischer Eintrag – ein vorhandener aktiver Personalstatus bleibt unverändert.':'Bitte eine Personalakte oder historischen Eintrag wählen.';return;}
+    $('#kueModusHinweis').textContent='Personalstatus wird beim Speichern auf Gekündigt gesetzt. Die Personalakte und ihre Kündigungsunterlagen bleiben erhalten.';
     for(const [f,val] of [['nr',p.personalnummer],['vorname',p.vorname],['nachname',p.nachname],
       ['rang',p.dienstgrad],['eintritt',p.eintrittsdatum?String(p.eintrittsdatum).slice(0,10):''],
       ['handy',p.handy||''],['vertrag',p.arbeitsvertrag_url?JSON.stringify({t:p.arbeitsvertrag||'Arbeitsvertrag',u:p.arbeitsvertrag_url}):p.arbeitsvertrag||''],['urkunde',p.ernennungsurkunde_url?JSON.stringify({t:p.ernennungsurkunde||'Ernennungsurkunde',u:p.ernennungsurkunde_url}):p.ernennungsurkunde||'']])
@@ -4251,11 +4260,14 @@ function kueNeuDialog() {
   $('#kueForm').onsubmit=async e=>{
     e.preventDefault();$('#kueFehler').textContent='';
     const get=k=>$('#k_'+k).value.trim();
-    const nr=Number(get('nr'));
+    const nr=Number(get('nr')),auswahl=$('#kuePerson').value;
+    const p=(D.personal||[]).find(x=>String(x.personalnummer)===auswahl);
+    if(!auswahl||(!p&&auswahl!=='historisch')){$('#kueFehler').textContent='Bitte zuerst die Art des Vorgangs auswählen.';return;}
     if(!Number.isSafeInteger(nr)||nr<1||!get('vorname')||!get('nachname')||!get('grund')){
       $('#kueFehler').textContent='Personalnummer, Vorname, Nachname und Kündigungsgrund sind erforderlich.';return;
     }
-    const body={nr,vorname:get('vorname'),nachname:get('nachname'),rang:get('rang'),
+    if(p&&!confirm('Kündigung für DN '+p.personalnummer+' · '+p.vorname+' '+p.nachname+' verbindlich erfassen? Der Personalstatus wird auf Gekündigt gesetzt und der Panel-Zugang gesperrt.'))return;
+    const body={modus:p?'personal':'historisch',personal_revision:p?String(p._revision||''):undefined,nr,vorname:get('vorname'),nachname:get('nachname'),rang:get('rang'),
       grund:get('grund'),eintritt:get('eintritt'),handy:get('handy'),vertrag:get('vertrag'),
       urkunde:get('urkunde'),zeugnis:get('zeugnis'),kuendigung:get('kuendigung')};
     const btn=$('#kueSpeichern');btn.disabled=true;
@@ -4276,6 +4288,18 @@ async function kueLoeschen(id) {
     if(tab==='kue'&&KUE_VIEW_MODE==='archiv')void kueArchivLaden();
   }
   catch(err){alert('Löschen fehlgeschlagen: '+err.message);}
+}
+async function kueStatusAbgleichen(id,button){
+ if(!can('kue',2)||!can('pers',2))return;
+ const k=(KUE_VIEW_MODE==='archiv'?(KUE_ARCHIV_DATEN||[]):(D.kuendigungen||[])).find(x=>Number(x.id)===id);
+ const p=k&&kueZugehoerigePersonalakte(k);
+ if(!p||k.rueckgenommen_am||!['Aktiv','Abgemeldet','Inaktiv','Suspendiert'].includes(p.status))return;
+ if(!confirm('Personalstatus von DN '+p.personalnummer+' · '+p.vorname+' '+p.nachname+' mit Kündigung #'+id+' abgleichen?\nDie Personalakte wird auf Gekündigt gesetzt und der Panel-Zugang gesperrt. Der vorhandene Kündigungsvorgang und seine Dokumente bleiben erhalten.'))return;
+ button.disabled=true;
+ try{
+  await api('/kuendigungen/'+id+'/status-abgleichen',{method:'POST',headers:{'If-Match':String(k._revision||'')},body:JSON.stringify({bestaetigt:true,personal_revision:String(p._revision||'')})});
+  KUE_ARCHIV_DATEN=null;await starten();if(tab==='kue'&&KUE_VIEW_MODE==='archiv')void kueArchivLaden();
+ }catch(e){alert('Personalstatus konnte nicht abgeglichen werden: '+e.message);button.disabled=false;}
 }
 async function kueRuecknehmen(id){
  if(!can('kue',2)||!can('pers',2))return;
@@ -4329,6 +4353,8 @@ document.addEventListener('click',event=>{
   }
   const akte=event.target.closest('[data-kue-akte]');
   if(akte){void window.IDVKueArchiv?.akte(Number(akte.dataset.kueAkte));return;}
+  const abgleich=event.target.closest('[data-kue-status-abgleich]');
+  if(abgleich){void kueStatusAbgleichen(Number(abgleich.dataset.kueStatusAbgleich),abgleich);return;}
   const ruecknahme=event.target.closest('[data-kue-ruecknahme]');
   if(ruecknahme){void kueRuecknehmen(Number(ruecknahme.dataset.kueRuecknahme));return;}
   if(event.target.closest('[data-kue-alle]')){KUE_FOKUS_NR=null;zeichne();return;}
