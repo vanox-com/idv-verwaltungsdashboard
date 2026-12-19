@@ -28,3 +28,14 @@ assert.equal(external[2].annex,true);
 assert.equal(lib.publicExternalDocument('§1 A\nText\n§1 A\nWeiterer Text','laws').length,2);
 assert.equal(lib.publicExternalDocument('Inhaltsverzeichnis\n§1 A\nInhalt\n§1 A\nWeiterer Text','laws').length,3);
 console.log('PASS: external Docs table of contents, actual paragraphs, preserved duplicate headings and annex.');
+
+const paged=lib.publicExternalDocument('Bundesrepublik Deutschland\nGrundgesetz\nINHALTSVERZEICHNIS\nPräambel\t3\nErster Teil - Die Grundrechte\t3\nArtikel 1\t3\nArtikel 2\t4\n________________\n\nPräambel\n1. Gültigkeitsbereich\nDer Geltungsbereich ist im Original geregelt.\nErster Teil - Die Grundrechte\nArtikel 1\n1. Originaler Absatz.\nArtikel 2\n2. Zweiter Absatz.','laws');
+assert.deepEqual(Array.from(paged,x=>x.id),['abschnitt-1','abschnitt-2','artikel-1','artikel-2']);
+assert.equal(paged[1].title,'Präambel');
+assert.ok(paged[1].blocks.some(x=>x.text.includes('Geltungsbereich')));
+assert.equal(paged[2].group,'Erster Teil - Die Grundrechte');
+assert.equal(paged[2].blocks[0].text,'Originaler Absatz.');
+const clothing=lib.publicExternalDocument('HesPolDkVV\n________________\nInhaltsübersicht\n§1 Geltungsbereich\n§2 Ausstattung\nAnlagen\n________________\n§1 Geltungsbereich\n1. Vorschrift.\n§2 Ausstattung\n1. Zweite Regel.\nAnlage 1\nAnlage 1\n','dress');
+assert.deepEqual(Array.from(clothing,x=>x.id),['abschnitt-1','paragraf-1','paragraf-2','anlage-1']);
+assert.equal(clothing[1].blocks[0].text,'Vorschrift.');
+console.log('PASS: real-world Google Docs cover, paginated TOC, manual TOC divider, preamble and chapter labels.');

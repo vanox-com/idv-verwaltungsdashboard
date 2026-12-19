@@ -164,3 +164,7 @@
 @media(max-width:760px){.pdv-public-page .pdv-public-tabs button{font-size:11px;padding:7px 7px}.pdv-public-tabs{min-width:0}.pdv-source-toolbar{padding:18px 0 12px}.pdv-source-actions{width:100%;gap:7px}.pdv-source-actions select{flex:1 1 100%;max-width:100%}.pdv-source-info h2{font-size:19px}.pdv-public-tabrow{gap:10px;font-size:.92em}.pdv-annex{padding:12px}}
 @media(max-width:460px){.pdv-view-controls{flex-wrap:wrap;gap:6px;justify-content:flex-end}.pdv-public-tabs{flex:1 1 100%;display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:1px}.pdv-public-page .pdv-public-tabs button{padding:7px 5px}.pdv-public-preferences{gap:6px}.pdv-public-page .pdv-public-pref{width:31px;height:29px;font-size:15px}}
 @media print{.pdv-public-page::before,.pdv-public-page::after,.pdv-source-actions,.pdv-annex-frame{display:none!important}.pdv-source-toolbar{padding:8px 0}.pdv-annex{background:white}}
+
+.pdv-external-reader .pdv-public-navnum{flex:0 0 auto;min-width:3ch;white-space:nowrap}
+.pdv-external-reader .pdv-public-navlabel{gap:9px}
+.pdv-public-rule-title.number-only .pdv-public-number{font-size:1em}

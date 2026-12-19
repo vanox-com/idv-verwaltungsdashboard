@@ -33,13 +33,14 @@ function publicBlocks(text){
  }
  return blocks;
 }
-function publicDocument(text){
+function publicDocument(text,options={}){
  const out=[],used=new Set();let group='';
- for(const [index,s] of sections(publicLinebreaks(text)).entries()){
+ const chapter=line=>publicChapters.has(line)||!!options.external&&/^(?:(?:Erster|Zweiter|Dritter|Vierter|Fünfter|Sechster|Siebter|Achter|Neunter|Zehnter)\s+Teil\s*[-–—:]|(?:Teil|Kapitel|Abschnitt)\s+(?:\d+|[IVX]+)\s*[-–—:])/i.test(line);
+ for(const [index,s] of (options.parts||sections(publicLinebreaks(text))).entries()){
   const lines=s.text.split('\n'),title=lines.shift().trim(),isContents=title.toLowerCase()==='inhaltsverzeichnis';
   const body=[];let nextGroup='';
   // Chapter captions imported at the END of the preceding paragraph belong to the next chapter.
-  while(lines.length&&(!lines[lines.length-1].trim()||publicChapters.has(lines[lines.length-1].trim()))){
+  while(lines.length&&(!lines[lines.length-1].trim()||chapter(lines[lines.length-1].trim()))){
    const last=lines.pop().trim();if(last){if(nextGroup){lines.push(last);break}nextGroup=last}
   }
   for(const line of lines)body.push(line);
@@ -57,15 +58,32 @@ function publicDocument(text){
 // Google Docs text exports can contain a table of contents followed by the
 // same headings. Remove only an explicitly labelled, repeated TOC.
 function publicExternalDocument(text,kind){
- const clean=publicLinebreaks(text).replace(/^\uFEFF/,'');let parts=sections(clean);
- const toc=parts[0]?.text.match(/(?:^|\n)\s*Inhalts(?:übersicht|verzeichnis)\s*(?:\n|$)/i);
- if(toc&&parts.length>2){
-  const first=normalize(parts[1].title);
-  const repeat=parts.findIndex((s,i)=>i>1&&normalize(s.title)===first);
-  if(repeat>1){
-   const initial=parts.slice(1,repeat),repeated=initial.every(s=>parts.slice(repeat).some(t=>normalize(t.title)===normalize(s.title)));
-   const justIndex=initial.every(s=>s.text.split('\n').slice(1).every(l=>!l.trim()||/^(?:Anlagen?|Seite\s+\d+|\d+)$/i.test(l.trim())));
-   if(repeated&&justIndex){const prefix=parts[0].text.slice(0,toc.index).trim();parts=parts.slice(repeat);if(prefix)parts.unshift({title:prefix.split('\n')[0],text:prefix})}
+ const clean=publicLinebreaks(text).replace(/^\uFEFF/,'').split('\n').filter(l=>!/^[ \t]*_{5,}[ \t]*$/.test(l)).join('\n');
+ let lines=clean.split('\n'),tocIndex=lines.findIndex(l=>/^\s*Inhalts(?:übersicht|verzeichnis)\s*$/i.test(l));
+ if(tocIndex>=0){
+  // Google Docs automatic TOCs export a tab or a wide gap followed by a page number.
+  // Stop at the first substantive line to preserve e.g. the preamble.
+  let stop=tocIndex+1,rows=0;
+  while(stop<lines.length){
+   const line=lines[stop];
+   if(!line.trim()){stop++;continue}
+   if(/(?:\t+| {2,}|\.{2,}\s*)\d+\s*$/.test(line)){rows++;stop++;continue}
+   break;
+  }
+  if(rows>=2){lines=lines.slice(0,tocIndex).concat(lines.slice(stop));tocIndex=-1}
+ }
+ let parts=sections(lines.join('\n'));
+ if(tocIndex>=0&&parts.length>2){
+  // Manually typed TOCs (like the clothing rule) have no page numbers.
+  const toc=parts[0]?.text.match(/(?:^|\n)\s*Inhalts(?:übersicht|verzeichnis)\s*(?:\n|$)/i);
+  if(toc){
+   const first=normalize(parts[1].title);
+   const repeat=parts.findIndex((s,i)=>i>1&&normalize(s.title)===first);
+   if(repeat>1){
+    const initial=parts.slice(1,repeat),repeated=initial.every(s=>parts.slice(repeat).some(t=>normalize(t.title)===normalize(s.title)));
+    const justIndex=initial.every(s=>s.text.split('\n').slice(1).every(l=>!l.trim()||/^(?:Anlagen?|Seite\s+\d+|\d+)$/i.test(l.trim())));
+    if(repeated&&justIndex){const prefix=parts[0].text.slice(0,toc.index).trim();parts=parts.slice(repeat);if(prefix)parts.unshift({title:prefix.split('\n')[0],text:prefix})}
+   }
   }
  }
  let source=parts.map(p=>p.text).join('\n'),annex='';
@@ -73,11 +91,17 @@ function publicExternalDocument(text,kind){
   const pos=source.search(/^[ \t]*Anlage\s+1[ \t]*$/mi);
   if(pos>=0){annex=source.slice(pos);source=source.slice(0,pos)}
  }
- const result=publicDocument(source);
+ // Keep standalone chapter titles visible before their rules, and give the
+ // preamble its own navigable section rather than folding it into a cover.
+ const externalParts=sections(source).flatMap(s=>{
+  if(/^\s*(?:§|Art(?:ikel|\.))\s*\d+/i.test(s.title))return [s];
+  const i=s.text.search(/^[ \t]*Präambel[ \t]*$/mi);if(i<=0)return [s];
+  return [s.text.slice(0,i).trim(),s.text.slice(i).trim()].filter(Boolean).map(text=>({title:text.split('\n')[0],text}));
+ });
+ const result=publicDocument(source,{parts:externalParts,external:true});
  if(annex){const lines=annex.split('\n'),title=lines.shift().trim();const body=lines.filter(l=>normalize(l)!==normalize(title)).join('\n');result.push({id:'anlage-1',index:result.length,title,number:'',name:title,group:'Anlagen',blocks:publicBlocks(body),searchText:annex,annex:true})}
  return result;
 }
-
 function publicParagraphs(text){
  if(text.length<420||typeof Intl.Segmenter!=='function')return [text];
  const segments=Array.from(new Intl.Segmenter('de',{granularity:'sentence'}).segment(text),s=>s.segment);
@@ -123,7 +147,7 @@ function continuousReader(host,text,options={}){
   for(const s of matches){
    if(s.group!==lastGroup){lastGroup=s.group;groupNav=el('div',null,'pdv-public-navgroup');if(s.group){groupNav.append(el('h3',s.group));body.append(el('h2',s.group,'pdv-public-chapter'))}nav.append(groupNav)}
    const rule=el('section',null,'pdv-public-rule');rule.id=s.id;rule.dataset.legacy='pdv-section-'+s.index;rule.tabIndex=-1;
-   const head=el('header',null,'pdv-public-rulehead'),title=el('h3',null,'pdv-public-rule-title');if(s.number){const n=el('span',null,'pdv-public-number');publicHighlight(n,s.number,q);title.append(n)}const name=el('span',null,'pdv-public-rulename');publicHighlight(name,s.name,q);title.append(name);
+   const head=el('header',null,'pdv-public-rulehead'),title=el('h3',null,'pdv-public-rule-title');if(s.number){if(!s.name)title.classList.add('number-only');const n=el('span',null,'pdv-public-number');publicHighlight(n,s.number,q);title.append(n)}const name=el('span',null,'pdv-public-rulename');publicHighlight(name,s.name,q);title.append(name);
    const link=btn('Link',async()=>{const url=new URL(location.href);url.hash=s.id;try{await navigator.clipboard.writeText(url.href);link.textContent='Kopiert';setTimeout(()=>{if(link.isConnected)link.textContent='Link'},1800)}catch{history.replaceState(null,'',url.hash);link.textContent='Link in Adresszeile';setTimeout(()=>{if(link.isConnected)link.textContent='Link'},2200)}},'pdv-public-copy');link.title='Direktlink zu '+s.title+' kopieren';link.setAttribute('aria-label',link.title);
    head.append(title,link);rule.append(head);
    const contents=el('div',null,'pdv-public-clauses');
