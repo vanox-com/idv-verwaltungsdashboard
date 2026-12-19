@@ -32,10 +32,10 @@ async function checkWorkflow(render){
  modal=find(host,x=>x.tagName==='dialog'&&!x.removed);target=find(modal,x=>x.tagName==='select');send=find(modal,x=>x.textContent==='Verbindlich übergeben');target.value='20';target.onchange();assertOk(!send.disabled,'chosen reviewer enables submit');send.onclick();await Promise.all(jobs.splice(0));assertOk(calls.length===1&&calls[0].payload.zweit===20,'chosen Schulz sent');
  const leadHost=new FakeNode('main');
  render(leadHost,{pruefung:{...p,status:'erstkorrigiert'},user:20,verwaltung:true,leitung:true,leitungRueckgabeZiel:10,korrekturRechte:{zweit:true}},ctx);
- find(leadHost,x=>x.textContent==='Korrektur überschreiben').onclick();
+ find(leadHost,x=>x.textContent==='Bewertung berichtigen').onclick();
  const score=find(leadHost,x=>x.tagName==='input'&&x.type==='number');assertOk(!score.disabled,'lead unlock');score.value='3';score.oninput();
- const reason=find(leadHost,x=>x.tagName==='textarea'&&x.placeholder==='Pflichtbegründung für Leitungsberichtigung');reason.value='Korrektur von Frage 1';
- find(leadHost,x=>x.textContent==='Berichtigung speichern und an Erstprüfer zurückgeben').onclick();await Promise.all(jobs.splice(0));assertOk(calls.length===2&&calls[1].path==='/5/berichtigen'&&calls[1].payload.zurueck===true&&calls[1].payload.bewertung[0].punkte===3,'lead correction and return atomic request');
+ const reason=find(leadHost,x=>x.tagName==='textarea'&&x.placeholder==='Grund der Berichtigung / Rückgabe');reason.value='Korrektur von Frage 1';
+ find(leadHost,x=>x.textContent==='Berichtigung speichern & zurückgeben').onclick();await Promise.all(jobs.splice(0));assertOk(calls.length===2&&calls[1].path==='/5/berichtigen'&&calls[1].payload.zurueck===true&&calls[1].payload.bewertung[0].punkte===3,'lead correction and return atomic request');
  const returnHost=new FakeNode('main');render(returnHost,{pruefung:{...p,bewertung:[{punkte:3,notiz:'neu'}],protokoll:[{aktion:'berichtigen',zurueck:true,user:20,notiz:'Korrektur von Frage 1',vorher:{ergebnis:2},nachher:{ergebnis:3},aenderungen:[{frage:1,vorher:{punkte:2,notiz:'alt'},nachher:{punkte:3,notiz:'neu'}}]},{aktion:'pruefer',prueferVorher:{erst:10,zweit:1,status:'abgegeben'},prueferNachher:{erst:10,zweit:20,status:'abgegeben'}}]},user:10,korrekturRechte:{erst:true}},ctx);
  assertOk(find(returnHost,x=>x.textContent==='Leitungsberichtigung · Zur Erstkorrektur zurückgegeben'),'first reviewer sees return after reassignment');assertOk(find(returnHost,x=>x.textContent==='Punkte: 2 → 3'),'first reviewer sees point delta');assertOk(find(returnHost,x=>x.dataset?.corrected==='true'),'question marked');
 }

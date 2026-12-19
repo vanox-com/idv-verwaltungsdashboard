@@ -66,7 +66,7 @@ function render(host,r,ctx){
   const feedback=el('p','','review-action-feedback');feedback.setAttribute('role','status');
   const hint=el('p','','mut');d.append(hint);
   const canLeaveSecond=()=>['bereit','laufend','abgegeben'].includes(p.status)||Number(a.value)!==Number(p.erst);
-  function options(){if(a.value&&a.value===b.value)b.value='';for(const o of b.options)o.disabled=!!o.value&&o.value===a.value; // selecting the former second automatically frees the second assignment
+  function options(){if(a.value&&a.value===b.value)b.value='';for(const o of (b.options||b.children))o.disabled=!!o.value&&o.value===a.value; // selecting the former second automatically frees the second assignment
    hint.textContent=canLeaveSecond()?'Ein neuer Zweitprüfer kann bei der Übergabe ausgewählt werden. Ein Wechsel des Erstprüfers öffnet die Erstkorrektur erneut.':'Die Zweitkorrektur benötigt einen anderen aktiven Prüfer.';
    if(!eligible(p.erst)||p.status==='erstkorrigiert'&&!eligible(p.zweit))d.open=true;
   }
@@ -166,7 +166,7 @@ function render(host,r,ctx){
    const modal=el('dialog',undefined,'review-handoff-dialog');modal.setAttribute('aria-label','Erstkorrektur übergeben');
    const target=el('select');const placeholder=el('option','Bitte Zweitprüfer auswählen');placeholder.value='';target.append(placeholder);
    for(const x of ctx.reviewers){if([uid,Number(p.erst)].includes(Number(x.id)))continue;const o=el('option',x.anzeigename+' · DN '+(x.dienstnummer??'—'));o.value=String(x.id);target.append(o);}
-   target.value=Array.from(target.options).some(o=>o.value===String(p.zweit))?String(p.zweit):'';
+   target.value='';
    modal.append(el('h2','Erstkorrektur übergeben'),el('p',p.kandidat+' · '+p.titel,'mut'),el('p','Die Zweitkorrektur muss durch eine andere Person erfolgen.','mut'));field(modal,'Zweitprüfer',target);
    const actions=el('div',undefined,'review-handoff-actions'),confirmButton=btn('Verbindlich übergeben',()=>{if(!target.value)return;const chosen=Number(target.value);modal.close();submit('korrektur',()=>({notiz:overall.value,bewertung:scores,zweit:chosen}));},'p');
    confirmButton.disabled=!target.value;target.onchange=()=>{confirmButton.disabled=!target.value;};
