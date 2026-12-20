@@ -4,14 +4,31 @@ const el=(tag,text,cls)=>{const a=document.createElement(tag);if(text!=null)a.te
 const button=(text,action,cls)=>{const b=el('button',text,cls);b.type='button';b.onclick=action;return b};
 const fmt=(n,d=0)=>Number(n||0).toLocaleString('de-DE',{maximumFractionDigits:d});
 const scopeName=s=>s==='exam'?'Theorieprüfung':'Assessment Center';
-async function partnerApi(data){const r=await fetch('/api/pdv/ai-config',{credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json','X-Requested-With':'XMLHttpRequest'},...(data?{method:'POST',body:JSON.stringify(data)}:{})});const j=await r.json();if(!r.ok)throw Error(j.error||'HTTP '+r.status);return j}
+
 function section(title,sub){const a=el('section',null,'exam-learning-section');a.append(el('h2',title));if(sub)a.append(el('p',sub,'mut'));return a}
 function open(main,api){
  const root=el('div',null,'exam-learning');main.append(root);
- const provider=section('Null-Kosten-Modus','Streifenpartner, Theorieprüfungen und Assessment Center laufen lokal. Externe KI-APIs sind serverseitig gesperrt.');
- const status=el('p','Lokaler Betrieb aktiv. Nur wortgleiche Musterlösungen oder konsistent bewertete Lernreferenzen liefern Punkte; unklare Antworten bleiben manuell.','exam-learning-status ready');status.setAttribute('role','status');
- const remove=button('Alte API-Schlüssel entfernen',async()=>{if(!confirm('Gespeicherte OpenAI- und Groq-Schlüssel aus dem Panel entfernen?'))return;remove.disabled=true;try{await partnerApi({action:'remove'});status.textContent='Alle externen API-Schlüssel wurden entfernt.'}catch(e){status.textContent=e.message;remove.disabled=false}});
- provider.append(status,remove);root.append(provider);
+ const provider=section('GroqCloud · KI-Vorkorrektur','Ein gemeinsamer Schlüssel für Theorieprüfungen und Assessment Center. Der Streifenpartner bleibt lokal.');
+ const status=el('p','Gespeicherte Verbindung wird geprüft …','exam-learning-status');status.setAttribute('role','status');
+ const form=el('form',null,'exam-learning-provider-form'),key=el('input');key.type='password';key.autocomplete='new-password';key.maxLength=484;key.placeholder='Groq-Schlüssel (gsk_…)';key.setAttribute('aria-label','GroqCloud API-Schlüssel');
+ const consent=el('label'),free=el('input');free.type='checkbox';free.required=true;free.style.width='auto';
+ consent.append(free,document.createTextNode(' Ich habe geprüft, dass dieser Schlüssel zum kostenlosen Groq Free Plan gehört.'));
+ const link=el('a','Groq-Tarif und Limits prüfen ↗');link.href='https://console.groq.com/settings/organization/limits';link.target='_blank';link.rel='noopener noreferrer';
+ const submit=el('button','Testen & aktivieren','p');submit.type='submit';
+ const remove=button('Groq-Schlüssel entfernen',()=>{if(confirm('GroqCloud für beide Prüfungsbereiche deaktivieren und den gespeicherten Schlüssel entfernen?'))void change({aktion:'entfernen'})});
+ let saved=false,busy=false;
+ function controls(){submit.disabled=busy||!free.checked||(!saved&&!key.value.trim());remove.disabled=busy||!saved;key.disabled=free.disabled=busy}
+ function show(r){saved=!!r.gespeichert;key.placeholder=saved?'Leer lassen, um gespeicherten Schlüssel zu verwenden':'Groq-Schlüssel (gsk_…)';status.textContent=r.hinweis;status.classList.toggle('ready',!!r.bereit)}
+ async function change(payload){
+  if(busy)return;busy=true;controls();status.classList.remove('ready');
+  status.textContent=payload?.aktion==='speichern'?'GroqCloud wird mit einer Testfrage geprüft …':'Einstellungen werden geladen …';
+  try{show(await api('/ki-einstellungen',payload));key.value='';free.checked=false}
+  catch(e){status.textContent=e.message}
+  finally{busy=false;controls()}
+ }
+ key.oninput=()=>{free.checked=false;controls()};free.onchange=controls;
+ form.onsubmit=e=>{e.preventDefault();if(!submit.disabled)void change({aktion:'speichern',apiKey:key.value.trim(),freeConfirmed:free.checked})};
+ form.append(key,submit,remove);provider.append(status,link,el('p','Das Panel kann den Tarif nicht automatisch prüfen. Bei einem bezahlten Tarif können Kosten entstehen. Die Aktivierung sendet nur eine Testfrage.','mut'),consent,form);root.append(provider);void change();
  const host=el('div',null,'exam-learning-content');root.append(host);let generation=0;
  async function load(){const g=++generation;host.replaceChildren(el('p','Lerngedächtnis wird ausgewertet …','mut'));try{const data=await api('/ki-lernen');if(!root.isConnected||g!==generation)return;draw(data)}catch(e){if(root.isConnected&&g===generation)host.replaceChildren(el('p',e.message,'fehler'),button('Erneut versuchen',load))}}
  function draw(data){host.replaceChildren();

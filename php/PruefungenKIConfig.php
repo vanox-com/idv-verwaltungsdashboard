@@ -49,31 +49,62 @@ function examAiDecrypt(string $encoded,string $master): string {
     if(!is_string($key)||!examAiValidKey($key))throw new \RuntimeException('KI-Konfiguration nicht entschlüsselbar.');
     return $key;
 }
-function examAiStored(): ?string {
-    $r=sql('SELECT werte FROM system_optionen WHERE schluessel=?',[EXAM_AI_OPTION]);
-    if(!$r)return null;
-    $v=json_decode((string)$r[0]['werte'],true);
-    if(!is_array($v)||!is_string($v['cipher']??null))throw new \RuntimeException('KI-Konfiguration ungültig.');
-    return $v['cipher'];
+// An existing encrypted key can be reactivated without exposing it to the browser.
+function examGroqSettings(): array {
+    $rows=sql('SELECT werte FROM system_optionen WHERE schluessel=?',[EXAM_AI_OPTION]);
+    if(!$rows)return [];
+    $v=json_decode((string)$rows[0]['werte'],true);
+    if(!is_array($v)||!is_string($v['cipher']??null))throw new \RuntimeException('Ungültige Groq-Konfiguration.');
+    return $v;
 }
-function examAiKey(): string {return '';}
-// All three modules share a strict, local-only mode. Stored keys are never read.
+function examAiStored(): ?string {return examGroqSettings()['cipher']??null;}
+function examAiKey(): string {
+    $v=examGroqSettings();
+    if(($v['freeConfirmed']??false)!==true)return '';
+    return examAiDecrypt($v['cipher'],examAiKeyFile(false));
+}
 function examAiConnection(): array {
-    return ['provider'=>'Lokal','model'=>'Musterlösungen & Lernreferenzen','key'=>'','url'=>''];
+    return ['provider'=>'GroqCloud','model'=>'openai/gpt-oss-120b','key'=>examAiKey()];
 }
 function examAiStatus(): array {
-    $c=examAiConnection();
-    return ['bereit'=>true,'quelle'=>'lokal','anbieter'=>$c['provider'],'modell'=>$c['model'],'hinweis'=>'Kostenfreie lokale Vorprüfung. Unklare Antworten manuell bewerten.','zeroCost'=>true];
+    $status=['bereit'=>false,'gespeichert'=>false,'anbieter'=>'GroqCloud','modell'=>'openai/gpt-oss-120b','quelle'=>'keine','hinweis'=>'Kein Groq-Schlüssel gespeichert.'];
+    try{
+        $v=examGroqSettings();if(!$v)return $status;
+        $status['gespeichert']=true;
+        examAiDecrypt($v['cipher'],examAiKeyFile(false));
+        $status['quelle']='panel';
+        $status['bereit']=($v['freeConfirmed']??false)===true&&function_exists('curl_init');
+        $status['hinweis']=!function_exists('curl_init')?'PHP-cURL fehlt.':($status['bereit']?'GroqCloud ist für beide Prüfungsbereiche aktiviert.':'Gespeicherter Schlüssel gefunden. Bitte den kostenlosen Tarif bestätigen.');
+    }catch(\Throwable $e){$status['hinweis']='Gespeicherter Schlüssel nicht lesbar. Bitte den privaten Schlüsselspeicher prüfen.';$status['quelle']='fehler';}
+    return $status;
 }
 function examAiConfigEndpoint(array $u,string $method): never {
     if(!pruefungImportAdmin($u))fail(403,'Nur Administratoren verwalten die KI-Verbindung.');
     if($method==='GET')respond(200,examAiStatus());
     if($method!=='POST')fail(405,'Nicht erlaubt');
-    $b=body();
-    if(($b['aktion']??'')==='entfernen'){
-        sql('DELETE FROM system_optionen WHERE schluessel IN (?,?,?)',[EXAM_AI_OPTION,EXAM_AI_LEGACY_OPTION,'idv_pdv_openai_secret_v1']);
-        auditAction($u,'Externe KI-Schlüssel entfernt – Null-Kosten-Modus');
+    if(!secureRequest())fail(403,'GroqCloud nur über HTTPS einrichten.');
+    $b=body();$action=$b['aktion']??'';
+    if($action==='entfernen'){
+        sql('DELETE FROM system_optionen WHERE schluessel=?',[EXAM_AI_OPTION]);
+        auditAction($u,'GroqCloud für Prüfungen und Assessment Center entfernt');
         respond(200,examAiStatus());
     }
-    fail(403,'Externe KI-Verbindungen sind im Null-Kosten-Modus gesperrt.');
+    if($action!=='speichern')fail(400,'Unbekannte Aktion');
+    if(($b['freeConfirmed']??false)!==true)fail(400,'Bitte zuerst den Groq Free Plan bestätigen.');
+    $key=$b['apiKey']??'';
+    if(!is_string($key))fail(400,'Ungültiger Schlüssel.');
+    $key=trim($key);
+    if(!function_exists('curl_init')||!function_exists('openssl_encrypt'))fail(503,'PHP-cURL oder OpenSSL fehlt.');
+    if($key===''){
+        try{$cipher=examAiStored();$key=$cipher===null?'':examAiDecrypt($cipher,examAiKeyFile(false));}
+        catch(\Throwable $e){fail(503,'Groq-Schlüssel nicht lesbar. Bitte neu eingeben.');}
+    }
+    if(!examAiValidKey($key))fail(400,'Gültigen GroqCloud-Schlüssel (gsk_…) eingeben.');
+    try{$master=examAiKeyFile(true);}catch(\Throwable $e){fail(503,'Privater KI-Schlüsselspeicher nicht verfügbar.');}
+    require_once __DIR__.'/PruefungenKI.php';
+    pruefungKiVorschlag(['punkte'=>1,'titel'=>'Wie viel ist 1 + 1?','muster'=>'Zwei'],'2',$key);
+    try{$cipher=examAiEncrypt($key,$master);}catch(\Throwable $e){fail(503,'Schlüssel konnte nicht verschlüsselt werden.');}
+    sql('INSERT INTO system_optionen(schluessel,werte) VALUES(?,?) ON DUPLICATE KEY UPDATE werte=VALUES(werte),aktualisiert=UTC_TIMESTAMP(6)',[EXAM_AI_OPTION,pruefungJson(['cipher'=>$cipher,'freeConfirmed'=>true])]);
+    auditAction($u,'GroqCloud für Prüfungen und Assessment Center getestet und aktiviert');
+    respond(200,examAiStatus());
 }

@@ -19,19 +19,22 @@ function pruefungGroqParse(array $response,float $max): array {
     if(($choice['finish_reason']??'')!=='stop'||!is_array($out)||!isset($out['punkte'],$out['begruendung'])||(!is_float($out['punkte'])&&!is_int($out['punkte']))||!is_finite((float)$out['punkte'])||!is_string($out['begruendung'])||trim($out['begruendung'])===''||strlen($out['begruendung'])>4000)fail(502,'KI hat keinen vollständigen gültigen Bewertungsvorschlag geliefert.');
     return ['punkte'=>round(max(0,min($max,(float)$out['punkte'])),2),'begruendung'=>$out['begruendung'],'quelle'=>'ki'];
 }
-// Conservative local scoring: preserve punctuation/signs, word order and negations.
-function pruefungLocalNormalize(string $s): string {
-    return mb_strtolower(trim(preg_replace('/\s+/u',' ',$s)??$s));
-}
-function pruefungKiVorschlag(array $q,string $answer,string $key='',array $learning=[],?array $connection=null): array {
-    $max=(float)$q['punkte'];$answer=trim($answer);
-    if($answer==='')return ['punkte'=>0,'begruendung'=>'Keine Antwort abgegeben.','quelle'=>'regel'];
-    $muster=trim((string)($q['muster']??''));
-    if($muster==='')fail(422,'Für diese Frage fehlt eine Musterlösung.');
-    if(pruefungLocalNormalize($answer)===pruefungLocalNormalize($muster))return ['punkte'=>$max,'begruendung'=>'Antwort entspricht der hinterlegten Musterlösung wörtlich. Bitte bestätigen.','quelle'=>'ki'];
-    $scores=[];foreach($learning as $row){if(($row['wortgleich']??false)===true&&is_numeric($row['finale_punkte']??null)){$v=(float)$row['finale_punkte'];if($v>=0&&$v<=$max)$scores[]=round($v,2);}}
-    if($scores&&max($scores)-min($scores)<0.005)return ['punkte'=>$scores[0],'begruendung'=>'Wortgleiche Antwort mit übereinstimmenden endgültigen Bewertungen derselben Vorlagenversion. Bitte fachlich prüfen und bestätigen.','quelle'=>'ki'];
-    fail(422,$scores?'Frühere Bewertungen widersprechen sich. Bitte manuell korrigieren.':'Keine wortgleiche Lernreferenz oder Musterlösung. Sinngemäße Antwort bitte manuell bewerten.');
+function pruefungKiVorschlag(array $q,string $answer,string $key,array $learning=[],?array $connection=null): array {
+    $max=(float)$q['punkte'];
+    if(trim($answer)==='')return ['punkte'=>0,'begruendung'=>'Keine Antwort abgegeben.','quelle'=>'regel'];
+    if(trim((string)($q['muster']??''))==='')fail(422,'Für diese Frage fehlt eine Musterlösung.');
+    $content=['frage'=>$q['titel'],'kontext'=>$q['kontext']??'','musterloesung'=>$q['muster'],'maximalpunkte'=>$max,'antwort'=>$answer];
+    if($learning)$content['bewertungsreferenzen']=$learning;
+    $payload=pruefungGroqPayload($content);
+    if(!examAiValidKey($key)||!function_exists('curl_init'))fail(503,'GroqCloud in den KI-Einstellungen aktivieren.');
+    $c=curl_init('https://api.groq.com/openai/v1/chat/completions');
+    curl_setopt_array($c,[CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$key,'Content-Type: application/json'],CURLOPT_POSTFIELDS=>pruefungJson($payload),CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>35,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);
+    $raw=curl_exec($c);$http=(int)curl_getinfo($c,CURLINFO_HTTP_CODE);curl_close($c);
+    if($http===429)fail(429,'Groq-Nutzungslimit erreicht. Später erneut versuchen; bisherige Vorschläge bleiben erhalten.');
+    if($http===401||$http===403)fail(502,'Groq-Schlüssel oder Modellzugriff ungültig. KI-Einstellungen prüfen.');
+    if($raw===false||$http!==200)fail(502,'Groq-Vorschlag konnte nicht abgerufen werden (HTTP '.$http.'). Verbindung und Modellzugriff prüfen.');
+    $response=json_decode($raw,true);
+    return pruefungGroqParse(is_array($response)?$response:[],$max);
 }
 function pruefungKiEndpoint(array $u,string $method,int $id): never {
     if($method!=='POST')fail(405,'Nicht erlaubt');
@@ -40,15 +43,15 @@ function pruefungKiEndpoint(array $u,string $method,int $id): never {
     
     $p=pruefungRow($id);pruefungAccess($p,$u);
     if($p['art']==='praxis'||$p['status']!=='abgegeben'||((int)$p['erst']!==(int)$u['id']&&!pruefungVerwaltung($u)))fail(403,'KI-Vorschläge nur für berechtigte Erstkorrektur.');
-    $b=body();if(($b['revision']??null)!==(int)$p['revision'])fail(409,'Prüfung wurde geändert. Neu laden.');
+    $b=body();if(($b['groq']??false)!==true)fail(409,'Bitte Panel neu laden und Übermittlung an GroqCloud bestätigen.');if(($b['revision']??null)!==(int)$p['revision'])fail(409,'Prüfung wurde geändert. Neu laden.');
     $i=$b['frage']??null;$q=pruefungRead($p['fragen']);$answers=pruefungRead($p['antworten']);
     if(!is_int($i)||!isset($q[$i])||$q[$i]['typ']!=='text'||!is_string($answers[$i]??null))fail(400,'Nur Freitextfragen werden per KI vorbewertet.');
     if(!empty($q[$i]['bilder']))fail(422,'Bildfrage bitte manuell bewerten; die KI erhält keine Bilder.');
-    // Serialize local reviewer requests to keep results consistent.
+    if($key===''||!function_exists('curl_init'))fail(503,'GroqCloud in den KI-Einstellungen aktivieren.');
     $lock='idv_exam_ai_'.(int)$u['id'];
     $got=sql('SELECT GET_LOCK(?,0) AS ok',[$lock]);if((int)($got[0]['ok']??0)!==1)fail(429,'Ein KI-Vorschlag läuft bereits.');
     require_once __DIR__.'/ExamLearning.php';
-    $learning=[];try{$learning=examLearningLocalContext('exam',$p,$i,$q[$i],$answers[$i]);}catch(\Throwable $e){error_log('IDV exam learning unavailable');}
+    $learning=[];try{$learning=examLearningContext('exam',$p,$i,$q[$i],$answers[$i]);}catch(\Throwable $e){error_log('IDV exam learning unavailable');}
     try{$result=pruefungKiVorschlag($q[$i],$answers[$i],$key,$learning,$connection);}finally{sql('SELECT RELEASE_LOCK(?)',[$lock]);}
     $current=pruefungRow($id);if((int)$current['revision']!==(int)$p['revision']||$current['status']!=='abgegeben')fail(409,'Prüfung wurde während der KI-Bewertung geändert.');
     try{examLearningRecord('exam',$p,$i,$q[$i],$answers[$i],$result,$connection,count($learning));}catch(\Throwable $e){error_log('IDV exam learning metrics unavailable');}

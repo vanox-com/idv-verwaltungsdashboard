@@ -38,8 +38,8 @@ function pdvAiConfigEndpoint(array $u,string $method): never {
     if(($u['rolle']??'')!=='Administrator')fail(403,'Nur Administratoren verwalten die KI-Verbindung.');
     $b=body();
     if(($b['action']??'')==='remove'){
-        sql('DELETE FROM system_optionen WHERE schluessel IN (?,?,?)',[PDV_OPENAI_OPTION,EXAM_AI_OPTION,EXAM_AI_LEGACY_OPTION]);
-        auditAction($u,'Externe KI-Schlüssel entfernt – Null-Kosten-Modus');
+        sql('DELETE FROM system_optionen WHERE schluessel IN (?,?)',[PDV_OPENAI_OPTION,EXAM_AI_LEGACY_OPTION]);
+        auditAction($u,'Alte OpenAI-Schlüssel entfernt');
         respond(200,pdvAiStatus($u));
     }
     fail(403,'Kostenpflichtige oder externe KI-Verbindungen sind deaktiviert.');

@@ -297,7 +297,7 @@ function ai(host){const account=String(ME?.id??'');if(chatAccount!==account){cha
  const check=btn('Verbindung prüfen',async()=>{if(!localAI)return;check.disabled=true;select.disabled=true;connectionBusy=true;status.textContent='Prüfe das Modell auf diesem Rechner …';try{await localAI.check(localModel);localConnected=true;status.textContent='Verbunden: '+localModel+'. Du kannst jetzt frei mit deinem Streifenpartner sprechen.'}catch(err){localConnected=false;status.textContent=err.message}finally{connectionBusy=false;select.disabled=false;check.disabled=false;render()}},'p');
  select.onchange=()=>{localModel=localAI.saveModel(select.value);localConnected=false;status.textContent='Modell ausgewählt. Bitte Verbindung prüfen.';pullCommand.textContent='ollama pull '+localModel;render()};
  form.append(intro,label,steps,el('p','Die Modelle benötigen einmalig etwa 2,5 GB (4B), 5,2 GB (8B) bzw. 9,3 GB (14B) Speicherplatz. Rechenzeit und Qualität hängen von deinem PC ab.','mut'),status,check);
- if(isAdmin)form.append(btn('Alte Cloud-API-Schlüssel entfernen',async()=>{if(!confirm('Alle alten OpenAI- und Groq-Schlüssel aus dem Panel entfernen?'))return;try{await write('/pdv/ai-config',{action:'remove'},'POST');status.textContent='Alte externe API-Schlüssel entfernt.'}catch(err){status.textContent=err.message}}));
+ if(isAdmin)form.append(btn('Alte OpenAI-Schlüssel entfernen',async()=>{if(!confirm('Alte OpenAI-Schlüssel entfernen? GroqCloud für Prüfungen bleibt erhalten.'))return;try{await write('/pdv/ai-config',{action:'remove'},'POST');status.textContent='Alte OpenAI-Schlüssel entfernt.'}catch(err){status.textContent=err.message}}));
  d.append(head,form);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal()
  }
 
