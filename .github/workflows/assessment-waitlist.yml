@@ -1,0 +1,37 @@
+name: Assessment-Warteliste
+on:
+  push:
+    paths:
+      - 'php/Assessment.php'
+      - 'public/assets/assessment-center.js'
+      - 'scripts/test-assessment-waitlist.*'
+      - '.github/workflows/assessment-waitlist.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: local-ci-only
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: waitlist_test
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping -h localhost -plocal-ci-only" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring,pdo_mysql
+      - run: php scripts/test-assessment-waitlist.php
+        env:
+          AC_TEST_PASSWORD: local-ci-only
+      - if: always()
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ac-check" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          NODE_PATH="$RUNNER_TEMP/ac-check/node_modules" CHROME_PATH="$(which google-chrome)" node scripts/test-assessment-waitlist.cjs

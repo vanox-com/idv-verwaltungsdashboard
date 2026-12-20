@@ -287,6 +287,81 @@ function assessmentListenZeilen(int $uid,bool $lead): array {
         foreach($rows as &$r){$r+=assessmentArchivInfo($r);unset($r['protokoll']);$f=assessmentRead($r['fokus']);$r['tabwechsel']=$f['wechsel']??0;$r['ereignisse']=count($f['events']??[]);$r['aktuelleFrage']=$f['aktuelleFrage']??null;$r['ende']=$r['ende_am']?strtotime($r['ende_am'].' UTC'):null;$a=assessmentRead($r['antworten']);$r['fragenGesamt']=count($a);$r['bearbeitet']=count(array_filter($a,fn($x)=>is_array($x)?count($x)>0:trim((string)$x)!==''));unset($r['fokus'],$r['antworten']);}unset($r);
     return $rows;
 }
+/** Ordered snapshots, shared by authorised AC reviewers. No change to exam records. */
+const AC_WAIT_KEY='assessment_waitlist_v1';
+function assessmentWaitTests(): array {
+    $rows=sql("SELECT p.id,p.kandidat,p.start_am,p.abgabe_am,p.status,p.ergebnis,p.erst,v.titel,v.grenze,
+        (SELECT SUM(j.points) FROM JSON_TABLE(v.fragen,'$[*]' COLUMNS(points DECIMAL(12,4) PATH '$.punkte')) AS j) AS maximum
+        FROM assessment_pruefungen p JOIN assessment_pruefung_vorlagen v ON v.id=p.vorlage_id
+        WHERE p.status IN ('abgegeben','erstkorrigiert','zweitkorrigiert','freigegeben')
+        AND COALESCE(p.start_am,p.abgabe_am) IS NOT NULL AND v.art<>'praxis'
+        ORDER BY COALESCE(p.start_am,p.abgabe_am) DESC,p.id DESC");
+    $zone=new \DateTimeZone('Europe/Berlin');$out=[];
+    foreach($rows as $r){
+        $date=new \DateTimeImmutable($r['start_am']??$r['abgabe_am'],new \DateTimeZone('UTC'));
+        $result='offen';
+        if($r['status']==='freigegeben'&&$r['ergebnis']!==null&&(float)$r['maximum']>0){
+            $result=100*(float)$r['ergebnis']/(float)$r['maximum']>=(float)$r['grenze']?'bestanden':'nicht_bestanden';
+        }
+        $out[]=['id'=>(string)$r['id'],'name'=>$r['kandidat'],'title'=>$r['titel'],'date'=>$date->setTimezone($zone)->format('Y-m-d'),'result'=>$result,'reviewer'=>(string)$r['erst']];
+    }
+    return $out;
+}
+function assessmentWaitChange(array $state,array $b,int $uid): array {
+    if(($b['revision']??null)!==$state['revision'])fail(409,'Die Warteliste wurde inzwischen geändert. Bitte neu laden.');
+    $rows=$state['items'];$id=$b['id']??null;$action=$b['action']??'';
+    $at=array_search($id,array_column($rows,'id'),true);
+    if(!in_array($action,['add','edit','move','remove'],true))fail(400,'Unbekannte Aktion.');
+    if($action!=='add'&&$at===false)fail(404,'Eintrag nicht mehr vorhanden.');
+    if($action==='add'){
+        $item=['id'=>bin2hex(random_bytes(12))];
+    }else{
+        $item=$rows[$at];array_splice($rows,$at,1);
+    }
+    if($action==='add'||$action==='edit'){
+        foreach(['name'=>200,'reviewer'=>200,'impression'=>1500] as $field=>$limit){
+            $value=$b[$field]??null;
+            if(!is_string($value)||mb_strlen(trim($value))>$limit||($field!=='impression'&&trim($value)===''))fail(400,'Bitte Name, Bearbeiter und Länge der Eingaben prüfen.');
+            $item[$field]=trim($value);
+        }
+        $date=$b['date']??'';
+        if(!is_string($date)||!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$date,$m)||!checkdate((int)$m[2],(int)$m[3],(int)$m[1]))fail(400,'Bitte ein gültiges Testdatum angeben.');
+        $item['date']=$date;
+        if(!in_array($b['result']??null,['offen','bestanden','nicht_bestanden'],true))fail(400,'Bitte Testergebnis wählen.');
+        $item['result']=$b['result'];$test=$b['test']??null;
+        if($test!==null){
+            if(!is_string($test)||!preg_match('/^[1-9][0-9]{0,19}$/D',$test))fail(400,'Ungültige Testauswahl.');
+            if(in_array($test,array_column($rows,'test'),true))fail(422,'Dieser Test steht bereits auf der Warteliste.');
+            if(($item['test']??null)!==$test&&!sql("SELECT id FROM assessment_pruefungen WHERE id=? AND status IN ('abgegeben','erstkorrigiert','zweitkorrigiert','freigegeben')",[$test]))fail(400,'Dieser Test ist nicht mehr verfügbar.');
+        }
+        $item['test']=$test;
+    }
+    if($action!=='remove'){
+        $rank=$b['rank']??null;
+        if(!is_int($rank)||$rank<1||$rank>count($rows)+1)fail(400,'Bitte gültigen Platz wählen.');
+        $item['updatedBy']=$uid;$item['updatedAt']=gmdate('c');
+        array_splice($rows,$rank-1,0,[$item]);
+    }
+    return ['revision'=>$state['revision']+1,'items'=>$rows];
+}
+function assessmentWaitEndpoint(array $u,string $method): never {
+    assessmentRecht($u);
+    $read=static function(bool $lock): array {
+        $r=sql('SELECT werte FROM system_optionen WHERE schluessel=?'.($lock?' FOR UPDATE':''),[AC_WAIT_KEY]);
+        return $r?assessmentRead($r[0]['werte']):['revision'=>0,'items'=>[]];
+    };
+    if($method==='GET')respond(200,$read(false)+['tests'=>assessmentWaitTests()]);
+    if($method!=='POST')fail(405,'Nicht erlaubt.');
+    $b=body();$pdo=db();$pdo->beginTransaction();
+    try{
+        sql("INSERT INTO system_optionen(schluessel,werte) VALUES(?,?) ON DUPLICATE KEY UPDATE schluessel=schluessel",[AC_WAIT_KEY,assessmentJson(['revision'=>0,'items'=>[]])]);
+        $next=assessmentWaitChange($read(true),$b,(int)$u['id']);
+        sql('UPDATE system_optionen SET werte=?,aktualisiert=UTC_TIMESTAMP(6) WHERE schluessel=?',[assessmentJson($next),AC_WAIT_KEY]);
+        $pdo->commit();
+    }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    respond(200,$next);
+}
+
 function dispatchAssessment(array $u,string $method,string $uri): bool {
     if(!str_starts_with($uri,'/api/assessment'))return false;
     assessmentRecht($u);$verwaltung=assessmentVerwaltung($u);$lead=$verwaltung;$importAdmin=assessmentImportAdmin($u);$uid=(int)$u['id'];
@@ -312,6 +387,7 @@ function dispatchAssessment(array $u,string $method,string $uri): bool {
         if($method==='GET'&&$uri===$root)respond(200,['bereit'=>false,'leitung'=>$lead,'admin'=>$u['rolle']==='Administrator']);
         fail(503,'Assessment-Datenbank noch nicht eingerichtet');
     }
+    if($uri===$root.'/warteliste')assessmentWaitEndpoint($u,$method);
     assessmentFinalizeExpired();
     if($method==='GET'&&$uri===$root.'/live')respond(200,['pruefungen'=>assessmentListenZeilen($uid,$lead),'serverZeit'=>time()]);
     if($method==='GET'&&$uri===$root){
@@ -455,3 +531,4 @@ function dispatchAssessment(array $u,string $method,string $uri): bool {
         $pdo->commit();respond(200,['ok'=>true,'link'=>$link]);
     }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
 }
+

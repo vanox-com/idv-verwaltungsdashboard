@@ -104,6 +104,87 @@ function examQuestionIssues(q,art){
 function examImportReview(blockers,acknowledged){
  return blockers.map((text,index)=>({text,index,checked:acknowledged.has(index)}));
 }
+function assessmentWaitlist(mount,data){
+ const box=node('dialog',undefined,'acq'),head=node('div',undefined,'acq-head'),title=node('h2','Warteliste'),tools=node('div',undefined,'acq-tools'),body=node('div',undefined,'acq-body'),notice=node('div','','acq-notice');
+ title.id='acq-title';box.setAttribute('aria-labelledby',title.id);notice.setAttribute('role','status');
+ const button=(label,fn,cls='')=>btn(label,fn,'acq-btn '+cls);
+ let state,tests=[],pending=false,changed=false;
+ const discard=()=>!changed||confirm('Ungespeicherte Eingaben verwerfen?');
+ const close=button('×',()=>{if(!pending&&discard())box.close()},'acq-close');close.setAttribute('aria-label','Schließen');
+ head.append(title,tools,close);box.append(head,notice,body);mount.append(box);
+ box.oncancel=e=>{if(pending||!discard())e.preventDefault()};box.onclose=()=>box.remove();box.showModal();
+ const statuses={bestanden:'Bestanden',offen:'Offen',nicht_bestanden:'Nicht bestanden'};
+ const dateText=d=>d.split('-').reverse().join('.');
+ const reviewer=id=>data.pruefer.find(p=>String(p.id)===String(id))?.anzeigename||'';
+ async function request(payload){
+  if(pending)return;
+  pending=true;box.setAttribute('aria-busy','true');tools.inert=body.inert=true;notice.textContent=payload?'Wird gespeichert …':'Warteliste wird geladen …';
+  try{
+   const r=await api('/warteliste',payload);if(!box.isConnected)return;
+   if(r.tests)tests=r.tests;state=r;changed=false;notice.textContent='';list();
+  }catch(e){
+   notice.textContent=e.message;notice.classList.add('acq-error');
+   if(!state||e.status===409)notice.append(button('Neu laden',()=>{if(discard())request()}));
+  }finally{pending=false;tools.inert=body.inert=false;box.removeAttribute('aria-busy');if(!notice.textContent)notice.classList.remove('acq-error')}
+ }
+ function list(){
+  changed=false;title.textContent='Warteliste';notice.textContent='';body.replaceChildren();body.scrollTop=0;
+  tools.replaceChildren(button('Aktualisieren',()=>request()),button('+ Eintragen',()=>edit(),'acq-primary'));
+  if(!state.items.length){body.append(node('p','Noch niemand auf der Warteliste. Über „Eintragen“ kannst du einen Test übernehmen oder eine Bewerbung manuell erfassen.','acq-empty'));return}
+  const toolbar=node('div',undefined,'acq-bar'),search=node('input');search.type='search';search.placeholder='Name oder Bearbeiter suchen';search.setAttribute('aria-label',search.placeholder);
+  const stats=node('strong',state.items.length+(state.items.length===1?' Bewerbung':' Bewerbungen'));
+  toolbar.append(stats,search);const rows=node('div');body.append(toolbar,rows);
+  function draw(){
+   rows.replaceChildren();const term=search.value.trim().toLowerCase();
+   state.items.forEach((item,i)=>{
+    if(![item.name,item.reviewer].some(v=>v.toLowerCase().includes(term)))return;
+    const row=node('div',undefined,'acq-row'+(i===0?' acq-first':'')),rank=node('div',String(i+1),'acq-rank'),info=node('div',undefined,'acq-info'),actions=node('div',undefined,'acq-actions');
+    rank.setAttribute('aria-label','Platz '+(i+1));const name=node('strong',item.name);
+    if(i===0)info.append(node('small','Als Nächstes','acq-next'));
+    info.append(name,node('span','Test am '+dateText(item.date)+' · Bearbeitet von '+item.reviewer,'acq-meta'));
+    if(item.impression){const more=node('details'),summary=node('summary','Eindruck');more.append(summary,node('p',item.impression));info.append(more)}
+    for(const [delta,label] of [[-1,'↑'],[1,'↓']]){
+     const b=button(label,()=>request({action:'move',revision:state.revision,id:item.id,rank:i+1+delta}));
+     b.disabled=i+delta<0||i+delta>=state.items.length||!!term;b.title=term?'Zum Verschieben Suche leeren':item.name+' einen Platz '+(delta<0?'nach oben':'nach unten');b.setAttribute('aria-label',b.title);actions.append(b);
+    }
+    actions.append(button('Bearbeiten',()=>edit(item,i)));
+    row.append(rank,info,node('span',statuses[item.result],'acq-tag '+item.result),actions);rows.append(row);
+   });
+   if(!rows.childElementCount)rows.append(node('p','Keine passenden Bewerbungen.','acq-empty'));
+  }
+  search.oninput=draw;draw();
+ }
+ function edit(item,index){
+  const count=state.items.length+(item?0:1);
+  title.textContent=item?'Eintrag bearbeiten':'Bewerbung eintragen';tools.replaceChildren();body.replaceChildren();body.scrollTop=0;notice.textContent='';
+  const form=node('form',undefined,'acq-form');
+  const add=(label,input,wide=false)=>{const l=node('label',label,wide?'acq-wide':'');l.append(input);form.append(l);return input};
+  const textInput=(label,value)=>{const x=add(label,node('input'));x.required=true;x.maxLength=200;x.value=value;return x};
+  const options=tests.filter(t=>!state.items.some(r=>r.id!==item?.id&&r.test===t.id));
+  const source=add('Vorhandener Test',select([['','Manuell eintragen'],...options.map(t=>[t.id,t.name+' · '+dateText(t.date)+' · '+t.title+' · '+statuses[t.result]+' (#'+t.id+')'])]),true);
+  if(item?.test&&!options.some(t=>t.id===item.test))source.add(new Option('Gespeicherter Test #'+item.test,item.test));
+  source.value=item?.test||'';
+  const name=textInput('Name',item?.name||''),date=add('Test geschrieben am',node('input'));date.type='date';date.required=true;date.value=item?.date||'';
+  const result=add('Testergebnis',select(Object.entries(statuses)));result.value=item?.result||'offen';
+  const who=textInput('Bearbeitet von',item?.reviewer||reviewer(data.user)),people=node('datalist');people.id='acq-reviewers';
+  for(const p of data.pruefer){const o=node('option');o.value=p.anzeigename;people.append(o)}who.setAttribute('list',people.id);form.append(people);
+  const impression=add('Eindruck',area('Gespräch, Stärken und offene Punkte …'),true);impression.maxLength=1500;impression.value=item?.impression||'';
+  const rank=add('Position auf der Warteliste',num(1,count),true);rank.value=item?index+1:count;
+  source.onchange=()=>{
+   const t=options.find(t=>t.id===source.value);
+   if(t){name.value=t.name;date.value=t.date;result.value=t.result;who.value=reviewer(t.reviewer)||reviewer(data.user)}
+   changed=true;
+  };
+  form.oninput=form.onchange=()=>{changed=true};
+  const foot=node('div',undefined,'acq-foot acq-wide'),save=button('Speichern',null,'acq-primary');save.type='submit';
+  if(item)foot.append(button('Entfernen',()=>{if(confirm(item.name+' von der Warteliste entfernen? Die Prüfung bleibt erhalten.'))request({action:'remove',id:item.id,revision:state.revision})},'acq-danger'));
+  foot.append(button('Zurück',()=>{if(discard())list()}),save);form.append(foot);
+  form.onsubmit=e=>{e.preventDefault();request({action:item?'edit':'add',id:item?.id,revision:state.revision,name:name.value,date:date.value,result:result.value,reviewer:who.value,impression:impression.value,rank:rank.valueAsNumber,test:source.value||null})};
+  body.append(form);source.focus();
+ }
+ request();
+}
+
 function open(host){
  const mount=node('div',undefined,'exam-center');host.replaceChildren(mount);
  const note=node('p','','exam-message');note.hidden=true;note.setAttribute('role','status');const main=node('div',undefined,'exam-body');mount.append(note,main);
@@ -148,6 +229,7 @@ function open(host){
  const top=node('div',undefined,'exam-heading');const copy=node('div');copy.append(node('div','POLIZEIRAT / BEWERBUNGEN','exam-kicker'),node('h1','Assessment Center'),node('p','Prüfungen durchführen, bewerten und Ergebnisse freigeben.','mut'));top.append(copy);
  const actions=node('div',undefined,'exam-heading-actions');
  const refresh=btn('Aktualisieren',()=>{if(busy||!canLeave())return;dirty=false;run(load)},'exam-refresh');refresh.prepend(examIcon('refresh'));actions.append(refresh);
+ if(data.verwaltung){const wait=btn('Warteliste',()=>assessmentWaitlist(mount,data),'exam-refresh');wait.prepend(examIcon('clipboard'));wait.setAttribute('aria-haspopup','dialog');actions.append(wait)}
  const createButton=btn('Neue Prüfung',()=>navigate('create'),'p exam-new');createButton.prepend(examIcon('plus'));createButton.setAttribute('aria-pressed',String(view==='create'));if(data.verwaltung)actions.append(createButton);top.append(actions);wrap.append(top);
  const bar=node('nav',undefined,'exam-nav');bar.setAttribute('aria-label','Assessment Center');
  const selected=view==='detail'?lastList:view.startsWith('practice-')?'practice':view;
