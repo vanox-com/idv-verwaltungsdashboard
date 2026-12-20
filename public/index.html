@@ -1951,6 +1951,86 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 <link rel="stylesheet" href="/assets/panel-focus.css?v=2">
 <link rel="stylesheet" href="/assets/exam-learning.css?v=1">
 <style>#appSidebar .sidebar-more{margin:4px 0 0;padding:0;min-width:0}#appSidebar .sidebar-more summary{cursor:pointer;list-style:none;padding:8px 9px;color:var(--mut);font-size:12px;display:flex;align-items:center;gap:7px;border-radius:6px}#appSidebar .sidebar-more summary:before{content:"▸";font-size:12px}#appSidebar .sidebar-more[open] summary:before{content:"▾"}#appSidebar .sidebar-more summary span{margin-left:auto;font-size:10px;opacity:.85}#appSidebar .sidebar-more summary:hover{background:var(--panel);color:var(--txt)}#appSidebar .sidebar-more summary::-webkit-details-marker{display:none}#appSidebar .sidebar-more a{margin-left:7px}</style>
+<style id="panel-information" media="screen">
+/* Zusatzinformationen im internen Panel. Neue Module verwenden info-chip oder info-note. */
+:where(#app, dialog) {
+  --info-line: color-mix(in srgb, var(--mut, #98a9c1) 34%, transparent);
+  --info-tint: color-mix(in srgb, var(--acc, #84aef1) 6%, transparent);
+  --info-text: color-mix(in srgb, var(--txt, #edf3fa) 42%, var(--mut, #98a9c1));
+}
+:where(#app, dialog) :is(
+  .info-chip, :where(#personalDialog) > h2 + div.mut, .practice-handoff-event > small, .dashboard-person > small, .kachel-head ~ small,
+  :where(#focusHome) p.mut:has(+ h1), .routine-archive-meta, .kue-vorgang-index,
+  .user-exception-label > small, .mit-admin-item strong + small,
+  .rl-actions > span.mut, .pers-bar > :where(#rlAnzahl), .pl-when > small,
+  .stat-kpi > small, .ast-kpi > strong + small, .pv-kpi > b + small,
+  .duty-metric > small, .duty-updated, .duty-live-duration + small, .activity-dn,
+  .monitor-person > small:first-of-type, .reminder-meta, .exam-meta > span:not([class]),
+  .exam-kpi-hint, .acq-meta, .review-ai-meta > span, .review-ai-meta > small,
+  .forms-item-meta > span, .pdv-version-meta > span.mut,
+  .partner-identity small, .partner-source-status, .partner-voice-disclaimer,
+  td > br + small, .exam-table td > small, .exam-learning-table td > small
+):not(:empty, [hidden], [role="alert"]) {
+  display: inline-block;
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--info-line);
+  border-radius: 7px;
+  background-color: var(--info-tint);
+  color: var(--info-text);
+  font-size: 11.5px;
+  line-height: 1.4;
+  letter-spacing: normal;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+:where(#app, dialog) :is(.exam-table, .exam-learning-table) td > small:not(:empty,[hidden]),
+:where(#app, dialog) :is(.stat-kpi, .partner-identity, .mit-admin-item, .duty-metric) strong + small:not(:empty,[hidden]),
+:where(#app, dialog) .kue-vorgang-index:not(:empty,[hidden]) {
+  display: block;
+  margin-top: 5px;
+}
+:where(#app, dialog) .review-ai-meta {gap: 6px}
+:where(#app, dialog) .review-ai-meta > span:not(:empty,[hidden]) {
+  color: var(--txt);
+  background-color: color-mix(in srgb, var(--acc) 12%, transparent);
+}
+:where(#app, dialog) .partner-source-status {align-self: center}
+:where(#app, dialog) .partner-identity > div {min-width: 0}
+:where(#app, dialog) .review-head > p.mut {width: fit-content}
+:where(#app, dialog) :is(
+  .info-note, :where(#inhalt) > h1 + p.mut, .pers-bar > span.mut:not(:where(#rlAnzahl)),
+  .kue-archive-notice, .pers-documents-head p.mut, .rl-table-caption > p.mut,
+  dialog > h2 + p.mut, :is(h1,h2,h3) + p.muted, .exam-form > h3 + p.mut,
+  .review-head > p.mut, .practice-criterion strong + small.mut,
+  .stat-pyramid-footnote, .stat-promo-meta, .pv-note, .activity-footnote,
+  .reminder-note, .form-editor-hint, .modern-detail-settings-note,
+  .pdv-source-status, .partner-hint, .partner-rail-note,
+  .exam-heading h1 + p.mut, .exam-section-heading h2 + p.mut,
+  .review-meta > div, label > small.mut
+):not(:empty, [hidden], [role="alert"], [role="status"], .bad, .warn, .hide) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px 11px;
+  border: 1px solid var(--info-line);
+  border-radius: 8px;
+  background-color: var(--info-tint);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+:where(#app, dialog) :is(label > small.mut, .practice-criterion strong + small.mut, .form-editor-hint):not(:empty,[hidden]) {
+  display: block;
+  margin-top: 5px;
+}
+:where(#app, dialog) :is(.partner-evidence, .partner-source-info) {
+  border: 1px solid var(--info-line);
+}
+</style>
 </head>
 <body>
 
