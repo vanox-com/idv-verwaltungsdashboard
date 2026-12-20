@@ -144,7 +144,8 @@ dialog.acq[open]{display:flex;flex-direction:column}
 .acq .acq-bar input{width:min(310px,100%);margin:0}
 .acq .acq-row{display:grid;grid-template-columns:42px minmax(0,1fr) 135px auto;align-items:center;gap:15px;padding:18px 12px;border-bottom:1px solid #ffffff14}
 .acq .acq-first{background:linear-gradient(110deg,#25456788,#16345422);border:1px solid #72b8ff40;border-radius:14px}
-.acq .acq-rank{font-size:19px;font-weight:650;text-align:center;color:#abc0d6;font-variant-numeric:tabular-nums}
+.acq .acq-rank{padding:4px 0;width:100%;font-size:19px;font-weight:650;text-align:center;color:#abc0d6;font-variant-numeric:tabular-nums}
+.acq #acq-position-hint{display:block;margin-top:6px;font-weight:400}
 .acq .acq-first .acq-rank{color:#a7d6ff;background:#31598466;border-radius:12px;padding:6px}
 .acq .acq-info{display:grid;gap:3px;overflow-wrap:anywhere}
 .acq .acq-info strong{font-size:16px}

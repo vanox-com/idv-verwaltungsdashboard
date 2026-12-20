@@ -32,4 +32,14 @@ $r=callQueue(['action'=>'move','revision'=>2,'id'=>$id,'rank'=>1]);check($r['ite
 $a['action']='edit';$a['id']=$id;$a['revision']=3;$a['name']='Jan B.';$a['date']='2026-02-31';callQueue($a,400);
 $a['date']='2026-02-28';callQueue($a);check(callQueue()['items'][0]['name']==='Jan B.');
 $r=callQueue(['action'=>'remove','revision'=>4,'id'=>$id],200,'Administrator');check(count($r['items'])===1&&count(callQueue()['tests'])===3);
+$a['action']='add';unset($a['id'],$a['rank']);$a['revision']=5;$a['name']='Tom';
+$r=callQueue($a);check(array_column($r['items'],'name')===['Lisa','Tom']);
+$a['revision']=6;$a['name']='Nina';$a['rank']=null;
+$r=callQueue($a);check(array_column($r['items'],'name')===['Lisa','Tom','Nina']);
+$a['revision']=7;$a['name']='Lea';$a['rank']=2;
+$r=callQueue($a);check(array_column($r['items'],'name')===['Lisa','Lea','Tom','Nina']);
+$a['revision']=8;$a['id']=$r['items'][1]['id'];$a['rank']='';$a['action']='edit';
+$r=callQueue($a);check(array_column($r['items'],'name')===['Lisa','Lea','Tom','Nina']);
+$a['revision']=9;$a['rank']=5;callQueue($a,400);$a['rank']=0;callQueue($a,400);
+$a['rank']=4;$r=callQueue($a);check(array_column($r['items'],'name')===['Lisa','Tom','Nina','Lea']);
 echo "PASS: access, MySQL, date, grades, duplicate/conflict prevention, ordering and editing.\n";

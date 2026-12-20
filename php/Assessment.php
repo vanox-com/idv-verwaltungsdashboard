@@ -337,7 +337,12 @@ function assessmentWaitChange(array $state,array $b,int $uid): array {
         $item['test']=$test;
     }
     if($action!=='remove'){
+        // Array order is authoritative. A blank rank appends new entries or keeps the old position.
         $rank=$b['rank']??null;
+        if($rank===null||$rank===''){
+            if($action==='add')$rank=count($rows)+1;
+            elseif($action==='edit')$rank=$at+1;
+        }
         if(!is_int($rank)||$rank<1||$rank>count($rows)+1)fail(400,'Bitte gültigen Platz wählen.');
         $item['updatedBy']=$uid;$item['updatedAt']=gmdate('c');
         array_splice($rows,$rank-1,0,[$item]);

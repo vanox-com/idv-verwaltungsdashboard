@@ -138,8 +138,8 @@ function assessmentWaitlist(mount,data){
    rows.replaceChildren();const term=search.value.trim().toLowerCase();
    state.items.forEach((item,i)=>{
     if(![item.name,item.reviewer].some(v=>v.toLowerCase().includes(term)))return;
-    const row=node('div',undefined,'acq-row'+(i===0?' acq-first':'')),rank=node('div',String(i+1),'acq-rank'),info=node('div',undefined,'acq-info'),actions=node('div',undefined,'acq-actions');
-    rank.setAttribute('aria-label','Platz '+(i+1));const name=node('strong',item.name);
+    const row=node('div',undefined,'acq-row'+(i===0?' acq-first':'')),rank=button(String(i+1),()=>edit(item,i,true),'acq-rank'),info=node('div',undefined,'acq-info'),actions=node('div',undefined,'acq-actions');
+    rank.title='Platz ändern';rank.setAttribute('aria-label','Platz '+(i+1)+' von '+item.name+' ändern');const name=node('strong',item.name);
     if(i===0)info.append(node('small','Als Nächstes','acq-next'));
     info.append(name,node('span','Test am '+dateText(item.date)+' · Bearbeitet von '+item.reviewer,'acq-meta'));
     if(item.impression){const more=node('details'),summary=node('summary','Eindruck');more.append(summary,node('p',item.impression));info.append(more)}
@@ -154,7 +154,7 @@ function assessmentWaitlist(mount,data){
   }
   search.oninput=draw;draw();
  }
- function edit(item,index){
+ function edit(item,index,focusRank=false){
   const count=state.items.length+(item?0:1);
   title.textContent=item?'Eintrag bearbeiten':'Bewerbung eintragen';tools.replaceChildren();body.replaceChildren();body.scrollTop=0;notice.textContent='';
   const form=node('form',undefined,'acq-form');
@@ -169,7 +169,19 @@ function assessmentWaitlist(mount,data){
   const who=textInput('Bearbeitet von',item?.reviewer||reviewer(data.user)),people=node('datalist');people.id='acq-reviewers';
   for(const p of data.pruefer){const o=node('option');o.value=p.anzeigename;people.append(o)}who.setAttribute('list',people.id);form.append(people);
   const impression=add('Eindruck',area('Gespräch, Stärken und offene Punkte …'),true);impression.maxLength=1500;impression.value=item?.impression||'';
-  const rank=add('Position auf der Warteliste',num(1,count),true);rank.value=item?index+1:count;
+  const rank=add('Platz auf der Warteliste',num(1,count),true);
+  rank.required=false;rank.inputMode='numeric';rank.value=item?String(index+1):'';
+  rank.placeholder=item?'Aktuellen Platz behalten':'Automatisch · Platz '+count;
+  const preview=node('small','','acq-meta');preview.id='acq-position-hint';preview.setAttribute('aria-live','polite');
+  rank.setAttribute('aria-describedby',preview.id);rank.parentElement.append(preview);
+  function showPosition(){
+   const pos=rank.valueAsNumber,automatic=item?index+1:count;
+   if(!rank.validity.valid)preview.textContent='Bitte eine ganze Zahl zwischen 1 und '+count+' eingeben.';
+   else if(!rank.value||pos===automatic)preview.textContent=item?'Die Bewerbung bleibt auf Platz '+automatic+'.':'Ohne Angabe folgt automatisch Platz '+count+'.';
+   else if(pos<automatic)preview.textContent=state.items[pos-1].name+' rückt auf Platz '+(pos+1)+'. Die weiteren Plätze werden angepasst.';
+   else preview.textContent='Die Bewerbungen zwischen Platz '+(index+2)+' und '+pos+' rücken jeweils einen Platz vor.';
+  }
+  rank.oninput=showPosition;showPosition();
   source.onchange=()=>{
    const t=options.find(t=>t.id===source.value);
    if(t){name.value=t.name;date.value=t.date;result.value=t.result;who.value=reviewer(t.reviewer)||reviewer(data.user)}
@@ -179,8 +191,8 @@ function assessmentWaitlist(mount,data){
   const foot=node('div',undefined,'acq-foot acq-wide'),save=button('Speichern',null,'acq-primary');save.type='submit';
   if(item)foot.append(button('Entfernen',()=>{if(confirm(item.name+' von der Warteliste entfernen? Die Prüfung bleibt erhalten.'))request({action:'remove',id:item.id,revision:state.revision})},'acq-danger'));
   foot.append(button('Zurück',()=>{if(discard())list()}),save);form.append(foot);
-  form.onsubmit=e=>{e.preventDefault();request({action:item?'edit':'add',id:item?.id,revision:state.revision,name:name.value,date:date.value,result:result.value,reviewer:who.value,impression:impression.value,rank:rank.valueAsNumber,test:source.value||null})};
-  body.append(form);source.focus();
+  form.onsubmit=e=>{e.preventDefault();request({action:item?'edit':'add',id:item?.id,revision:state.revision,name:name.value,date:date.value,result:result.value,reviewer:who.value,impression:impression.value,rank:rank.value===''?null:rank.valueAsNumber,test:source.value||null})};
+  body.append(form);if(focusRank){rank.focus();rank.select()}else source.focus();
  }
  request();
 }
