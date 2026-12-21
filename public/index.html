@@ -2348,6 +2348,12 @@ async function starten() {
     if (!antwort || !antwort.user || !antwort.daten || !antwort.daten.dashboard) {
       throw new Error('Der Server hat unvollständige Dashboarddaten zurückgegeben');
     }
+    // Nur eine numerische Raum-ID akzeptieren. Die Raum-API prüft den Ausbilder.
+    const raumZiel = /^#unterricht-raum-([1-9]\d{0,15})$/.exec(location.hash);
+    if (!bereitsOffen && raumZiel && Number.isSafeInteger(Number(raumZiel[1]))) {
+      location.replace('/unterricht.html?raum=' + raumZiel[1]);
+      return true;
+    }
     ME = antwort.user;
     D = antwort.daten;
     // Ausbildung wird wie jedes andere Modul im Hauptpanel gerendert.

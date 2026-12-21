@@ -126,8 +126,29 @@
     }
     const res = await fetch(url,init);
     const result = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(result.error || "HTTP " + res.status);
+    if (!res.ok) {
+      const error = new Error(result.error || "HTTP " + res.status);
+      error.status = res.status;
+      throw error;
+    }
     return result;
+  }
+  function roomError(error) {
+    if (closed) return;
+    closed = true;
+    if (display || pc || poller) stopLocal();
+    $("ausbilder").classList.add("hidden");
+    $("folie").removeAttribute("src");
+    const login = error.status === 401;
+    $("raumLogin").classList.toggle("hidden", !login);
+    if (login) {
+      $("raumLogin").href = "/#unterricht-raum-" + room;
+      notice("Deine Anmeldung ist nicht mehr gültig. Melde dich im Panel an, um diesen Raum wieder zu öffnen.", true);
+    } else {
+      notice("Unterricht kann nicht geladen werden: " + error.message, true);
+    }
+    $("raumHilfe").classList.remove("hidden");
+    $("erneut").onclick = () => location.reload();
   }
   function trainerApi(action, data) {
     return api("/api/ausbildung/unterricht/" + room + "/" + action, data);
@@ -272,8 +293,8 @@
     paint();
   }
   async function train() {
-    $("ausbilder").classList.remove("hidden");
     const info=await trainerApi("details");
+    $("ausbilder").classList.remove("hidden");
     $("titel").textContent=(info.modul_code==="WB"?"Weiterbildung":info.modul_code)+" · "+info.titel;
     const embed=googleEmbed(info.url);
     $("extern").href=info.url;
@@ -290,7 +311,9 @@
       $("folie").src=fresh.href;
       notice("Präsentation wird neu geladen. Änderungen am Google-Original werden nach dem Laden sichtbar.");
     };
-    const saved=sessionStorage.getItem("idvLesson:"+room);
+    let saved;
+    try { saved=sessionStorage.getItem("idvLesson:"+room); }
+    catch (_) { /* Ohne Tab-Speicher bleibt die Tafel benutzbar. */ }
     if(saved){
       $("einladung").value=saved;
       $("kopieren").onclick=async()=>{
@@ -361,6 +384,7 @@
           if(!pc||closed)return;
           try{
             const state=await trainerApi("status");
+            if(closed || pc!==peer)return;
             if(state.antwort&&!answered){
               answered=true;
               await peer.setRemoteDescription({type:"answer",sdp:state.antwort});
@@ -369,9 +393,14 @@
             }else if(!state.teilnehmerAngemeldet){
               notice("Die Folientafel ist freigegeben. Warte auf den Anwärter.");
             }
-          }catch(err){notice(err.message,true);}
+          }catch(err){
+            if(closed || pc!==peer)return;
+            if(err.status===401)return roomError(err);
+            notice(err.message,true);
+          }
         },1300);
       }catch(err){
+        if(err.status===401)return roomError(err);
         stopLocal();$("teilen").disabled=false;
         notice("Sichere Folienübertragung nicht gestartet: "+err.message,true);
       }
@@ -393,6 +422,7 @@
         }catch(_){/* Navigation funktioniert auch ohne sessionStorage. */}
         location.replace($("zurueck").href);
       }catch(err){
+        if(err.status===401)return roomError(err);
         endButton.disabled=false;
         notice("Unterricht konnte nicht beendet werden: "+err.message,true);
       }
@@ -455,7 +485,7 @@
       }catch(_){notice("Vollbild konnte nicht geöffnet werden.",true);}
     };
   }
-  if(isTrainer) train().catch(err=>notice("Unterricht kann nicht geladen werden: "+err.message,true));
+  if(isTrainer) train().catch(roomError);
   else if(isGuest)watch().catch(err=>notice(err.message,true));
   else notice("Dieser Unterrichtslink ist ungültig. Bitte einen neuen Link beim Ausbilder anfordern.",true);
 })();
