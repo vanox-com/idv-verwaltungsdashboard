@@ -26,3 +26,21 @@ $reply=IDV\pdvPartnerReply('Dienstwaffe','leonie',$related,[],'Dienstwaffe',$use
 verifyPart(count($used['related'])===1 && $used['related'][0]['section']==='§ 9' && $used['related'][0]['quote']===$ban['text']);
 IDV\pdvPartnerReply('Hallo','guenther',$related,[],'Hallo',$used);
 verifyPart(!$used['related']&&!$used['training']);
+
+$question='Welche Vorschriften betreffen eine unzulässige Durchsuchung?';
+verifyPart(IDV\pdvSearchTarget($question)==='person');
+verifyPart(IDV\pdvSearchTarget('Wann darf ich eine Person durchsuchen?')==='person');
+verifyPart(IDV\pdvSearchTarget('Durchsuchung einer Wohnung')==='rooms');
+verifyPart(IDV\pdvSearchTarget('Wann darf ich ein Fahrzeug durchsuchen?')==='vehicle');
+$docs=[
+ ['title'=>'StPO','text'=>"§ 20 Räume\nBei Personen, die einer Straftat,\nHehlerei oder Datenhehlerei verdächtig sind, ist eine Durchsuchung der Räume geregelt."],
+ ['title'=>'HGBOS','text'=>"§ 17 Durchsuchungen\t10\n§ 17 Durchsuchungen\n(1.) Eine Person darf durchsucht werden, wenn\nNr. 4 sie unmittelbar zuvor vor der Exekutive geflohen ist,\nNr. 5 sie an einem behördlich eingerichteten Checkpoint kontrolliert wird,\n(2.) Ein Fahrzeug darf durchsucht werden, wenn\nNr. 1 die Voraussetzungen gegeben sind.\n(3.) Durchsuchungsbeschluss\nIn Fällen ohne Dringlichkeit, die nicht von den Nummern für Personen und Fahrzeuge abgedeckt sind, ist ein Durchsuchungsbefehl verpflichtend."]
+];
+$hits=IDV\pdvSearchClauses($docs,'person');
+verifyPart(array_column($hits,'section')===['§ 17 Abs. 1','§ 17 Abs. 3']);
+verifyPart(!str_contains($hits[0]['text'],'Fahrzeug'));
+$parts=IDV\pdvSearchConversation('person',$question,$hits,'guenther');
+verifyPart(count($parts)===2 && str_contains($parts[0]['text'],'Checkpoint') && str_contains($parts[1]['text'],'Durchsuchungsbefehl'));
+verifyPart(IDV\pdvSearchClauses([$docs[0]],'person')===[]);
+verifyPart(IDV\pdvSearchClauses($docs,'vehicle')[0]['section']==='§ 17 Abs. 2');
+verifyPart(str_starts_with(IDV\pdvPartnerExcerpt($docs[0]['text'],'Durchsuchung'),'Bei Personen'));

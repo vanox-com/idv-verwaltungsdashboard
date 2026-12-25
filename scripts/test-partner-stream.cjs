@@ -51,3 +51,7 @@ const ask=body=>read(async(url,config)=>{
  console.log('PASS: paced text, batched and split responses, reduced motion, cancellation');
  console.log('PASS: internal stream, split UTF-8, incomplete response, fallback and access errors');
 })().catch(err=>{console.error(err);process.exitCode=1});
+
+assert.match(js,/identity.classList.toggle\('partner-responding',c.busy/);
+assert.match(js,/pending.classList.add\('partner-responding'\)/);
+assert.match(fs.readFileSync(__dirname+'/../public/assets/rulebook.css','utf8'),/partner-responding[^{}]+::before\{\s*animation:partner-nod/);

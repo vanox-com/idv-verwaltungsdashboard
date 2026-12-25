@@ -118,3 +118,19 @@ html[data-panel-motion=off] .partner-avatar,html[data-panel-motion=off] .partner
 @keyframes partner-cite-in{from{opacity:0;transform:translateY(3px)}}
 @media(prefers-reduced-motion:reduce){.partner-message[data-pending] .partner-live-line::after{animation:none}}
 html[data-panel-motion=off] .partner-message[data-pending] .partner-live-line::after{animation:none}
+
+/* Subtle nods during document replies and streamed answers, independent of voice playback. */
+@media (prefers-reduced-motion:no-preference){
+ html:not([data-panel-motion=off]) .partner-responding > .partner-avatar:not(.speaking)::before{
+   animation:partner-nod 2.45s cubic-bezier(.45,0,.4,1) infinite;
+   transform-origin:50% 70%;will-change:transform;
+ }
+ html:not([data-panel-motion=off]) .partner-identity.partner-responding > .partner-avatar::before{animation-delay:-.35s}
+}
+@keyframes partner-nod{
+ 0%,100%{transform:scale(1.11) translateY(-.5px) rotate(-2deg)}
+ 18%{transform:scale(1.13) translateY(1.45px) rotate(1.4deg)}
+ 33%{transform:scale(1.11) translateY(-.8px) rotate(.6deg)}
+ 48%{transform:scale(1.12) translateY(.8px) rotate(2deg)}
+ 70%{transform:scale(1.11) translateY(-1px) rotate(2.5deg)}
+}
