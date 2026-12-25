@@ -14,3 +14,15 @@ foreach(str_split(IDV\pdvJson($expected),3) as $chunk){
 }
 verifyPart($expected===$parts && $buffer===']');
 echo "PASS: server stream and evidence checks\n";
+
+$ban=['id'=>'Q2','document'=>'PDV','kind'=>'rule','section'=>'§ 9','text'=>'Die Weitergabe der Dienstwaffe ist verboten.'];
+verifyPart(IDV\pdvPartnerPart(['id'=>'Q2','quote'=>$ban['text'],'text'=>'Die Weitergabe der Dienstwaffe ist erlaubt.'],['Q2'=>$ban])===null);
+verifyPart(IDV\pdvPartnerPart(['id'=>'Q2','quote'=>$ban['text'],'text'=>'Dir drohen 500 Euro.'],['Q2'=>$ban])===null);
+$related=[
+    ['document'=>'PDV','section'=>'§ 1','quote'=>'Der Parkplatz ist abgesperrt.'],
+    ['document'=>'PDV','section'=>'§ 9','quote'=>$ban['text']]
+];
+$reply=IDV\pdvPartnerReply('Dienstwaffe','leonie',$related,[],'Dienstwaffe',$used);
+verifyPart(count($used['related'])===1 && $used['related'][0]['section']==='§ 9' && $used['related'][0]['quote']===$ban['text']);
+IDV\pdvPartnerReply('Hallo','guenther',$related,[],'Hallo',$used);
+verifyPart(!$used['related']&&!$used['training']);

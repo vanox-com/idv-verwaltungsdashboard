@@ -97,3 +97,24 @@ html[data-panel-motion=off] .partner-avatar,html[data-panel-motion=off] .partner
 .partner-local-warning p{line-height:1.6;margin:6px 0 10px}
 .partner-source-link{display:block;color:var(--rb-accent);margin:10px 0 3px;text-decoration:underline}
 .partner-reply{font-size:15px;line-height:1.75}
+
+/* Streifenfunk · dieselbe Textbreite während und nach der Ausgabe */
+.partner-message.assistant .partner-message-body{flex:1;min-width:0}
+.partner-message.assistant .partner-reply{max-width:74ch;line-height:1.72;font-size:clamp(15px,1vw,16px);text-wrap:wrap}
+.partner-message.assistant[data-pending] .partner-reply{text-wrap:wrap}
+.partner-message[data-pending] .partner-live-line::after{content:"";display:inline-block;width:.44em;height:.44em;border-radius:50%;background:var(--rb-accent,#8ab9f3);margin-left:.22em;vertical-align:.12em;animation:partner-pulse 1.1s ease-in-out infinite alternate}
+@keyframes partner-pulse{to{opacity:.42;transform:scale(.75)}}
+.partner-citation{max-width:74ch;margin:7px 0 16px;font-size:13px}
+.partner-citation summary{display:inline-flex;align-items:center;gap:7px;max-width:100%;box-sizing:border-box;cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--rb-line);border-radius:12px;background:var(--rb-subtle);font-size:12px;color:var(--mut);overflow-wrap:anywhere;transition:background .2s,color .2s}
+.partner-citation summary::-webkit-details-marker{display:none}
+.partner-citation summary::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);flex:none}
+.partner-citation[open] summary::before{transform:rotate(45deg)}
+.partner-citation[open] summary,.partner-citation summary:hover{color:var(--rb-accent)}
+.partner-citation blockquote{margin:10px 0;padding:6px 14px;border-left:2px solid var(--rb-accent);color:var(--mut);white-space:pre-wrap;line-height:1.65}
+.partner-message .partner-source-info{margin-top:12px;font-size:11px;background:transparent;border:0;padding:3px 0}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-panel-motion=off]) [data-pending] .partner-citation,html:not([data-panel-motion=off]) .partner-citation[open] blockquote{animation:partner-cite-in .28s ease-out both}
+}
+@keyframes partner-cite-in{from{opacity:0;transform:translateY(3px)}}
+@media(prefers-reduced-motion:reduce){.partner-message[data-pending] .partner-live-line::after{animation:none}}
+html[data-panel-motion=off] .partner-message[data-pending] .partner-live-line::after{animation:none}
