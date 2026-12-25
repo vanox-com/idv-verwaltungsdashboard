@@ -173,7 +173,7 @@ function pdvSearchTerms(string $question): array {
         ['zivilist','zivilperson','unbefugt','dritt','privatperson','berechtig'],
         ['festnahm','festnehm','verhaft','gewahrsam','freiheitsentzieh'],
         ['durchsuch','kontroll','beschlagnahm','sicherstell'],
-        ['weisung','anweisung','befeh','vorgesetzt','dienstpflicht'],
+        ['weisung','anweisung','anordn','befeh','vorgesetzt','dienstpflicht'],
         ['gewalt','schusswaff','zwang','verhältnismäßig','verhältnismässig'],
         ['korrupt','bestech','vorteil','geld','vergünstig'],
         ['verschwiegen','geheim','information','daten','weitergab']
@@ -398,7 +398,73 @@ function pdvPartnerSmallTalk(string $question,string $persona): ?string {
     if(preg_match('/^(?:ich hab(?:e)? hunger|hunger|wollen wir was essen|lass uns was essen)$/u',$q))return $l?'Gute Idee! Wo würdest du denn gern was essen?':'Endlich sagst du’s. Was wollen wir uns holen?';
     return null;
 }
+// A change of source is not a new case. Keep the last substantive question
+// separate from the requested corpus so "Gesetze" cannot score as evidence.
+function pdvPartnerScope(string $q): string {
+    $pdv=preg_match('/\b(?:pdv|polizeidienstvorschrift)\b/iu',$q);
+    $law=preg_match('/\b(?:gesetz(?:e|en)?|gesetzlich\w*|stgb|strafgesetzbuch|stvo|stpo|strafprozessordnung|hgbos|waffg|polg)\b/iu',$q);
+    return $pdv===$law?'':($pdv?'pdv':'law');
+}
+function pdvPartnerScopeOnly(string $q): bool {
+    return pdvPartnerScope($q)!=='' && trim(preg_replace('/\b(?:und|auch|was|wie|steht|ist|es|sieht|das|der|die|den|im|in|mit|laut|zu|denn|nach|dazu|dann|sagen|sagt|bezug|auf|aus|gilt|hier|da|welche|pdv|polizeidienstvorschrift|gesetz(?:e|en)?|gesetzlich\w*|stgb|strafgesetzbuch|stvo|stpo|strafprozessordnung|hgbos|waffg|polg)\b|[\s?.!,]/iu','',$q))==='';
+}
+function pdvPartnerDocuments(array $docs,string $q): array {
+    $scope=pdvPartnerScope($q);
+    if($scope==='')return $docs;
+    if($scope==='pdv')return array_filter($docs,fn($d)=>$d['url']==='/pdv.html');
+    $docs=array_filter($docs,fn($d)=>$d['url']!=='/pdv.html');
+    $names=[];
+    foreach(['stpo|strafprozessordnung','stgb|strafgesetzbuch','hgbos|Behörden und Organisationen mit Sicherheitsaufgaben','stvo|straßenverkehrsordnung','waffg|waffengesetz','polg|polizeigesetz'] as $name){
+        if(preg_match('/\b(?:'.$name.')\b/iu',$q))$names[]=$name;
+    }
+    return $names?array_filter($docs,fn($d)=>preg_match('/(?:'.implode('|',$names).')/iu',$d['title'])):$docs;
+}
+function pdvOrderQuestion(string $search): bool {
+    return preg_match('/\b(?:(?:an)?weisung(?:en)?|anordnung(?:en)?|befehl(?:e|en|s)?)\b/iu',$search) &&
+        preg_match('/missacht|ignorier|verweig|befolg|folg(?:en|e|t)|nicht (?:gemacht|ausgeführt|eingehalten)|rechtmäßig|rechtswidrig|muss ich|darf ich|bedenken/iu',$search) &&
+        !preg_match('/bewährung|verkehr|zivilist|platzverweis|gerichtlich|durchsuch/iu',$search);
+}
+// Only paraphrase a complete, verified clause. Changes to a condition invalidate
+// the template. Section numbers, links and quotes come from the current snapshot.
+function pdvOrderEvidence(array $docs): array {
+    $rules=[
+        'duty'=>['Den Anordnungen von Vorgesetzten bzw. ranghöheren Beamten gemäß der polizeilichen Hierarchie sowie dem Dienstgruppenleiter ist Folge zu leisten, sofern diese nicht gegen geltendes Recht verstoßen.',
+            'Wenn dein Vorgesetzter, ein ranghöherer Beamter oder der DGL dir eine Anordnung gibt, musst du sie befolgen, solange sie nicht gegen geltendes Recht verstößt. Wer hat die Weisung gegeben und was genau sollte der Kollege tun?'],
+        'crime'=>['Eine Anordnung darf nicht befolgt werden, wenn dadurch eine Straftat begangen würde.',
+            'Würdest du mit der Ausführung der Weisung eine Straftat begehen, darfst du sie gar nicht befolgen.'],
+        'doubt'=>['Bedenken gegen die Rechtmäßigkeit der Anordnung hat der Vollzugsbeamte dem Anordnenden gegenüber vorzubringen, soweit das nach den Umständen möglich ist.',
+            'Hast du Zweifel, ob die Anordnung rechtmäßig ist, musst du sie bei der Person ansprechen, die sie gegeben hat, soweit die Situation das zulässt.']
+    ];
+    $hits=[];
+    foreach($docs as $doc){
+        $pdv=$doc['url']==='/pdv.html';
+        if(!$pdv&&!preg_match('/HGBOS|Behörden und Organisationen mit Sicherheitsaufgaben/iu',$doc['title']))continue;
+        foreach(pdvSections($doc['text']) as $id=>$section){
+            if($id==='Einleitung')continue;
+            $flat=preg_replace('/\s+/u',' ',$section['text']);
+            foreach($rules as $key=>[$sentence,$answer]){
+                if(isset($hits[$key])||($key==='duty')!==$pdv)continue;
+                $pattern='/(?:^|[.!?)]\s+|\s+(?:\d+[.)]|\(\d+\.?\))\s+|\n\s*)('.str_replace(' ','\s+',preg_quote($sentence,'/')).')/u';
+                if(!str_contains($flat,$sentence)||!preg_match($pattern,$section['text'],$match))continue;
+                $hits[$key]=['id'=>'Q'.(count($hits)+1),'scope'=>'order','score'=>100,'document'=>$doc['title'],
+                    'section'=>preg_replace('/ \(\d+\)$/','',$id),'text'=>$match[1],'url'=>$doc['url'],'answer'=>$answer];
+            }
+        }
+    }
+    return array_values($hits);
+}
+function pdvOrderConversation(array $hits): array {
+    $parts=[];
+    foreach($hits as $h)$parts[]=['text'=>$h['answer'],'related'=>['document'=>$h['document'],'section'=>$h['section'],'quote'=>$h['text'],'url'=>$h['url']]];
+    return $parts;
+}
 function pdvPartnerSearchQuestion(string $question,array $context): string {
+    if(pdvPartnerScopeOnly($question)){
+        foreach(array_reverse($context) as $item){
+            if(is_string($item)&&!pdvPartnerScopeOnly($item)&&pdvPartnerSmallTalk($item,'guenther')===null)return $item;
+        }
+        return '';
+    }
     if(!preg_match('/^(?:weil\b|er (?:ist|war|hat)\b|sie (?:ist|war|hat)\b|am checkpoint\b|es (?:war|gab|ging)\b|und\b|also\b|was (?:jetzt|dann|ist damit)\b|wieso\b|warum\b|wie genau\b|(?:darf|kann|muss|soll) (?:ich|er|sie|man|wir|der) (?:das|es|ihn|sie|dann|auch|noch)\b|(?:ist|war|wäre) das\b|welcher paragraf\b|(?:welche|welcher|welches) (?:strafe|sanktion|maßnahme|absatz|paragraf)\b|was droht\b|wie viel\b|bis wann\b)/iu',trim($question)))return $question;
     $prior=[];foreach(array_slice($context,-2) as $item)if(is_string($item)&&pdvPartnerSmallTalk($item,'guenther')===null)$prior[]=$item;
     return trim(implode(' ',$prior).' '.$question);
@@ -406,7 +472,7 @@ function pdvPartnerSearchQuestion(string $question,array $context): string {
 // Distinguish substantive terms from conversational and modal words: "darf"
 // alone must not make an unrelated paragraph support a yes/no answer.
 function pdvPartnerContentTerms(string $question): array {
-    $generic=['darf','dürf','dürfen','muss','müssen','müss','soll','sollen','kann','können','könn','recht','regel','regelwerk','frage','erlaubt','erlaub','verboten','verbot','untersagt','einfach','jetzt','dann','denn','darauf','dazu','mein','meine','meiner','meinem','deine','unser','unserem','unsere','euch','einmal','welche','welch','worauf','wieso','warum','irgendwie','eigentlich','genau','dieses','situation','sachverhalt','passiert','steht','stehen','paragraph','paragraf','artikel'];
+    $generic=['bezug','gesetz','gesetze','gesetzlich','regelungen','regelung','gelten','gelt','darf','dürf','dürfen','muss','müssen','müss','soll','sollen','kann','können','könn','recht','regel','regelwerk','frage','erlaubt','erlaub','verboten','verbot','untersagt','einfach','jetzt','dann','denn','darauf','dazu','mein','meine','meiner','meinem','deine','unser','unserem','unsere','euch','einmal','welche','welch','worauf','wieso','warum','irgendwie','eigentlich','genau','dieses','situation','sachverhalt','passiert','steht','stehen','paragraph','paragraf','artikel'];
     return array_diff_key(pdvSearchTerms($question),array_fill_keys($generic,true));
 }
 function pdvPartnerMatchScore(string $text,string $question): int {
@@ -496,7 +562,22 @@ function pdvPartnerReply(string $question,string $persona,array $related,array $
         // The document-only path must never infer a permission from a keyword.
         $where=$source['section']==='Einleitung'?$source['document']:$source['section'].' in '.$source['document'];
         if($explicit)return 'In '.$where.' steht dazu Folgendes:'."\n\n".'„'.$excerpt.'“';
-        return $excerpt;
+        // Preserve the exact wording of ambiguous or compound clauses.
+        if(preg_match('/^Die ([\pL -]+) ist (verboten|untersagt|erlaubt|zulässig|gestattet|verpflichtend)\.$/u',$excerpt,$match)){
+            return 'Die '.$match[1].' ist laut '.$where.' '.$match[2].'.';
+        }
+        if(preg_match('/^(?:Polizeibeamte|Beamte|Vollzugsbeamte) (müssen|dürfen|sollen) ([^.!?]+)\.$/u',$excerpt,$m)){
+            if(!preg_match('/\b(?:sie|ihre\w*|sich|einander|deren|gemeinsam|jeweils)\b/iu',$m[2]))
+                return 'Wir als '.explode(' ',$excerpt)[0].' '.$m[1].' '.$m[2].'.';
+        }
+        $guidance=match($kind){
+            'conditional'=>'Hier kommt es auf die Voraussetzungen in '.$where.' an. Was ist konkret passiert und unter welchen Umständen?',
+            'prohibited'=>'In '.$where.' steht ein Verbot. Ob es auf deinen Fall zutrifft, ist für mich noch offen. Was genau hat der Kollege gemacht?',
+            'required'=>'In '.$where.' ist eine Pflicht geregelt. Wen hat die Situation betroffen und was wurde von der Person verlangt?',
+            'permitted'=>'In '.$where.' ist geregelt, was erlaubt ist. Was genau hast du vor und in welcher Situation?',
+            default=>'Ich finde dazu eine mögliche Stelle in '.$where.', aber sie beantwortet deine Frage nicht eindeutig. Welche konkrete Handlung soll ich prüfen?'
+        };
+        return $guidance."\n\n".'„'.$excerpt.'“';
     }
     foreach($training as $t){
         $excerpt=pdvPartnerExcerpt((string)($t['text']??''),$search);
@@ -660,30 +741,33 @@ function pdvAsk(array $u): never {
     $persona=($b['persona']??'')==='leonie'?'leonie':'guenther';
     $context=[];if(is_array($b['context']??null))foreach(array_slice($b['context'],-3) as $item){if(is_string($item)&&mb_check_encoding($item,'UTF-8'))$context[]=mb_substr($item,0,800);}
     $search=pdvPartnerSearchQuestion($q,$context);
-    $training=[];$related=[];$sources=[];$target='';
+    $order=false;$training=[];$related=[];$sources=[];$target='';
     $greeting=pdvPartnerSmallTalk($q,$persona);
     if($greeting===null){
-        require_once __DIR__.'/ExamLearning.php';try{$training=examLearningPartner($search);}catch(\Throwable $e){error_log('IDV partner learning unavailable');}
         // An explicit PDV citation must not pick an identically numbered section of another document.
         $specific=preg_match('/(?:§|Art\.|Artikel|Paragraf(?:en)?|Paragraph(?:en)?)\s*\d/iu',$q)===1;
-        $onlyPdv=preg_match('/\b(?:pdv|polizeidienstvorschrift)\b/iu',$q)===1 &&
-            !preg_match('/\b(?:gesetz\w*|stgb|stvo|stpo|waffg|polg)\b/iu',$q);
-        $scope=$onlyPdv?array_values(array_filter($docs,fn($doc)=>$doc['url']==='/pdv.html')):$docs;
+        $scope=pdvPartnerDocuments($docs,$q);
+        $order=!$specific && pdvOrderQuestion($search) && !preg_match('/\b(?:strafe|dienstvergehen|sanktion\w*|disziplinar\w*)\b/iu',$q);
         $target=pdvSearchTarget($q);
-        if($target==='' && $search!==$q && $context){
+        if(pdvPartnerScopeOnly($q))$target=pdvSearchTarget($search);
+        elseif($target==='' && $search!==$q && $context){
             $last=$context[count($context)-1];
             if(pdvSearchTarget($last)!=='')$target=pdvSearchTarget('Durchsuchung '.$q)?:pdvSearchTarget($last);
         }
-        if(preg_match('/\b(?:stpo|strafprozessordnung)\b/iu',$q))$scope=array_filter($scope,fn($doc)=>preg_match('/stpo|strafprozessordnung/iu',$doc['title']));
-        if(preg_match('/\bHGBOS\b/iu',$q))$scope=array_filter($scope,fn($doc)=>preg_match('/HGBOS|Behörden und Organisationen mit Sicherheitsaufgaben/iu',$doc['title']));
-        if(in_array($target,['person','vehicle'],true)){
+        if($order){
+            $sources=pdvOrderEvidence($scope);
+            $training=[];
+        }elseif(in_array($target,['person','vehicle'],true)){
             $sources=pdvSearchClauses($scope,$target);
             $training=[];
-        }else{
+        }elseif($search!==''){
             $sources=$scope?pdvEvidence($specific?$q:$search,$scope):[];
         }
         if($specific)$sources=array_values(array_filter($sources,fn($hit)=>pdvPartnerExplicitSection($hit['section'],$q)));
-        if($specific||$onlyPdv)$training=[];
+        if(!$specific && !$order && $search!=='' && !in_array($target,['person','vehicle'],true) && pdvPartnerScope($q)===''){
+            require_once __DIR__.'/ExamLearning.php';
+            try{$training=examLearningPartner($search);}catch(\Throwable $e){error_log('IDV partner learning unavailable');}
+        }
         $related=pdvRelatedSources($sources);
         $urls=array_column($scope,'url','title');
         foreach($related as &$hit)$hit['url']=$urls[$hit['document']]??'';
@@ -695,7 +779,14 @@ function pdvAsk(array $u): never {
         respond(200,['version'=>$v['version'],'sources'=>count($docs),'freshness'=>$freshness,'evidence'=>$evidence,'social'=>$greeting!==null,'greeting'=>$greeting]);
     }
     $parts=[];
-    if(in_array($target,['person','vehicle'],true)){
+    if($order){
+        $parts=pdvOrderConversation($sources);
+        $reply=$parts?implode("\n\n",array_column($parts,'text')):'Zur Pflicht, diese Weisung zu befolgen, finde ich in den ausgewählten Quellen keine eindeutige Stelle. Von wem kam sie und worum ging es genau?';
+        $used=['related'=>array_column($parts,'related'),'training'=>[]];
+    }elseif($search===''){
+        $reply='Auf welchen Fall beziehst du dich? Sag mir kurz, was passiert ist, dann kann ich die passende Vorschrift suchen.';
+        $used=['training'=>[],'related'=>[]];
+    }elseif(in_array($target,['person','vehicle'],true)){
         $parts=pdvSearchConversation($target,$q,$sources,$persona);
         $reply=$parts?implode("\n\n",array_column($parts,'text')):'Für diese Durchsuchung finde ich in den ausgewählten Vorschriften keine eindeutige Grundlage. Was genau wurde durchsucht und aus welchem Anlass?';
         $used=['related'=>array_column($parts,'related'),'training'=>[]];

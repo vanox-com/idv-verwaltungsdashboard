@@ -44,3 +44,25 @@ verifyPart(count($parts)===2 && str_contains($parts[0]['text'],'Checkpoint') && 
 verifyPart(IDV\pdvSearchClauses([$docs[0]],'person')===[]);
 verifyPart(IDV\pdvSearchClauses($docs,'vehicle')[0]['section']==='§ 17 Abs. 2');
 verifyPart(str_starts_with(IDV\pdvPartnerExcerpt($docs[0]['text'],'Durchsuchung'),'Bei Personen'));
+
+$first='Welche PDV-Regelungen gelten bei Missachtung einer Weisung?';
+$next='und in bezug auf gesetze?';
+$docs=[
+ ['title'=>'PDV · Version 2','url'=>'/pdv.html','text'=>"§ 12 Ausnahmen\nAusnahmen gelten bei Gefahr im Verzug sowie bei Weisungen der Justiz oder des Leitungsdienstes.\n§14 Verhalten im Dienst\nDen Anordnungen von Vorgesetzten bzw. ranghöheren Beamten gemäß der polizeilichen Hierarchie sowie dem Dienstgruppenleiter ist Folge zu leisten, sofern diese nicht gegen geltendes Recht verstoßen."],
+ ['title'=>'StGB','url'=>'stgb','text'=>"§ 30a\nSind mehrere Strafgesetze verletzt, gilt die schwerste Strafe."],
+ ['title'=>'HGBOS','url'=>'hgbos','text'=>"§ 15 Handeln auf Anordnung\nEine Anordnung darf nicht befolgt werden, wenn dadurch eine Straftat begangen würde.\nBedenken gegen die Rechtmäßigkeit der Anordnung hat der Vollzugsbeamte dem\nAnordnenden gegenüber vorzubringen, soweit das nach den Umständen möglich ist."]
+];
+verifyPart(IDV\pdvPartnerSearchQuestion($next,[$first])===$first);
+verifyPart(IDV\pdvPartnerSearchQuestion('Und was sagt die PDV?',[$first,$next])===$first);
+verifyPart(IDV\pdvPartnerSearchQuestion($next,[])==='');
+verifyPart(IDV\pdvOrderQuestion($first) && !IDV\pdvOrderQuestion('Weisung bei Bewährung missachtet'));
+$pdv=IDV\pdvOrderEvidence(IDV\pdvPartnerDocuments($docs,$first));
+verifyPart(array_column($pdv,'section')===['§ 14']);
+$law=IDV\pdvOrderEvidence(IDV\pdvPartnerDocuments($docs,$next));
+verifyPart(array_column($law,'section')===['§ 15','§ 15']);
+$parts=IDV\pdvOrderConversation($law);
+verifyPart(str_contains($parts[0]['text'],'Straftat') && str_contains($parts[1]['text'],'Zweifel'));
+foreach($parts as $part)verifyPart(str_contains($docs[2]['text'],$part['related']['quote']));
+verifyPart(count(IDV\pdvPartnerModelEvidence($law,[],$docs,$first))===2);
+$docs[0]['text']=str_replace('nicht gegen','gegen',$docs[0]['text']);
+verifyPart(IDV\pdvOrderEvidence([$docs[0]])===[]);
