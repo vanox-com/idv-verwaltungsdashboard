@@ -519,7 +519,7 @@ function roomLogGroups(rows){
    const key=id?'room-'+id:'event-'+String(x.id??groups.size);
    let g=groups.get(key);
    if(!g){g={key,id,events:[],code:'',trainer:'',person:'',topic:'',started:'',ended:false,joined:false,noJoin:false};groups.set(key,g);}
-   const type=start?'start':other&&/^beendet;/.test(raw.slice(other[0].length))?'end':other&&/^Einladungsplatz belegt;/.test(raw.slice(other[0].length))?'join':'other';
+   const type=start?'start':other&&raw.slice(other[0].length)==='Live-Unterricht gestartet'?'live':other&&/^beendet;/.test(raw.slice(other[0].length))?'end':other&&/^Einladungsplatz belegt;/.test(raw.slice(other[0].length))?'join':'other';
    const payload=start?raw.slice(start[0].length):other?raw.slice(other[0].length):raw;
    const snapshot=payload.match(/Teilnehmer:\s*(.*?);\s*Thema:\s*(.+)$/);
    if(snapshot){
@@ -528,27 +528,39 @@ function roomLogGroups(rows){
    }
    if(type==='start'){g.code=start[1];g.trainer=x.benutzer||'';g.started=x.zeit||'';}
    if(type==='end'){g.ended=true;if(!g.trainer)g.trainer=x.benutzer||'';if(/; Einladungsplatz belegt$/.test(raw))g.joined=true;if(/; Kein Beitritt erfasst$/.test(raw))g.noJoin=true;}
+   if(type==='live'){g.live=x.zeit;g.joined=true;}
+   if(type==='end'){
+     g.finish=x.zeit;
+     const duration=payload.match(/^beendet; Dauer (\d+) s \(((?:PM|PK)\.\d+|WB)\); /);
+     if(duration){g.seconds=Number(duration[1]);g.code=duration[2];}
+   }
    if(type==='join')g.joined=true;
    g.events.push({...x,type});
  }
  return [...groups.values()];
 }
+function roomDurationChip(g){
+ if(g.seconds==null)return g.ended?'<small>Keine Zeitmessung</small>':'';
+ const duration=Math.floor(g.seconds/60)+' min '+String(g.seconds%60).padStart(2,'0')+' s';
+ const range=(g.live?fmtTimestamp(g.live)+' – ':'Ende ')+fmtTimestamp(g.finish);
+ return '<span class="pill good" title="'+esc(range)+'">Dauer · '+duration+'</span>';
+}
 function classroomLog(){
  const groups=roomLogGroups(data.raumProtokoll||[]);
- const labels={start:'Unterricht gestartet',join:'Einladungsplatz belegt',end:'Unterricht beendet',other:'Weiterer Vorgang'};
+ const labels={start:'Raum erstellt',live:'Live-Unterricht gestartet',join:'Einladungsplatz belegt',end:'Unterricht beendet',other:'Weiterer Vorgang'};
  return '<section class="card" id="roomLog"><div class="roomlog-head"><div><h2>Unterrichtsraum-Protokoll</h2><p class="muted">Nach Unterrichtsräumen gruppiert · letzte 500 dokumentierte Vorgänge · Zeiten in deutscher Ortszeit</p></div><span class="pill">'+groups.length+' Räume / Gruppen · '+(data.raumProtokoll||[]).length+' Vorgänge</span></div>'+
  '<div class="roomlog-filters"><label>Suche nach Teilnehmer, Ausbilder, Thema, Modul oder Raum-ID<input id="roomLogSearch" type="search" placeholder="Protokoll durchsuchen …" value="'+esc(roomLogSearch)+'"></label><label>Vorgangsstatus<select id="roomLogStatus">'+[['all','Alle Vorgänge'],['ended','Beendet'],['joined','Beitritt erfasst'],['nojoin','Beendet ohne Beitritt'],['open','Kein Ende protokolliert']].map(([value,label])=>'<option value="'+value+'"'+(roomLogStatus===value?' selected':'')+'>'+label+'</option>').join('')+'</select></label></div>'+
- '<p class="muted" style="font-size:12px">Ein belegter Einladungsplatz bestätigt nicht die Identität des Teilnehmers. Ein fehlender Endeintrag bedeutet nicht, dass der Raum noch aktiv ist. Ältere Ereignisse können außerhalb des Anzeigelimits liegen.</p>'+
+ '<p class="muted" style="font-size:12px">Die Dauer zählt ab Beitritt und Präsentationsstart bis zum Schließen. Ein belegter Einladungsplatz bestätigt nicht die Identität des Teilnehmers. Ein fehlender Endeintrag bedeutet nicht, dass der Raum noch aktiv ist. Ältere Ereignisse können außerhalb des Anzeigelimits liegen.</p>'+
  '<p id="roomLogCount" class="muted" aria-live="polite"></p><div class="roomlog-list">'+groups.map(g=>{
-   const state=g.ended?'Beendet':g.joined?'Beitritt erfasst':g.started?'Erstellt':'Vorgang erfasst';
+   const state=g.ended?'Beendet':g.live?'Live-Start erfasst':g.joined?'Beitritt erfasst':g.started?'Erstellt':'Vorgang erfasst';
    const participant=g.person||'Nicht erfasst';
    const join=g.joined?'Einladungsplatz belegt':g.noJoin?'Kein Beitritt erfasst':'Kein Beitritt dokumentiert';
    const search=[g.id,g.code,g.topic,g.trainer,g.person,...g.events.map(e=>e.aktion+' '+e.benutzer)].join(' ').toLocaleLowerCase('de-DE');
    return '<details class="roomlog-entry" data-roomlog-key="'+esc(g.key)+'" data-roomlog-search="'+esc(search)+'" data-ended="'+Number(g.ended)+'" data-joined="'+Number(g.joined)+'" data-nojoin="'+Number(g.noJoin&&!g.joined)+'"'+(roomLogOpen.has(g.key)?' open':'')+'><summary>'+
      '<span class="roomlog-cell"><small>'+esc(g.code?lessonCodeLabel(g.code):'Modul nicht erfasst')+(g.id?' · Raum #'+esc(g.id):'')+'</small><b>'+esc(g.topic||'Thema nicht erfasst')+'</b></span>'+
      '<span class="roomlog-cell"><small>Teilnehmerzuordnung</small><b>'+esc(participant)+'</b><small>'+esc(join)+'</small></span>'+
-     '<span class="roomlog-cell"><small>Ausbilder</small><b>'+esc(g.trainer||'Nicht erfasst')+'</b><small>'+esc(g.started?'Start: '+fmtTimestamp(g.started):'Letzter Vorgang: '+fmtTimestamp(g.events[0]?.zeit))+'</small></span>'+
-     '<span class="roomlog-side"><span class="pill '+(g.ended?'':g.joined?'good':'warn')+'">'+esc(state)+'</span><small>'+g.events.length+' Vorgänge <span class="roomlog-arrow" aria-hidden="true">›</span></small></span></summary>'+
+     '<span class="roomlog-cell"><small>Ausbilder</small><b>'+esc(g.trainer||'Nicht erfasst')+'</b><small>'+esc(g.live?'Live ab '+fmtTimestamp(g.live):g.started?'Erstellt: '+fmtTimestamp(g.started):'Letzter Vorgang: '+fmtTimestamp(g.events[0]?.zeit))+'</small></span>'+
+     '<span class="roomlog-side"><span class="pill '+(g.ended?'':g.joined?'good':'warn')+'">'+esc(state)+'</span>'+roomDurationChip(g)+'<small>'+g.events.length+' Vorgänge <span class="roomlog-arrow" aria-hidden="true">›</span></small></span></summary>'+
      '<div class="roomlog-events">'+[...g.events].reverse().map(e=>'<div class="roomlog-event"><time>'+esc(fmtTimestamp(e.zeit))+'</time><div><b>'+esc(labels[e.type])+'</b> <small>· '+esc(e.benutzer||'Unbekannt')+'</small><p class="muted">'+esc(e.aktion)+'</p></div></div>').join('')+'</div></details>';
  }).join('')+'</div><p id="roomLogEmpty" class="muted" hidden>Keine passenden protokollierten Vorgänge.</p></section>';
 }

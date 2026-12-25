@@ -70,6 +70,18 @@ function unterrichtZuordnung(array $room): string {
 function unterrichtLog(?int $uid,string $message,string $art='edit'): void {
     sql('INSERT INTO log(user_id,aktion,art) VALUES(?,?,?)',[$uid,$message,$art]);
 }
+// Aufruf nur unter der Zeilensperre des Raums, beim ersten Beitritt oder ersten Angebot.
+function unterrichtLiveStart(array $room): string {
+    return 'Unterrichtssitzung '.(int)$room['id'].' · Live-Unterricht gestartet';
+}
+function unterrichtDauerPrefix(array $room): string {
+    if($room['teilnehmer_hash']===null || empty($room['angebot']))return '';
+    $row=sql('SELECT TIMESTAMPDIFF(SECOND,zeit,UTC_TIMESTAMP(6)) AS dauer
+              FROM log WHERE aktion=? AND UTC_TIMESTAMP(6)<=? ORDER BY id DESC LIMIT 1',
+              [unterrichtLiveStart($room),$room['ablauf']])[0]??null;
+    if(!$row || $row['dauer']===null || $row['dauer']<0 || $row['dauer']>7200)return '';
+    return 'Dauer '.(int)$row['dauer'].' s ('.$room['modul_code'].'); ';
+}
 function unterrichtGastRaum(array $input, bool $join=false): array {
     $hash=unterrichtToken($input);
     $client=unterrichtClient($input);
@@ -86,6 +98,7 @@ function unterrichtGastRaum(array $input, bool $join=false): array {
                 sql('UPDATE ausbildung_unterricht SET teilnehmer_hash=?,aktualisiert=UTC_TIMESTAMP(6) WHERE id=?',[$client,$room['id']]);
                 $room['teilnehmer_hash']=$client;
                 unterrichtLog(null,'Unterrichtssitzung '.(int)$room['id'].' · Einladungsplatz belegt; '.unterrichtZuordnung($room).' (Identität nicht verifiziert)');
+                if(!empty($room['angebot']))unterrichtLog((int)$room['ausbilder_user_id'],unterrichtLiveStart($room));
             }
             $pdo->commit();
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
@@ -188,7 +201,7 @@ function dispatchUnterrichtTrainer(array $u,string $method,string $uri): bool {
             if((int)$room['beendet']===0){
                 sql('UPDATE ausbildung_unterricht SET beendet=1,angebot=NULL,antwort=NULL,
                      aktualisiert=UTC_TIMESTAMP(6) WHERE id=? AND ausbilder_user_id=?',[$id,(int)$u['id']]);
-                unterrichtLog((int)$u['id'],'Unterrichtssitzung '.$id.' beendet; '.unterrichtZuordnung($room).'; '.($room['teilnehmer_hash']!==null?'Einladungsplatz belegt':'Kein Beitritt erfasst'));
+                unterrichtLog((int)$u['id'],'Unterrichtssitzung '.$id.' beendet; '.unterrichtDauerPrefix($room).unterrichtZuordnung($room).'; '.($room['teilnehmer_hash']!==null?'Einladungsplatz belegt':'Kein Beitritt erfasst'));
             }
             $pdo->commit();
         }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
@@ -207,10 +220,19 @@ function dispatchUnterrichtTrainer(array $u,string $method,string $uri): bool {
             'antwort'=>$room['antwort']]);
     if($action==='angebot'&&$method==='POST'){
         $input=body();$sdp=unterrichtSdp($input['sdp']??null,'offer');
-        sql('UPDATE ausbildung_unterricht SET angebot=?,antwort=NULL,
-             aktualisiert=UTC_TIMESTAMP(6)
-             WHERE id=? AND ausbilder_user_id=? AND beendet=0 AND ablauf>UTC_TIMESTAMP()',
-             [$sdp,$id,(int)$u['id']]);
+        $pdo=db();$pdo->beginTransaction();
+        try{
+            $locked=sql('SELECT * FROM ausbildung_unterricht WHERE id=? AND ausbilder_user_id=? FOR UPDATE',[$id,(int)$u['id']])[0]??null;
+            if(!$locked || (int)$locked['beendet'] || strtotime($locked['ablauf'].' UTC')<=time()){
+                $pdo->rollBack();
+                fail(410,'Die Unterrichtssitzung ist beendet oder abgelaufen');
+            }
+            sql('UPDATE ausbildung_unterricht SET angebot=?,antwort=NULL,
+                 aktualisiert=UTC_TIMESTAMP(6) WHERE id=? AND ausbilder_user_id=?',[$sdp,$id,(int)$u['id']]);
+            if(empty($locked['angebot']) && $locked['teilnehmer_hash']!==null)
+                unterrichtLog((int)$u['id'],unterrichtLiveStart($locked));
+            $pdo->commit();
+        }catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         respond(200,['ok'=>true]);
     }
     fail(405,'Methode nicht erlaubt');

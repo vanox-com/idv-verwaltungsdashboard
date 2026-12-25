@@ -457,14 +457,15 @@ function pdvAsk(array $u): never {
     $context=[];if(is_array($b['context']??null))foreach(array_slice($b['context'],-3) as $item){if(is_string($item)&&mb_check_encoding($item,'UTF-8'))$context[]=mb_substr($item,0,800);}
     $search=pdvPartnerSearchQuestion($q,$context);
     $training=[];$related=[];$sources=[];
-    if(pdvPartnerSmallTalk($q,$persona)===null){
+    $greeting=pdvPartnerSmallTalk($q,$persona);
+    if($greeting===null){
         require_once __DIR__.'/ExamLearning.php';try{$training=examLearningPartner($search);}catch(\Throwable $e){error_log('IDV partner learning unavailable');}
         $sources=$docs?pdvEvidence($search,$docs):[];$related=pdvPartnerRankRelated(pdvRelatedSources($sources),$search);
     }
     if(($b['mode']??'')==='local-model'){
         $evidence=pdvPartnerModelEvidence($sources,$training,$docs,$search);
-        // No canned answer is returned in model mode. The local model composes it.
-        respond(200,['version'=>$v['version'],'sources'=>count($docs),'freshness'=>$freshness,'evidence'=>$evidence]);
+        // Nur serverseitig erkannte kurze Grüße dürfen ohne Sachbelege erscheinen.
+        respond(200,['version'=>$v['version'],'sources'=>count($docs),'freshness'=>$freshness,'evidence'=>$evidence,'social'=>$greeting!==null,'greeting'=>$greeting]);
     }
     $reply=pdvPartnerReply($q,$persona,$related,$training,$search);
     $result=['points'=>[],'reply'=>$reply,'hint'=>$reply,'version'=>$v['version'],'sources'=>count($docs),'freshness'=>$freshness,'provider'=>'Lokal','model'=>'Regelwerk & Wissensspeicher','training'=>$training,'related'=>$related];

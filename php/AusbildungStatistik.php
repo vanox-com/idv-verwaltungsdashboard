@@ -109,6 +109,35 @@ function ausbildungStatistikAusbilder(array $accounts,array $events,\DateTimeImm
     usort($result,static fn($a,$b)=>$b['gesamt']<=>$a['gesamt']?:strnatcasecmp($a['name'],$b['name']));
     return $result;
 }
+// Der Abschlusszeitpunkt bestimmt den Berichtszeitraum. Jede Sitzung zählt einmal.
+function ausbildungStatistikDauer(array $rows,array $titles): array {
+    $groups=[];$seen=[];$total=0;$count=0;$missing=0;
+    foreach($rows as $row){
+        $text=(string)$row['aktion'];
+        if(!preg_match('/^Unterrichtssitzung (\d+) beendet; /u',$text,$id) || isset($seen[$id[1]]))continue;
+        if(preg_match('/; Teilnehmer: (.*?); Thema:/u',$text,$person) && statistikTestName($person[1]))continue;
+        $seen[$id[1]]=true;
+        if(!preg_match('/^Unterrichtssitzung \d+ beendet; Dauer (\d+) s \(((?:PM|PK)\.\d+|WB)\); /u',$text,$m) || (int)$m[1]>7200){
+            $missing++;continue;
+        }
+        $seconds=(int)$m[1];$code=$m[2];
+        $name=$titles[$code]??$code;
+        if($code==='WB'){
+            $name='Weiterbildung';
+            if(preg_match('/; Thema: (.+); Einladungsplatz belegt$/us',$text,$topic))$name=trim($topic[1]);
+        }
+        $key=$code.'|'.$name;
+        $groups[$key]??=['code'=>$code,'titel'=>$name,'anzahl'=>0,'summe'=>0,'min'=>$seconds,'max'=>$seconds];
+        $g=&$groups[$key];$g['anzahl']++;$g['summe']+=$seconds;
+        $g['min']=min($g['min'],$seconds);$g['max']=max($g['max'],$seconds);unset($g);
+        $count++;$total+=$seconds;
+    }
+    foreach($groups as &$g)$g['schnitt']=(int)round($g['summe']/$g['anzahl']);
+    unset($g);
+    usort($groups,static fn($a,$b)=>$b['schnitt']<=>$a['schnitt'] ?: strnatcmp($a['code'],$b['code']));
+    return ['anzahl'=>$count,'summe'=>$total,'schnitt'=>$count?(int)round($total/$count):null,
+            'ohneDauer'=>$missing,'module'=>$groups];
+}
 function ausbildungStatistikEndpoint(array $u,string $method): never {
     // Level 2 means actual training leadership, including individual leadership grants.
     if(!ausbildungVerwaltungsleitung($u))fail(403,'Ausbildungsstatistiken nur für Ausbildungsleitung, Leitungsdienst und Administratoren.');
@@ -134,6 +163,11 @@ function ausbildungStatistikEndpoint(array $u,string $method): never {
         SELECT user_id,zeit,'unterricht',SUBSTRING_INDEX(SUBSTRING_INDEX(aktion,' gestartet; Sitzungs-ID ',1),'Unterricht für ',-1)
         FROM log WHERE zeit>=? AND zeit<? AND aktion LIKE 'Unterricht für % gestartet; Sitzungs-ID %'
         AND (LOCATE('Teilnehmer: ',aktion)=0 OR LOWER(SUBSTRING_INDEX(SUBSTRING_INDEX(aktion,'Teilnehmer: ',-1),'; Thema:',1)) NOT LIKE '%test%')",[$start,$end,$start,$end,$start,$end]);
+    $durationRows=sql("SELECT l.aktion FROM log l
+        LEFT JOIN users u ON u.id=l.user_id LEFT JOIN ausbildung_ausbilder a ON a.user_id=l.user_id
+        WHERE l.zeit>=? AND l.zeit<? AND l.aktion LIKE 'Unterrichtssitzung % beendet; %'
+        AND LOWER(COALESCE(u.anzeigename,'')) NOT LIKE '%test%' AND LOWER(COALESCE(a.name,'')) NOT LIKE '%test%'",[$start,$end]);
+    $duration=ausbildungStatistikDauer($durationRows,array_column(sql('SELECT code,titel FROM ausbildung_module'),'titel','code'));
     $examActivityAvailable=false;
     $exam=null;$statuses=[];$examError=null;
     try{
@@ -155,5 +189,5 @@ function ausbildungStatistikEndpoint(array $u,string $method): never {
         }else $examError='Prüfungszentrum noch nicht eingerichtet.';
     }catch(\Throwable $e){error_log('IDV Ausbildungsstatistik Prüfungen: '.$e->getMessage());$examError='Prüfungszahlen momentan nicht verfügbar.';}
     $activity=ausbildungStatistikAusbilder($accounts,$events,$from,$today,$days);
-    respond(200,['pruefungsaktivitaetBereit'=>$examActivityAvailable,'stand'=>gmdate('c'),'tage'=>$days,'von'=>$from->format('Y-m-d'),'bis'=>$today->format('Y-m-d'),'aktuell'=>$current,'ausbilder'=>$trainer,'aktivitaet'=>$activity,'pruefungen'=>$exam,'pruefungsstatus'=>$statuses,'pruefungsfehler'=>$examError]);
+    respond(200,['unterrichtsdauer'=>$duration,'pruefungsaktivitaetBereit'=>$examActivityAvailable,'stand'=>gmdate('c'),'tage'=>$days,'von'=>$from->format('Y-m-d'),'bis'=>$today->format('Y-m-d'),'aktuell'=>$current,'ausbilder'=>$trainer,'aktivitaet'=>$activity,'pruefungen'=>$exam,'pruefungsstatus'=>$statuses,'pruefungsfehler'=>$examError]);
 }

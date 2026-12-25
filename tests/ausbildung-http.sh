@@ -365,11 +365,17 @@ answered="$(curl -sS -H 'Content-Type: application/json' -X POST \
 [[ "$answered" == *'"ok":true'* ]] || { echo "Guest answer: $answered";exit 1; }
 teacherState="$(req "$temp/lead" GET "/api/ausbildung/unterricht/$roomId/status")"
 [[ "$teacherState" == *'"teilnehmerAngemeldet":true'* && "$teacherState" == *'v=0'* ]] || { echo "Teacher did not receive answer: $teacherState";exit 1; }
+# Restarting the presentation must not reset the start or duplicate the measurement.
+req "$temp/lead" POST "/api/ausbildung/unterricht/$roomId/angebot" "$offer" >/dev/null
+mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "UPDATE log SET zeit=UTC_TIMESTAMP() - INTERVAL 20 MINUTE WHERE aktion='Unterrichtssitzung $roomId · Live-Unterricht gestartet'"
 closed="$(req "$temp/lead" POST "/api/ausbildung/unterricht/$roomId/beenden" '{}')"
 [[ "$closed" == *'"ok":true'* ]] || { echo "Close lesson: $closed";exit 1; }
 code="$(curl -sS -o "$temp/closed" -w '%{http_code}' -H 'Content-Type: application/json' -X POST \
   --data "{\"token\":\"$token\",\"client\":\"$client\"}" "$base/api/unterricht/status")"
 [[ "$code" == 410 ]] || { echo "Revoked lesson still accessible: $code";exit 1; }
+
+[[ "$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "SELECT COUNT(*) FROM log WHERE aktion='Unterrichtssitzung $roomId · Live-Unterricht gestartet'")" == 1 ]]
+[[ "$(mysql -N -B -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "SELECT COUNT(*) FROM log WHERE aktion LIKE 'Unterrichtssitzung $roomId beendet; Dauer 12__ s (PM.1); %'")" == 1 ]]
 
 # Prüfen: Namensänderungen im zentralen Personalstamm behalten den Ausbildungsstand.
 mysql -h127.0.0.1 -uroot -ptraining-ci-password idv_train_ci -e "

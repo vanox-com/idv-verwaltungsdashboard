@@ -16,11 +16,11 @@ assert.equal(ai.parse(JSON.stringify({status:'social',answer:'Hey, wie läuft di
 assert.throws(()=>ai.parse(JSON.stringify({...valid,status:'social'}),evidence),/widersprüchlich/);
 assert.equal(ai.parse(JSON.stringify({status:'grounded',answer:'Lernhinweis beachten.',citations:[{id:'T1',quote:evidence[1].text}]}),evidence).training.length,1);
 assert.equal(ai.verifiedQuote('Test (a) $100 [12].\nBeleg.','Test (a) $100 [12]. Beleg.'),'Test (a) $100 [12].\nBeleg.');
-assert.equal(ai.modelName('qwen3:cloud'),'qwen3:8b');
+assert.equal(ai.modelName('qwen3:cloud'),'gpt-oss:20b');
 const sent=[];
 sandbox.fetch=async (url,options)=>{
  sent.push({url,options});
- if(url.endsWith('/api/tags'))return {ok:true,json:async()=>({models:[{name:'qwen3:8b',size:5200000000},{name:'qwen3:14b',size:1,remote_model:'cloud'}]})};
+ if(url.endsWith('/api/tags'))return {ok:true,json:async()=>({models:[{name:'gpt-oss:20b',size:14000000000},{name:'qwen3:8b',size:5200000000},{name:'qwen3:14b',size:1,remote_model:'cloud'}]})};
  return {ok:true,json:async()=>({done:true,done_reason:'stop',message:{content:JSON.stringify(valid)}})};
 };
 (async()=>{
@@ -36,5 +36,14 @@ sandbox.fetch=async (url,options)=>{
  assert.equal(payload.tools,undefined);assert.equal(payload.messages[0].role,'system');
  assert.match(payload.messages[0].content,/nie echtes Recht/);
  const input=JSON.parse(payload.messages[1].content);assert.equal(input.rpQuellen[0].text,evidence[0].text);assert.equal(input.gespraech[0].content,'Dienstwaffe');
+ const ask=()=>ai.answer({question:'Was gilt?',result:{evidence}});
+ assert.equal((await ask()).reply,valid.answer);
+ const local=JSON.parse(sent.at(-1).options.body);
+ assert.equal(local.model,'gpt-oss:20b');assert.equal(local.think,'low');
+ assert.equal((await ai.answer({question:'Wo?',result:{evidence:[]}})).status,'uncertain');
+ assert.ok(sent.at(-1).url.endsWith('/api/tags'));
+ valid.answer='Das ergibt sich aus § 927.';assert.equal((await ask()).status,'uncertain');
+ valid.status='social';valid.citations=[];assert.equal((await ask()).status,'uncertain');
+ assert.ok(sent.every(x=>x.url.startsWith('http://127.0.0.1:11434/api/')));
  console.log('PASS: local-only model, evidence verification, cloud model rejection and contextual answer.');
 })().catch(err=>{console.error(err);process.exitCode=1});

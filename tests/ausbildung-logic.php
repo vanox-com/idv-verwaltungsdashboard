@@ -140,3 +140,14 @@ checkAus(IDV\ausbildungUnterrichtsCodes(false,['kompetenzen'=>'[]'],$active)===[
 checkAus(IDV\ausbildungUnterrichtsCodes(false,['kompetenzen'=>'{"PM.1":true}'],$active)===[],'malformed competencies fail closed');
 checkAus(IDV\ausbildungUnterrichtsCodes(false,['kompetenzen'=>'["PM.1","PM.1","PK.2"]'],$active)===['PM.1'],'only assigned active modules, no duplicates');
 checkAus(IDV\ausbildungUnterrichtsCodes(false,['kompetenzen'=>'["PK.1","WB"]'],$active)===['PK.1','WB'],'regular trainer PK and WB permissions');
+
+require_once dirname(__DIR__).'/php/AusbildungStatistik.php';
+$lesson=static fn($id,$code,$s,$name='Muster')=>['aktion'=>"Unterrichtssitzung $id beendet; Dauer $s s ($code); Teilnehmer: DN 4 · $name; Thema: Verkehr; Einladungsplatz belegt"];
+$durations=IDV\ausbildungStatistikDauer([
+    $lesson(1,'PM.1',600),$lesson(2,'PM.1',1200),$lesson(3,'PK.1',3600),
+    $lesson(3,'PK.1',3600),$lesson(4,'PM.1',5,'Testperson'),
+    ['aktion'=>'Unterrichtssitzung 5 beendet; Kein Beitritt erfasst']
+],['PM.1'=>'Funk','PK.1'=>'Leitung']);
+checkAus($durations['anzahl']===3 && $durations['schnitt']===1800 && $durations['ohneDauer']===1,'weighted mean, missing measurements and duplicates');
+checkAus($durations['module'][1]['schnitt']===900 && $durations['module'][1]['min']===600 && $durations['module'][1]['max']===1200,'module duration');
+checkAus(IDV\ausbildungStatistikDauer([],[])['schnitt']===null,'no fictitious zero average');
