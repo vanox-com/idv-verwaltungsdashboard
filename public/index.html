@@ -1931,6 +1931,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 </style>
 <link rel="stylesheet" href="/assets/form-text.css?v=1">
 <link rel="stylesheet" href="/assets/forms-admin.css?v=3">
+<link rel="stylesheet" href="/assets/duty-stats.css?v=1">
 <link rel="stylesheet" href="/assets/duty-times.css?v=3">
 <link rel="stylesheet" href="/assets/abm-hinweise.css?v=1">
 <link rel="stylesheet" href="/assets/panel-motion.css?v=6">
@@ -2081,7 +2082,7 @@ html[data-portal-mode="hell"] [data-right-group]{--rights-accent:var(--txt)}
 </div>
 <dialog id="personalDialog" aria-label="Personalakte"></dialog><dialog id="sfDialog" aria-label="Sonderfunktionen bearbeiten"></dialog><dialog id="porDialog" aria-label="POR-Freigabe"></dialog>
 
-<script src="/assets/panel-navigation.js?v=20261218-3"></script>
+<script src="/assets/panel-navigation.js?v=20261229-1"></script>
 <script src="/assets/panel-motion.js?v=6"></script>
 <script src="/assets/panel-focus.js?v=2"></script>
 <script src="/assets/panel-modern.js?v=10"></script>
@@ -6164,10 +6165,33 @@ function statErweitert(data){
    (topRanks.length?topRanks.map(r=>'<div class="dashboard-group"><div class="dashboard-group-head"><span>'+esc(r.rang)+'</span><strong>'+Number(r.anzahl)+'</strong></div><div class="dashboard-progress"><i style="width:'+Math.round(Number(r.anzahl)/widthMax*100)+'%"></i></div></div>').join(''):'<p class="mut">Keine Dienstgrade vorhanden.</p>')+'</section>'+
   '<p class="stat-pyramid-footnote">Beförderungsdauer = Zeitraum zwischen dokumentiertem Eintritt und erster eindeutig zuordenbarer Beförderung aus dem jeweiligen Anwärterdienstgrad. Kein vollständiger Nachweis der Ausbildungsdauer. Nur übereinstimmende Personalzuordnungen und gültige Datumswerte werden berücksichtigt.</p>';
 }
-async function ladeStatistik(){
- const el=$('#inhalt');el.innerHTML='<h1>Personalstatistiken</h1><p>Lade Auswertungen …</p>';
+function ladeStatistik(view='personal'){
+ const host=$('#inhalt'),content=document.createElement('div');
+ host.replaceChildren();
+ if(!can('statistik'))return;
+ if(can('dienstzeiten')){
+  const nav=document.createElement('nav');
+  nav.className='ds-tabs';nav.setAttribute('aria-label','Statistiken');
+  for(const [key,title] of [['personal','Personal'],['dienst','Dienstzeiten']]){
+   const b=document.createElement('button');b.type='button';b.textContent=title;
+   b.setAttribute('aria-pressed',String(key===view));
+   b.onclick=()=>{if(key!==view)ladeStatistik(key)};
+   nav.append(b);
+  }
+  host.append(nav);
+ }
+ host.append(content);
+ if(view==='dienst'&&can('dienstzeiten')){
+  if(!window.IDVDutyStats){content.textContent='Dienstzeitstatistik konnte nicht geladen werden.';return;}
+  return window.IDVDutyStats.open(content,()=>content.isConnected&&tab==='statistik'&&can('dienstzeiten')&&can('statistik'));
+ }
+ void ladePersonalStatistik(content);
+}
+async function ladePersonalStatistik(el){
+ el.innerHTML='<h1>Personalstatistiken</h1><p>Lade Auswertungen …</p>';
  try{
   const [data,extended]=await Promise.all([api('/personalstatistik'),api('/personalstatistik/erweitert')]),items=data.gruppen||[];
+  if(!el.isConnected)return;
   const total=items.reduce((n,x)=>n+Number(x.anzahl),0);
   const sum=fn=>items.filter(fn).reduce((n,x)=>n+Number(x.anzahl),0);
   const gruppen=[...new Set(items.map(x=>x.gruppe))];
@@ -6925,6 +6949,7 @@ document.addEventListener('click',async e=>{
 <script src="/assets/assessment-center.js?v=16" defer></script>
 <script src="/assets/form-text.js?v=1" defer></script>
 <script src="/assets/surveys.js?v=11" defer></script>
+<script src="/assets/duty-stats.js?v=1" defer></script>
 <script src="/assets/duty-times.js?v=4" defer></script>
 <script src="/assets/activity-control.js?v=2" defer></script>
 <script src="/assets/partner-voice.js?v=4" defer></script>
