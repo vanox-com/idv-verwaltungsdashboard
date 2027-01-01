@@ -3,6 +3,28 @@ declare(strict_types=1);
 namespace IDV;
 
 function dispatchPersonnelHistory(array $u,string $method,string $uri): bool {
+    if($method==='GET'&&$uri==='/api/personal/aktivitaetsstatus'){
+        needRight($u,'pers');
+        require_once __DIR__.'/DutyTimes.php';
+        $r=rights($u);
+        if(!dutyAllowed($u)||max($r['persverlauf']??0,$r['log']??0)<1)fail(403,'Kein Zugriff auf den Statusverlauf.');
+        // Only status transitions, never free-text changes or the editor's identity.
+        $events=sql("SELECT a.personalnummer AS nr,a.zeit,
+            JSON_UNQUOTE(JSON_EXTRACT(a.aenderungen,'$.status.alt')) AS vorher,
+            JSON_UNQUOTE(JSON_EXTRACT(a.aenderungen,'$.status.neu')) AS nachher
+            FROM personal_audit a JOIN personal p ON p.personalnummer=a.personalnummer
+            WHERE p.administrativ_geloescht_am IS NULL AND p.status<>'Gekündigt'
+            AND JSON_EXTRACT(a.aenderungen,'$.status.neu') IS NOT NULL
+            ORDER BY a.personalnummer,a.zeit");
+        $utc=new \DateTimeZone('UTC');
+        $berlin=new \DateTimeZone('Europe/Berlin');
+        foreach($events as &$event){
+            $event['tag']=(new \DateTimeImmutable($event['zeit'],$utc))->setTimezone($berlin)->format('Y-m-d');
+            unset($event['zeit']);
+        }
+        unset($event);
+        respond(200,['events'=>$events]);
+    }
     if($method==='GET'&&preg_match('#^/api/personal/([1-9][0-9]*)/verlauf$#D',$uri,$m)){
         needRight($u,'pers');needRight($u,'persverlauf');
         $nr=cleanId($m[1]);$p=sql('SELECT personalnummer,eintrittsdatum FROM personal WHERE personalnummer=?',[$nr]);

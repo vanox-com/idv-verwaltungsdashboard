@@ -53,6 +53,48 @@ async function collect(period,force=false){if(!allowed())throw Error('Keine Bere
  pending.set(key,job);try{return await job}finally{pending.delete(key)}
 }
 function absencesFor(person,absences,from,to){return absences.filter(a=>dn(a.dienstnummer)===dn(person.personalnummer)&&date(a.von)&&date(a.bis)&&date(a.von)<=to&&date(a.bis)>=from&&(!date(person.eintrittsdatum)||date(a.bis)>=date(person.eintrittsdatum)))}
+const shortDate=day=>day.slice(8,10)+'.'+day.slice(5,7)+'.';
+function activityHints(p,period,absences,changes,isCurrent){
+ const entry=date(p.eintrittsdatum),start=entry>period.from?entry:period.from,end=period.to;
+ const hints=[];
+ if(start>end)return hints;
+ if(entry&&entry>=period.from){
+  const days=1+(Date.parse(end)-Date.parse(entry))/86400000;
+  hints.push('Eintritt '+shortDate(entry)+' · '+days+(days===1?' Kalendertag':' Kalendertage'));
+ }
+ const span=(a,b)=>a===b?shortDate(a):shortDate(a)+'–'+shortDate(b);
+ const earlier=(a,b)=>a<b?a:b,later=(a,b)=>a>b?a:b;
+ const approved=absencesFor(p,absences||[],start,end).filter(a=>a.status==='angenommen');
+ if(approved.length){
+  const covered=new Set();
+  for(const a of approved){
+   for(let d=later(start,date(a.von));d<=earlier(end,date(a.bis));d=add(d,1))covered.add(d);
+  }
+  if(covered.size)hints.push('Genehmigt abgemeldet · '+covered.size+(covered.size===1?' Tag':' Tage'));
+ }
+ const a=date(p.urlaub_von),b=date(p.urlaub_bis);
+ if(a&&b&&a<=b&&a<=end&&b>=start)hints.push('Urlaub '+span(later(a,start),earlier(b,end)));
+ const statuses=['Suspendiert','Inaktiv','Abgemeldet'];
+ const events=changes.filter(c=>Number(c.nr)===Number(p.personalnummer)&&(!entry||c.tag>=entry));
+ const seen=new Set();
+ for(const [i,c] of events.entries()){
+  // A recorded exit with no known start only proves the transition itself.
+  if(c.tag>=start&&c.tag<=end&&statuses.includes(c.vorher)&&events[i-1]?.nachher!==c.vorher){
+   hints.push(c.vorher+' · Statuswechsel am '+shortDate(c.tag));
+   seen.add(c.vorher);
+  }
+  if(!statuses.includes(c.nachher)||c.tag>end)continue;
+  const next=events[i+1],consistent=(next?next.vorher:p.status)===c.nachher;
+  const until=consistent?(next?.tag||end):c.tag;
+  if(until<start)continue;
+  if(c.nachher!=='Abgemeldet'||!approved.length)hints.push(c.nachher+' · '+span(later(c.tag,start),earlier(until,end)));
+  seen.add(c.nachher);
+ }
+ if(isCurrent&&statuses.includes(p.status)&&!seen.has(p.status)&&!(p.status==='Abgemeldet'&&approved.length)){
+  hints.push('Aktuell '+p.status.toLocaleLowerCase('de-DE'));
+ }
+ return [...new Set(hints)];
+}
 async function badges(host){if(!allowed()||!host)return;const user=ME.id;try{const data=await collect(range(previousMonth(today())));if(!host.isConnected||tab!=='pers'||ME?.id!==user)return;const by=new Map(data.rows.map(x=>[Number(x.p.personalnummer),x]));for(const row of host.querySelectorAll('.pers-row')){const b=row.querySelector('[data-show-person]'),x=by.get(Number(b?.dataset.showPerson));if(!b||!x||x.state==='ok')continue;b.parentElement.querySelector('.activity-badge')?.remove();const badge=e('span',x.state==='flag'?'Auffällig · '+hours(x.minutes):'Aktivität ungeklärt','activity-badge tag '+(x.state==='flag'?'bad':'warn'));badge.title=x.state==='flag'?'Abgeschlossener Monat: '+data.period.from.slice(0,7)+' · Mindestvorgabe 12 h':x.reason;b.after(badge)}}catch{}}
 function open(host){
  const root=e('section',null,'activity-board');host.replaceChildren(root);const head=e('header',null,'activity-board-head'),heading=e('div'),controls=e('div',null,'activity-period-controls');heading.append(e('h1','Aktivitätskontrolle'),e('p','Monatliches Dienstzeitsoll · 12 Stunden','mut'));head.append(heading,controls);const main=e('div',null,'activity-board-main');root.append(head,main);
@@ -73,21 +115,32 @@ function open(host){
   b.classList.toggle('duty-active',on);b.setAttribute('aria-pressed',String(on));
  }
  refresh.disabled=true;skeleton();
- try{const absJob=can('abm')?json('/api/abmeldungen').then(r=>Array.isArray(r.abmeldungen)?{abs:r.abmeldungen,error:''}:{abs:null,error:'Ungültige Abmeldungsdaten'}).catch(err=>({abs:null,error:err.message})):Promise.resolve({abs:null,error:'Kein Abmeldungsrecht'});const data=await collect(range(selectedMonth,now),force);if(!active())return;
+ try{
+ const historyJob=can('persverlauf')||can('log')?json('/api/personal/aktivitaetsstatus')
+  .then(r=>Array.isArray(r.events)?r.events:null).catch(()=>null):Promise.resolve(null);
+ const absJob=can('abm')?json('/api/abmeldungen').then(r=>Array.isArray(r.abmeldungen)?{abs:r.abmeldungen,error:''}:{abs:null,error:'Ungültige Abmeldungsdaten'}).catch(err=>({abs:null,error:err.message})):Promise.resolve({abs:null,error:'Kein Abmeldungsrecht'});const data=await collect(range(selectedMonth,now),force);if(!active())return;
+ const history=await historyJob;if(!active())return;
  const {period,rows}=data,flags=rows.filter(x=>x.state==='flag'),unknown=rows.filter(x=>x.state==='unknown'),ok=rows.filter(x=>x.state==='ok'),known=rows.length-unknown.length,total=rows.length;
  const formatMonth=monthLabel.format(new Date(period.from+'T12:00:00Z'));const info=e('div',null,'activity-period-status');info.append(e('strong',formatMonth),e('span',current?'Laufender Monat · vorläufig':'Abgeschlossener Monat','activity-period-chip '+(current?'is-running':'')),e('span',total+' Beschäftigte','mut'));if(!current&&!previous)info.append(e('span','Grundlage ist der heutige Personalbestand ohne spätere Eintritte.','mut'));main.replaceChildren(info);
  const overview=e('div',null,'activity-overview'),chart=e('section',null,'activity-compliance'),distribution=e('section',null,'activity-distribution');overview.append(chart,distribution);main.append(overview);
  chart.append(e('h2','Soll-Erfüllung'));const ringRow=e('div',null,'activity-ring-row'),ring=e('div',null,'activity-ring'),center=e('div',null,'activity-ring-center');const green=total?ok.length/total*100:0,red=total?flags.length/total*100:0;ring.style.background=total?'conic-gradient(var(--activity-green) 0% '+green+'%, var(--activity-red) '+green+'% '+(green+red)+'%,var(--activity-amber) '+(green+red)+'% 100%)':'var(--activity-track)';center.append(e('strong',known?Math.round(ok.length/known*100)+' %':'–'),e('span','der zugeordneten','mut'));ring.append(center);ring.setAttribute('role','img');ring.setAttribute('aria-label',ok.length+' Soll erreicht, '+flags.length+' unter Soll, '+unknown.length+' ungeklärt');const legend=e('div',null,'activity-legend');for(const [id,label,rows,color] of [['ok','Soll erreicht',ok,'green'],['flag',current?'Vorläufig unter Soll':'Unter Soll',flags,'red'],['unknown','Zuordnung prüfen',unknown,'amber']]){const link=button('',()=>{filter=id;bucket=null;drawRows()});link.className='activity-legend-item';link.append(e('span',null,'activity-dot '+color),e('span',label),e('strong',String(rows.length)));legend.append(link)}ringRow.append(ring,legend);chart.append(ringRow);
  distribution.append(e('h2','Dienststunden im Prüfmonat'),e('p','Verteilung der eindeutig zugeordneten Kollegen','mut'));const buckets=[{label:'Unter 3 h',min:0,max:180},{label:'3–6 h',min:180,max:360},{label:'6–12 h',min:360,max:720},{label:'12 h und mehr',min:720,max:Infinity}].map((b,i)=>({...b,i,n:rows.filter(r=>r.state!=='unknown'&&r.minutes>=b.min&&r.minutes<b.max).length}));const bars=e('div',null,'activity-buckets'),max=Math.max(1,...buckets.map(b=>b.n));for(const b of buckets){const bar=button('',()=>{bucket=bucket===b.i?null:b.i;filter='all';drawRows()});bar.className='activity-bucket';bar.title=b.label+': '+b.n+' Kollegen';bar.append(e('strong',String(b.n)));const track=e('div',null,'activity-col-track'),fill=e('div',null,'activity-col-fill '+(b.i===3?'green':b.i===2?'amber':'red'));fill.style.height=(b.n/max*100)+'%';track.append(fill);bar.append(track,e('span',b.label));bars.append(bar)}distribution.append(bars);
  const list=e('section',null,'activity-roster'),title=e('div',null,'activity-roster-head'),titleCopy=e('div');titleCopy.append(e('h2','Personalübersicht'),e('p','Dienstzeit, Soll-Abweichung und Abmeldungen auf einen Blick.','mut'));const tools=e('div',null,'activity-table-tools');const search=e('input');search.type='search';search.placeholder='Name oder Dienstnummer …';search.value=query;search.setAttribute('aria-label','Personal suchen');const sorting=e('select');sorting.setAttribute('aria-label','Sortierung');for(const [id,label] of [['low','Wenigste Stunden'],['high','Meiste Stunden'],['name','Name A–Z']]){const op=e('option',label);op.value=id;sorting.append(op)}sorting.value=sort;tools.append(search,sorting);title.append(titleCopy,tools);const tabs=e('div',null,'activity-filters'),count=e('span','','mut');const tabButtons=[];for(const [id,label,n] of [['flag',current?'Unter Soll (vorläufig)':'Unter Soll',flags.length],['all','Alle',total],['ok','Soll erreicht',ok.length],['unknown','Ungeklärt',unknown.length]]){const b=button(label+' · '+n,()=>{filter=id;bucket=null;drawRows()});b.dataset.filter=id;tabButtons.push(b);tabs.append(b)}tabs.append(count);const tableWrap=e('div',null,'activity-table-wrap'),table=e('table',null,'activity-table'),thead=e('thead'),tr=e('tr');for(const label of ['Kollege','Dienststunden / 12 h','Abweichung','Abmeldung',''])tr.append(e('th',label));thead.append(tr);const tbody=e('tbody');table.append(thead,tbody);tableWrap.append(table);list.append(title,tabs,tableWrap);main.append(list);
+ if(!history)info.append(e('span','Statusverlauf nicht verfügbar','mut'));
  let absences=null,absError='';let absReady=false;const openRows=new Set();const absenceFrom=new Date(period.from+'T12:00:00Z');absenceFrom.setUTCMonth(absenceFrom.getUTCMonth()-2);const from=absenceFrom.toISOString().slice(0,10);
  function detailsCell(p,detail){detail.replaceChildren();if(!absReady){detail.append(e('p','Abmeldungen werden geladen …','mut'));return}if(!absences){detail.append(e('p','Nicht geprüft: '+absError,'mut'));return}const result=absencesFor(p,absences,from,period.to);if(!result.length){detail.append(e('p','Keine passenden Abmeldungen im Prüfmonat und den zwei vorherigen Monaten.','mut'));return}for(const a of result){const item=e('div',null,'activity-absence-detail');item.append(e('span',String(a.status||'unbekannt'),'tag '+(a.status==='angenommen'?'ok':a.status==='abgelehnt'?'bad':'warn')),e('strong',(a.von||'–')+' – '+(a.bis||'–')),e('span',(a.begruendung||'Keine Begründung')+(a.erstelltVon?' · '+a.erstelltVon:''),'mut'));detail.append(item)}}
  function drawRows(){if(!active())return;for(const b of tabButtons){const selected=b.dataset.filter===filter;b.classList.toggle('duty-active',selected);b.setAttribute('aria-pressed',String(selected))}for(const [i,b] of [...bars.children].entries()){b.classList.toggle('active',bucket===i);b.setAttribute('aria-pressed',String(bucket===i))}const q=normalized(query);let visible=rows.filter(x=>(filter==='all'||x.state===filter)&&(!q||normalized(name(x.p)+' '+x.p.personalnummer+' '+(x.p.dienstgrad||'')).includes(q))&&(bucket===null||(x.state!=='unknown'&&x.minutes>=buckets[bucket].min&&x.minutes<buckets[bucket].max)));visible.sort((a,b)=>sort==='name'?name(a.p).localeCompare(name(b.p),'de'):(a.state==='unknown')-(b.state==='unknown')||(sort==='high'?(b.minutes??0)-(a.minutes??0):(a.minutes??0)-(b.minutes??0)));count.textContent=visible.length+' von '+rows.length;tbody.replaceChildren();
- for(const x of visible){const p=x.p,id=String(p.personalnummer),row=e('tr'),person=e('td'),link=button(name(p),()=>personalAnzeigen(Number(p.personalnummer)));link.className='activity-person-link';person.append(e('span','DN '+id,'activity-dn'),link,e('small',[p.dienstgrad,p.status,x.newEntry?'Neueinstellung':''].filter(Boolean).join(' · '),'mut'));const time=e('td'),deviation=e('td'),absence=e('td'),extra=e('td');if(x.state==='unknown'){time.append(e('span','Nicht zugeordnet','mut'));deviation.append(e('span','Prüfen','activity-pill amber'))}else{const bar=e('div',null,'activity-hours-track'),fill=e('div',null,'activity-hours-fill '+(x.state==='ok'?'green':'red'));fill.style.width=Math.min(100,x.minutes/720*100)+'%';bar.append(fill);bar.title=hours(x.minutes)+' von 12 h';time.append(e('strong',hours(x.minutes)),bar);deviation.append(e('span',x.state==='ok'?'Erreicht':'− '+hours(720-x.minutes),'activity-pill '+(x.state==='ok'?'green':'red')))}
+ for(const x of visible){const p=x.p,id=String(p.personalnummer),row=e('tr'),person=e('td'),link=button(name(p),()=>personalAnzeigen(Number(p.personalnummer)));link.className='activity-person-link';person.append(e('span','DN '+id,'activity-dn'),link,e('small',[p.dienstgrad,p.status?'Heute: '+p.status:''].filter(Boolean).join(' · '),'mut'));const hints=activityHints(p,period,absences,history||[],current);
+ if(hints.length){
+  const tags=e('div',null,'activity-context');
+  for(const hint of hints)tags.append(e('span',hint,'activity-pill amber'));
+  person.append(tags);
+ }
+ const time=e('td'),deviation=e('td'),absence=e('td'),extra=e('td');if(x.state==='unknown'){time.append(e('span','Nicht zugeordnet','mut'));deviation.append(e('span','Prüfen','activity-pill amber'))}else{const bar=e('div',null,'activity-hours-track'),fill=e('div',null,'activity-hours-fill '+(x.state==='ok'?'green':'red'));fill.style.width=Math.min(100,x.minutes/720*100)+'%';bar.append(fill);bar.title=hours(x.minutes)+' von 12 h';time.append(e('strong',hours(x.minutes)),bar);deviation.append(e('span',x.state==='ok'?'Erreicht':'− '+hours(720-x.minutes),'activity-pill '+(x.state==='ok'?'green':'red')))}
  let summary='Wird geladen …',style='mut';if(absReady&&!absences)summary='Nicht geprüft';else if(absReady){const all=absencesFor(p,absences,from,period.to);const accepted=all.filter(a=>a.status==='angenommen').length;summary=all.length?all.length+' · '+accepted+' genehmigt':'Keine';style=accepted?'activity-absence-ok':'mut'}absence.append(e('span',summary,style));const detailRow=e('tr',null,'activity-detail-row'),detailTd=e('td');detailTd.colSpan=5;const detail=e('div',null,'activity-detail-content');detailTd.append(detail);detailRow.append(detailTd);detailRow.hidden=!openRows.has(id);const toggle=button(detailRow.hidden?'Details ›':'Details ▾',()=>{if(openRows.has(id))openRows.delete(id);else openRows.add(id);detailRow.hidden=!openRows.has(id);toggle.textContent=detailRow.hidden?'Details ›':'Details ▾';toggle.setAttribute('aria-expanded',String(!detailRow.hidden));if(!detailRow.hidden){detailsCell(p,detail);if(x.state==='unknown')detail.prepend(e('p',x.reason,'mut'))}});toggle.className='activity-expand';toggle.setAttribute('aria-expanded',String(!detailRow.hidden));extra.append(toggle);row.append(person,time,deviation,absence,extra);tbody.append(row,detailRow);if(!detailRow.hidden)detailsCell(p,detail);if(x.state==='unknown'&&!detailRow.hidden)detail.prepend(e('p',x.reason,'mut'))}
  if(!visible.length){const row=e('tr'),cell=e('td','Keine Kollegen in dieser Auswahl.','mut');cell.colSpan=5;row.append(cell);tbody.append(row)}}
  search.oninput=()=>{query=search.value;drawRows()};sorting.onchange=()=>{sort=sorting.value;drawRows()};drawRows();void absJob.then(({abs,error})=>{if(!active())return;absReady=true;absences=abs;absError=error;drawRows()});
- main.append(e('p','Prüfhinweis, keine automatische Sanktion: Abmeldungen werden anhand von Dienstnummer und Zeitraum zugeordnet. Neueintritte und Abmeldungen bitte im Einzelfall bewerten.','activity-footnote mut'))
+ main.append(e('p','Prüfhinweis, keine automatische Sanktion: Abmeldungen werden anhand von Dienstnummer und Zeitraum zugeordnet. Gelbe Hinweise beziehen sich auf den Prüfmonat. Kalendertage zählen ab Eintritt einschließlich des Eintrittstags. Statuszeiten beruhen auf dokumentierten Änderungen. Das Soll bleibt unverändert.','activity-footnote mut'))
  }catch(err){if(active())main.replaceChildren(e('p','Aktivitätskontrolle konnte nicht geladen werden: '+err.message,'duty-note duty-error'),button('Erneut versuchen',()=>void load(true)))}finally{if(active())refresh.disabled=false}}
  void load()
 }

@@ -7,3 +7,6 @@ html[data-portal-mode=hell] .activity-board{--activity-green:#16794e;--activity-
 .activity-period-controls .activity-month-picker{width:auto;max-width:100%;min-width:11rem;padding:9px 12px;border:1px solid var(--activity-stroke);border-radius:9px;background-color:var(--panel);color:var(--txt);font-weight:600;cursor:pointer}
 .activity-month-picker:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media(max-width:620px){.activity-period-controls{width:100%}.activity-period-controls .activity-month-picker{width:100%}.activity-period-controls button{flex:1 1 auto}}
+
+.activity-context{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;max-width:340px}
+.activity-context .activity-pill{white-space:normal;line-height:1.35;border:1px solid color-mix(in srgb,var(--activity-amber) 38%,transparent);border-radius:8px;padding:4px 8px}
