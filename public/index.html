@@ -2967,7 +2967,8 @@ function personalKuendigungButton(p){
     '">↗ '+label+'</button>';
 }
 
-function personalIstNebenberuf(nr){return Number(nr)>=50&&Number(nr)<=55;}
+const PERSONAL_DN_MAX=64;
+function personalIstNebenberuf(nr){return Number(nr)>=50&&Number(nr)<=59;}
 function personalArt(nr){return personalIstNebenberuf(nr)?'Nebenberuf':'Hauptberuf';}
 function personalNummerAbgleichen(){
  const f=document.getElementById('p_nr'),art=document.getElementById('p_beschaeftigungsart');if(!f||!art)return;
@@ -2981,8 +2982,8 @@ async function personalFreieNummernLaden(){
   const gruppe=(title,nums)=>'<div class="dienstnummer-gruppe"><strong>'+title+'</strong><div class="dienstnummer-chips">'+
    (nums.length?nums.map(n=>'<button type="button" class="dienstnummer-chip" data-freie-dienstnummer="'+n+'">'+n+'</button>').join(''):'<span class="mut">Keine freie Nummer</span>')+'</div></div>';
   box.innerHTML='<p class="mut">Frei sind Dienstnummern ohne Status Aktiv, Abgemeldet, Inaktiv oder Suspendiert. Bei Gekündigt wird die Nummer nach Übernahme in die Kündigungsverwaltung wieder frei.</p>'+
-   gruppe('Hauptberuf · 1–49 und 56–60',data.hauptberuf||[])+gruppe('Nebenberuf · 50–55',data.nebenberuf||[])+
-   '<small class="mut">Ab 61: Hauptberuf, Nummer oben manuell eingeben. Vorherige Aktenstände werden bei einer Wiederbesetzung historisch gesichert.</small>';
+   gruppe('Hauptberuf · 1–49 und 60–64',data.hauptberuf||[])+gruppe('Nebenberuf · 50–59',data.nebenberuf||[])+
+   '<small class="mut">Hauptberufsnummern ab 65 können manuell eingegeben werden. Vorherige Aktenstände werden bei einer Wiederbesetzung historisch gesichert.</small>';
   const frei=[...(data.hauptberuf||[]),...(data.nebenberuf||[])];
   if(frei.length&&!frei.includes(Number(input.value)))input.value=frei[0];
   personalNummerAbgleichen();
@@ -3004,7 +3005,7 @@ async function ladeFreieHauptstellen(){
  try{
   const data=await api('/personal/freie-nummern');
   if(!box.isConnected)return;
-  const frei=(data.hauptberuf||[]).map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=60&&!personalIstNebenberuf(n));
+  const frei=(data.hauptberuf||[]).map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=PERSONAL_DN_MAX&&!personalIstNebenberuf(n));
   box.replaceChildren();
   const label=document.createElement('span');
   label.className='mut';
@@ -3047,7 +3048,7 @@ function vPers() {
       '<td>' + status + '</td><td class="pers-action-cell">' + bearbeitung + ausbilderZugang + nummernAntrag + entfernen + personalKuendigungButton(p) + '</td></tr>';
   }).join('');
   const auswahl = (werte) => '<option value="">Alle</option>' + werte.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
-  return '<h1>Personalverwaltung</h1><p class="mut">Dienstnummern <span class="dienstnummer-pill haupt">1–49 und 56–60</span> Hauptberuf · <span class="dienstnummer-pill neben">50–55</span> Nebenberuf · ab 61 wieder Hauptberuf.</p>' +
+  return '<h1>Personalverwaltung</h1><p class="mut">Dienstnummern <span class="dienstnummer-pill haupt">1–49 und 60–64</span> Hauptberuf · <span class="dienstnummer-pill neben">50–59</span> Nebenberuf.</p>' +
     (schreiben?'<div id="freieHauptstellen" class="dienstnummer-chips" style="align-items:center;margin-bottom:16px" aria-live="polite">Freie Hauptberufsstellen werden geprüft …</div>':'') +
     '<section id="personalRangantraege" class="box"><h3>Offene Rangänderungen – POR-Freigabe</h3><p class="mut">Lade …</p></section>' +
     '<section id="dnAntraegeBereich" class="box"><h3>Dienstnummern-Anträge · POR</h3><p class="mut">Lade …</p></section>' +
@@ -3144,10 +3145,10 @@ function dienstnummerAntragOeffnen(nr){
   const target=Number(newNr.value);
   const targetRow=(D.personal||[]).find(x=>Number(x.personalnummer)===target);
   const occupied=targetRow&&!targetRow.administrativ_geloescht_am&&['Aktiv','Abgemeldet','Inaktiv','Suspendiert'].includes(targetRow.status);
-  const employment=target>0?' Neue Beschäftigungsart: '+personalArt(target)+'.':' Zielnummer 1–49 oder 56–60 für Hauptberuf, 50–55 für Nebenberuf.';
+  const employment=target>0?' Neue Beschäftigungsart: '+personalArt(target)+'.':' Zielnummer 1–49 oder 60–64 für Hauptberuf, 50–59 für Nebenberuf.';
   dlg.querySelector('#dnArtInfo').textContent=type.value==='zugang'?
    'Nur für zwei vorhandene Akten derselben Person und einen berechtigten Quell-Login. '+(!occupied&&target?'Die Zielakte fehlt oder ist nicht aktuell. Für eine freie Nummer bitte Personalakte umnummerieren.':'Rang und Benutzerrolle bleiben unverändert.'):
-   'Die Personalakte wechselt auf eine freie, administrativ gelöschte oder ordnungsgemäß freigegebene Nummer. Kein Login erforderlich. Ein vorhandener numerischer Panel-Zugang der Quellakte wird nach Genehmigung wie bisher gesperrt.'+employment+(target>0&&target<=60&&freeNumbers?' '+(freeNumbers.includes(target)?'Zielnummer ist laut aktueller Freiliste verfügbar.':('Zielnummer ist gesperrt: '+(blockedNumbers[target]||'Nicht in der aktuellen Freiliste.'))):(occupied?' Achtung: Zielnummer ist bereits belegt. Bitte eine andere wählen.':''));
+   'Die Personalakte wechselt auf eine freie, administrativ gelöschte oder ordnungsgemäß freigegebene Nummer. Kein Login erforderlich. Ein vorhandener numerischer Panel-Zugang der Quellakte wird nach Genehmigung wie bisher gesperrt.'+employment+(target>0&&target<=PERSONAL_DN_MAX&&freeNumbers?' '+(freeNumbers.includes(target)?'Zielnummer ist laut aktueller Freiliste verfügbar.':('Zielnummer ist gesperrt: '+(blockedNumbers[target]||'Nicht in der aktuellen Freiliste.'))):(occupied?' Achtung: Zielnummer ist bereits belegt. Bitte eine andere wählen.':''));
   if(freeBox)freeBox.hidden=type.value!=='personal';
  };
  newNr.addEventListener('input',help);
@@ -3498,7 +3499,7 @@ function personalBearbeiten(nr,freieNummer=null) {
   const p = neu ? {} : (D.personal || []).find(x => Number(x.personalnummer) === Number(nr));
   if (!p) return;
   const used = (D.personal || []).map(x => Number(x.personalnummer));
-  const vorschlag = freieNummer || Array.from({length:60},(_,i)=>i+1).find(n=>!used.includes(n))||Math.max(60,...used)+1;
+  const vorschlag = freieNummer || Array.from({length:PERSONAL_DN_MAX},(_,i)=>i+1).find(n=>!used.includes(n))||Math.max(PERSONAL_DN_MAX,...used)+1;
   const raenge = (D.raenge || []).map(r => r.name).filter(Boolean);
   const gruppen = [...new Set([...(D.systemOptionen?.mitarbeitergruppen||['Mittlerer Dienst','Gehobener Dienst','Polizeirat','Leitungsdienst','Nicht zugeordnet']),'Ausbilder-Team',...(D.personal||[]).map(x=>x.gruppe).filter(Boolean)])];
   // Malformed values stored by the old create route are never valid status choices.
@@ -3564,7 +3565,7 @@ function personalBearbeiten(nr,freieNummer=null) {
     '<button id="persSpeichern" class="p" type="submit">Speichern</button></div></form>';
   dialog.dataset.revision=neu?'':String(p._revision||'');
   dialog.showModal();
-  const artFeld=$('#p_beschaeftigungsart');if(artFeld){artFeld.disabled=true;artFeld.title='50–55 = Nebenberuf, sonst Hauptberuf';}
+  const artFeld=$('#p_beschaeftigungsart');if(artFeld){artFeld.disabled=true;artFeld.title='50–59 = Nebenberuf, sonst Hauptberuf';}
   if(neu)void personalFreieNummernLaden();
   if(!neu&&p.status!=='Gekündigt'){
     const wechselAktualisieren=()=>{

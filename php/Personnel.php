@@ -5,7 +5,8 @@ namespace IDV;
 require_once __DIR__.'/StatistikFilter.php';
 
 const DN_SIDE_MIN=50;
-const DN_SIDE_MAX=55;
+const DN_SIDE_MAX=59;
+const DN_LIST_MAX=64;
 function dnEmployment(int $n): string { return $n>=DN_SIDE_MIN&&$n<=DN_SIDE_MAX?'Nebenberuf':'Hauptberuf'; }
 function personnelStatusAllowed(mixed $value,bool $creating=false): bool {
     return is_string($value) &&
@@ -258,12 +259,12 @@ function archivePreviousNumber(int $nr,array $old,int $actor): void {
 function dispatchPersonnel(array $u,string $method,string $uri): bool {
     if($method==='GET'&&$uri==='/api/personal/freie-nummern'){
         needRight($u,'pers',2);
-        $people=[];foreach(sql('SELECT personalnummer,status,administrativ_geloescht_am,vorname,nachname,eintrittsdatum,geburtsdatum FROM personal WHERE personalnummer BETWEEN 1 AND 60') as $r)
+        $people=[];foreach(sql('SELECT personalnummer,status,administrativ_geloescht_am,vorname,nachname,eintrittsdatum,geburtsdatum FROM personal WHERE personalnummer BETWEEN 1 AND ?',[DN_LIST_MAX]) as $r)
             $people[(int)$r['personalnummer']]=$r;
-        $logins=[];foreach(sql("SELECT CAST(dienstnummer AS UNSIGNED) AS nr,rolle FROM users WHERE dienstnummer REGEXP '^[0-9]{1,8}$' AND CAST(dienstnummer AS UNSIGNED) BETWEEN 1 AND 60") as $r)
+        $logins=[];foreach(sql("SELECT CAST(dienstnummer AS UNSIGNED) AS nr,rolle FROM users WHERE dienstnummer REGEXP '^[0-9]{1,8}$' AND CAST(dienstnummer AS UNSIGNED) BETWEEN 1 AND ?",[DN_LIST_MAX]) as $r)
             $logins[(int)$r['nr']][]=$r['rolle'];
         $main=[];$side=[];$blocked=[];
-        for($n=1;$n<=60;$n++){
+        for($n=1;$n<=DN_LIST_MAX;$n++){
             $person=$people[$n]??null;
             $block=dnReuseBlock($person,$logins[$n]??[],dnTerminationConfirmed($person));
             if($block===null){
