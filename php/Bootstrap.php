@@ -79,7 +79,12 @@ function handleBootstrap(array $user): never {
     $rolle=(string)$user['rolle'];
     $sensible=sql('SELECT sensibel FROM roles WHERE name=? LIMIT 1',[$rolle]);
     $isSensitive=(bool)($sensible[0]['sensibel']??false);
+    require_once __DIR__.'/Personnel.php';
     $people=normalizedRows('SELECT * FROM personal WHERE administrativ_geloescht_am IS NULL ORDER BY personalnummer');
+    // Older records may still store the former employment category for DN 56–60.
+    foreach($people as $i=>$person){
+        if($person['status']!=='Gekündigt')$people[$i]['beschaeftigungsart']=dnEmployment((int)$person['personalnummer']);
+    }
     if(allow($rights,'bef')){require_once __DIR__.'/RankDates.php';$people=rankDateAttach($people);}
     $present=array_values(array_filter($people,
         fn($p)=>in_array((string)$p['status'],['Aktiv','Abgemeldet','Inaktiv','Suspendiert'],true)));

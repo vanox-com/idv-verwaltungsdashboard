@@ -1692,6 +1692,7 @@ color:#eaf0f8;border:1px solid #56718f;border-radius:12px;padding:23px;box-shado
 .dienstnummer-auswahl p{margin:0 0 8px}.dienstnummer-gruppe{margin:11px 0}.dienstnummer-gruppe strong{display:block;margin-bottom:8px}
 .dienstnummer-chips{display:flex;flex-wrap:wrap;gap:6px}
 .dienstnummer-chip{width:43px;min-height:36px;padding:6px!important;font-variant-numeric:tabular-nums;border:1px solid var(--line);background:var(--panel);color:var(--txt);border-radius:7px}
+#freieHauptstellen .dienstnummer-chip{width:auto;min-width:60px;white-space:nowrap}
 .dienstnummer-chip.gewaehlt{outline:2px solid var(--acc);background:var(--portal-highlight)!important}
 .dienstnummer-chip:hover{border-color:var(--acc)}
 /* Flori: dunkles Beige mit großflächigem Kuhfleckenmuster. */
@@ -2605,7 +2606,7 @@ function zeichne() {
     if(tab === 'bef') { ladeRangantraege(); void ladeBefPorOffen(); void urkundenAuthVorbereiten(); void ladeDienstnummerAntraege(); }
     if(tab === 'befricht') void befRichtLaden();
     if(tab === 'rl') void ladeDisziplinRichtlinie();
-    if(tab === 'pers') { ladePersonalRangantraege(); void ladeDienstnummerAntraege(); if(can('aktivitaet'))void window.IDVActivityControl?.badges($('#inhalt')); }
+    if(tab === 'pers') { void ladeFreieHauptstellen(); ladePersonalRangantraege(); void ladeDienstnummerAntraege(); if(can('aktivitaet'))void window.IDVActivityControl?.badges($('#inhalt')); }
     if(tab === 'praktika') void dgArchivLaden(0,'dgPraktikaArchiv');
     if(tab === 'rout'&&routineBereich==='archiv') void routineArchivLaden();
     if(tab === 'users') ladeBenutzer().catch(err => { if($('#benutzerBereich')) $('#benutzerBereich').textContent = 'Benutzerverwaltung konnte nicht geladen werden: ' + err.message; });
@@ -2966,7 +2967,7 @@ function personalKuendigungButton(p){
     '">↗ '+label+'</button>';
 }
 
-function personalIstNebenberuf(nr){return Number(nr)>=50&&Number(nr)<=60;}
+function personalIstNebenberuf(nr){return Number(nr)>=50&&Number(nr)<=55;}
 function personalArt(nr){return personalIstNebenberuf(nr)?'Nebenberuf':'Hauptberuf';}
 function personalNummerAbgleichen(){
  const f=document.getElementById('p_nr'),art=document.getElementById('p_beschaeftigungsart');if(!f||!art)return;
@@ -2980,7 +2981,7 @@ async function personalFreieNummernLaden(){
   const gruppe=(title,nums)=>'<div class="dienstnummer-gruppe"><strong>'+title+'</strong><div class="dienstnummer-chips">'+
    (nums.length?nums.map(n=>'<button type="button" class="dienstnummer-chip" data-freie-dienstnummer="'+n+'">'+n+'</button>').join(''):'<span class="mut">Keine freie Nummer</span>')+'</div></div>';
   box.innerHTML='<p class="mut">Frei sind Dienstnummern ohne Status Aktiv, Abgemeldet, Inaktiv oder Suspendiert. Bei Gekündigt wird die Nummer nach Übernahme in die Kündigungsverwaltung wieder frei.</p>'+
-   gruppe('Hauptberuf · 1–49',data.hauptberuf||[])+gruppe('Nebenberuf · 50–60',data.nebenberuf||[])+
+   gruppe('Hauptberuf · 1–49 und 56–60',data.hauptberuf||[])+gruppe('Nebenberuf · 50–55',data.nebenberuf||[])+
    '<small class="mut">Ab 61: Hauptberuf, Nummer oben manuell eingeben. Vorherige Aktenstände werden bei einer Wiederbesetzung historisch gesichert.</small>';
   const frei=[...(data.hauptberuf||[]),...(data.nebenberuf||[])];
   if(frei.length&&!frei.includes(Number(input.value)))input.value=frei[0];
@@ -2996,6 +2997,27 @@ function ausbilderZugangGeeignet(p){
  const min=catalog.find(x=>normal(x.name)==='polizeiobermeister'),current=catalog.find(x=>normal(x.name)===rank);
  const known=ranks.has(rank)||(!['','polizeimeisteranwärter','polizeimeister'].includes(rank)&&min&&current&&Number(current.sortierung)>Number(min.sortierung));
  return Boolean(known)&&['Aktiv','Abgemeldet','Inaktiv'].includes(String(p?.status||'').trim());
+}
+async function ladeFreieHauptstellen(){
+ const box=document.getElementById('freieHauptstellen');
+ if(!box||!can('pers',2))return;
+ try{
+  const data=await api('/personal/freie-nummern');
+  if(!box.isConnected)return;
+  const frei=(data.hauptberuf||[]).map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=60&&!personalIstNebenberuf(n));
+  box.replaceChildren();
+  const label=document.createElement('span');
+  label.className='mut';
+  label.textContent=frei.length?'Hauptberuf · '+frei.length+' verfügbar':'Keine freie Hauptberufsstelle';
+  box.append(label);
+  for(const n of frei){
+   const b=document.createElement('button');
+   b.type='button';b.className='dienstnummer-chip';b.textContent='DN '+n;
+   b.title='Neue Person mit DN '+n+' anlegen';
+   b.onclick=()=>personalBearbeiten(null,n);
+   box.append(b);
+  }
+ }catch{if(box.isConnected)box.textContent='Verfügbarkeit konnte nicht geprüft werden.'}
 }
 function vPers() {
   // Ausgeschiedene bleiben in der Datenbank und ihrer Kündigungsakte, nicht in der aktiven Personalliste.
@@ -3025,7 +3047,9 @@ function vPers() {
       '<td>' + status + '</td><td class="pers-action-cell">' + bearbeitung + ausbilderZugang + nummernAntrag + entfernen + personalKuendigungButton(p) + '</td></tr>';
   }).join('');
   const auswahl = (werte) => '<option value="">Alle</option>' + werte.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
-  return '<h1>Personalverwaltung</h1><p class="mut">Dienstnummern <span class="dienstnummer-pill haupt">1–49</span> Hauptberuf · <span class="dienstnummer-pill neben">50–60</span> Nebenberuf · ab 61 wieder Hauptberuf.</p>' + '<section id="personalRangantraege" class="box"><h3>Offene Rangänderungen – POR-Freigabe</h3><p class="mut">Lade …</p></section>' +
+  return '<h1>Personalverwaltung</h1><p class="mut">Dienstnummern <span class="dienstnummer-pill haupt">1–49 und 56–60</span> Hauptberuf · <span class="dienstnummer-pill neben">50–55</span> Nebenberuf · ab 61 wieder Hauptberuf.</p>' +
+    (schreiben?'<div id="freieHauptstellen" class="dienstnummer-chips" style="align-items:center;margin-bottom:16px" aria-live="polite">Freie Hauptberufsstellen werden geprüft …</div>':'') +
+    '<section id="personalRangantraege" class="box"><h3>Offene Rangänderungen – POR-Freigabe</h3><p class="mut">Lade …</p></section>' +
     '<section id="dnAntraegeBereich" class="box"><h3>Dienstnummern-Anträge · POR</h3><p class="mut">Lade …</p></section>' +
     '<div class="pers-bar">' +
     '<input id="persSuche" aria-label="Personal durchsuchen" placeholder="Name, Dienstgrad oder Nummer suchen …" oninput="personalFiltern()">' +
@@ -3120,7 +3144,7 @@ function dienstnummerAntragOeffnen(nr){
   const target=Number(newNr.value);
   const targetRow=(D.personal||[]).find(x=>Number(x.personalnummer)===target);
   const occupied=targetRow&&!targetRow.administrativ_geloescht_am&&['Aktiv','Abgemeldet','Inaktiv','Suspendiert'].includes(targetRow.status);
-  const employment=target>0?' Neue Beschäftigungsart: '+personalArt(target)+'.':' Zielnummer 1–49 für Hauptberuf, 50–60 für Nebenberuf.';
+  const employment=target>0?' Neue Beschäftigungsart: '+personalArt(target)+'.':' Zielnummer 1–49 oder 56–60 für Hauptberuf, 50–55 für Nebenberuf.';
   dlg.querySelector('#dnArtInfo').textContent=type.value==='zugang'?
    'Nur für zwei vorhandene Akten derselben Person und einen berechtigten Quell-Login. '+(!occupied&&target?'Die Zielakte fehlt oder ist nicht aktuell. Für eine freie Nummer bitte Personalakte umnummerieren.':'Rang und Benutzerrolle bleiben unverändert.'):
    'Die Personalakte wechselt auf eine freie, administrativ gelöschte oder ordnungsgemäß freigegebene Nummer. Kein Login erforderlich. Ein vorhandener numerischer Panel-Zugang der Quellakte wird nach Genehmigung wie bisher gesperrt.'+employment+(target>0&&target<=60&&freeNumbers?' '+(freeNumbers.includes(target)?'Zielnummer ist laut aktueller Freiliste verfügbar.':('Zielnummer ist gesperrt: '+(blockedNumbers[target]||'Nicht in der aktuellen Freiliste.'))):(occupied?' Achtung: Zielnummer ist bereits belegt. Bitte eine andere wählen.':''));
@@ -3137,7 +3161,7 @@ function dienstnummerAntragOeffnen(nr){
    if(dlg.querySelector('#dnAntragForm')!==form)return;
    freeNumbers=[...(data.hauptberuf||[]),...(data.nebenberuf||[])].map(Number);blockedNumbers=data.gesperrt||{};
    const group=(title,nums)=>'<div class="dienstnummer-gruppe"><strong>'+title+'</strong><div class="dienstnummer-chips">'+(nums.length?nums.map(n=>'<button type="button" class="dienstnummer-chip" data-dn-free="'+Number(n)+'">'+Number(n)+'</button>').join(''):'Keine frei')+'</div></div>';
-   freeBox.innerHTML=group('Freie Hauptberufsnummern',data.hauptberuf||[])+group('Freie Nebenberufsnummern',data.nebenberuf||[])+ '<details style="margin-top:8px"><summary>Warum sind Nebenberufsnummern gesperrt?</summary>'+Object.entries(blockedNumbers).filter(([n])=>Number(n)>=50&&Number(n)<=60).map(([n,reason])=>'<div style="padding:3px 0"><strong>DN '+esc(n)+'</strong> – '+esc(reason)+'</div>').join('')+'</details>';
+   freeBox.innerHTML=group('Freie Hauptberufsnummern',data.hauptberuf||[])+group('Freie Nebenberufsnummern',data.nebenberuf||[])+ '<details style="margin-top:8px"><summary>Warum sind Nebenberufsnummern gesperrt?</summary>'+Object.entries(blockedNumbers).filter(([n])=>personalIstNebenberuf(n)).map(([n,reason])=>'<div style="padding:3px 0"><strong>DN '+esc(n)+'</strong> – '+esc(reason)+'</div>').join('')+'</details>';
    freeBox.onclick=e=>{const b=e.target.closest('[data-dn-free]');if(!b)return;newNr.value=b.dataset.dnFree;help();};
    help();
   }).catch(()=>{if(dlg.querySelector('#dnAntragForm')===form)freeBox.textContent='Freie Dienstnummern konnten nicht geladen werden. Die Prüfung erfolgt beim Antrag.';});
@@ -3468,13 +3492,13 @@ async function copnetSpeichern() {
   } finally { btn.disabled=false; }
 }
 
-function personalBearbeiten(nr) {
+function personalBearbeiten(nr,freieNummer=null) {
   if (!can('pers',2)) return;
   const neu = nr === null;
   const p = neu ? {} : (D.personal || []).find(x => Number(x.personalnummer) === Number(nr));
   if (!p) return;
   const used = (D.personal || []).map(x => Number(x.personalnummer));
-  const vorschlag = Array.from({length:60},(_,i)=>i+1).find(n=>!used.includes(n))||Math.max(60,...used)+1;
+  const vorschlag = freieNummer || Array.from({length:60},(_,i)=>i+1).find(n=>!used.includes(n))||Math.max(60,...used)+1;
   const raenge = (D.raenge || []).map(r => r.name).filter(Boolean);
   const gruppen = [...new Set([...(D.systemOptionen?.mitarbeitergruppen||['Mittlerer Dienst','Gehobener Dienst','Polizeirat','Leitungsdienst','Nicht zugeordnet']),'Ausbilder-Team',...(D.personal||[]).map(x=>x.gruppe).filter(Boolean)])];
   // Malformed values stored by the old create route are never valid status choices.
@@ -3540,7 +3564,7 @@ function personalBearbeiten(nr) {
     '<button id="persSpeichern" class="p" type="submit">Speichern</button></div></form>';
   dialog.dataset.revision=neu?'':String(p._revision||'');
   dialog.showModal();
-  const artFeld=$('#p_beschaeftigungsart');if(artFeld){artFeld.disabled=true;artFeld.title='50–60 = Nebenberuf, sonst Hauptberuf';}
+  const artFeld=$('#p_beschaeftigungsart');if(artFeld){artFeld.disabled=true;artFeld.title='50–55 = Nebenberuf, sonst Hauptberuf';}
   if(neu)void personalFreieNummernLaden();
   if(!neu&&p.status!=='Gekündigt'){
     const wechselAktualisieren=()=>{

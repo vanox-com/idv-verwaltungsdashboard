@@ -4,7 +4,9 @@ namespace IDV;
 
 require_once __DIR__.'/StatistikFilter.php';
 
-function dnEmployment(int $n): string { return $n>=50&&$n<=60?'Nebenberuf':'Hauptberuf'; }
+const DN_SIDE_MIN=50;
+const DN_SIDE_MAX=55;
+function dnEmployment(int $n): string { return $n>=DN_SIDE_MIN&&$n<=DN_SIDE_MAX?'Nebenberuf':'Hauptberuf'; }
 function personnelStatusAllowed(mixed $value,bool $creating=false): bool {
     return is_string($value) &&
       in_array($value,['Aktiv','Abgemeldet','Inaktiv','Suspendiert','Gekündigt','freihalten'],true) &&
@@ -265,7 +267,7 @@ function dispatchPersonnel(array $u,string $method,string $uri): bool {
             $person=$people[$n]??null;
             $block=dnReuseBlock($person,$logins[$n]??[],dnTerminationConfirmed($person));
             if($block===null){
-                if($n<50)$main[]=$n;else $side[]=$n;
+                if(dnEmployment($n)==='Hauptberuf')$main[]=$n;else $side[]=$n;
             }else{
                 $blocked[$n]=match($block){
                     'aktiv'=>'Personalstatus: '.($person['status']??'belegt'),
@@ -279,7 +281,9 @@ function dispatchPersonnel(array $u,string $method,string $uri): bool {
     }
     if($method==='GET'&&$uri==='/api/personalstatistik'){
         needRight($u,'pers');
-        $groups=sql("SELECT COALESCE(NULLIF(gruppe,''),'Nicht zugeordnet') AS gruppe,beschaeftigungsart,status,COUNT(*) AS anzahl FROM personal WHERE administrativ_geloescht_am IS NULL AND status<>'Gekündigt' AND LOWER(CONCAT_WS(' ',vorname,nachname)) NOT LIKE '%test%' GROUP BY 1,2,3");
+        $groups=sql("SELECT COALESCE(NULLIF(gruppe,''),'Nicht zugeordnet') AS gruppe,
+            CASE WHEN personalnummer BETWEEN ? AND ? THEN 'Nebenberuf' ELSE 'Hauptberuf' END AS beschaeftigungsart,
+            status,COUNT(*) AS anzahl FROM personal WHERE administrativ_geloescht_am IS NULL AND status<>'Gekündigt' AND LOWER(CONCAT_WS(' ',vorname,nachname)) NOT LIKE '%test%' GROUP BY 1,2,3",[DN_SIDE_MIN,DN_SIDE_MAX]);
         $months=sql("SELECT DATE_FORMAT(eintrittsdatum,'%Y-%m') AS monat,COUNT(*) AS anzahl FROM personal
           WHERE eintrittsdatum>=DATE_SUB(UTC_DATE(),INTERVAL 12 MONTH) AND LOWER(CONCAT_WS(' ',vorname,nachname)) NOT LIKE '%test%' GROUP BY 1 ORDER BY 1");
         respond(200,['gruppen'=>$groups,'eintritte'=>$months]);
