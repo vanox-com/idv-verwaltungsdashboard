@@ -61,8 +61,8 @@ function personnelChips(p){
  const type=typeof personalArt==='function'?personalArt(p.personalnummer):p.beschaeftigungsart;
  const tone=({Aktiv:'active',Suspendiert:'suspended',Abgemeldet:'absent',Inaktiv:'inactive'})[status]||'inactive';
  const group=e('div',null,'activity-profile');
- const current=e('span','Heute · '+status,'activity-profile-chip profile-tone);
- const job=e('span',type||'Beschäftigungsart offen','activity-profile-chip profile-(type==='Nebenberuf'?'secondary':'primary'));
+ const current=e('span','Heute · '+status,'activity-profile-chip profile-'+tone);
+ const job=e('span',type||'Beschäftigungsart offen','activity-profile-chip profile-'+(type==='Nebenberuf'?'secondary':'primary'));
  group.append(current,job);
  return group;
 }
