@@ -48,13 +48,25 @@ async function directoryFor(account,force){const key=account+'|'+today();const h
  const job=summaries(add(today(),-91),today()).then(rows=>{directories.set(key,{at:Date.now(),rows});return rows});directoryPending.set(key,job);try{return await job}finally{directoryPending.delete(key)}
 }
 async function collect(period,force=false){if(!allowed())throw Error('Keine Berechtigung');const account=ME.id,key=account+'|'+period.from+'|'+period.to;
- const hit=cached.get(key);if(!force&&hit&&Date.now()-hit.at<120000)return hit.value;if(pending.has(key))return pending.get(key);
- const job=(async()=>{const config=await json('/api/dienstzeiten/config');if(!config.bereit)throw Error('Dienstzeiten-Schnittstelle nicht eingerichtet');const month=await summaries(period.from,period.to);const directory=await directoryFor(account,force);if(ME?.id!==account||!allowed())throw Error('Sitzung geändert');const value={period,rows:classify(D.personal||[],[...directory,...month],month,period)};cached.set(key,{at:Date.now(),value});return value})();
+ // Cache UCP data only. Reapply the current personnel records on every visit.
+ const result=({directory,month})=>({period,rows:classify(D.personal||[],directory,month,period)});
+ const hit=cached.get(key);if(!force&&hit&&Date.now()-hit.at<120000)return result(hit.value);if(pending.has(key))return pending.get(key);
+ const job=(async()=>{const config=await json('/api/dienstzeiten/config');if(!config.bereit)throw Error('Dienstzeiten-Schnittstelle nicht eingerichtet');const month=await summaries(period.from,period.to);const directory=await directoryFor(account,force);if(ME?.id!==account||!allowed())throw Error('Sitzung geändert');const value={directory:[...directory,...month],month};cached.set(key,{at:Date.now(),value});return result(value)})();
  pending.set(key,job);try{return await job}finally{pending.delete(key)}
 }
 function absencesFor(person,absences,from,to){return absences.filter(a=>dn(a.dienstnummer)===dn(person.personalnummer)&&date(a.von)&&date(a.bis)&&date(a.von)<=to&&date(a.bis)>=from&&(!date(person.eintrittsdatum)||date(a.bis)>=date(person.eintrittsdatum)))}
 const shortDate=day=>day.slice(8,10)+'.'+day.slice(5,7)+'.';
-function activityHints(p,period,absences,changes,isCurrent){
+function personnelChips(p){
+ const status=String(p.status||'Unbekannt').trim();
+ const type=typeof personalArt==='function'?personalArt(p.personalnummer):p.beschaeftigungsart;
+ const tone=({Aktiv:'active',Suspendiert:'suspended',Abgemeldet:'absent',Inaktiv:'inactive'})[status]||'inactive';
+ const group=e('div',null,'activity-profile');
+ const current=e('span','Heute · '+status,'activity-profile-chip profile-tone);
+ const job=e('span',type||'Beschäftigungsart offen','activity-profile-chip profile-(type==='Nebenberuf'?'secondary':'primary'));
+ group.append(current,job);
+ return group;
+}
+function activityHints(p,period,absences,changes){
  const entry=date(p.eintrittsdatum),start=entry>period.from?entry:period.from,end=period.to;
  const hints=[];
  if(start>end)return hints;
@@ -76,23 +88,21 @@ function activityHints(p,period,absences,changes,isCurrent){
  if(a&&b&&a<=b&&a<=end&&b>=start)hints.push('Urlaub '+span(later(a,start),earlier(b,end)));
  const statuses=['Suspendiert','Inaktiv','Abgemeldet'];
  const events=changes.filter(c=>Number(c.nr)===Number(p.personalnummer)&&(!entry||c.tag>=entry));
- const seen=new Set();
+
  for(const [i,c] of events.entries()){
   // A recorded exit with no known start only proves the transition itself.
   if(c.tag>=start&&c.tag<=end&&statuses.includes(c.vorher)&&events[i-1]?.nachher!==c.vorher){
    hints.push(c.vorher+' · Statuswechsel am '+shortDate(c.tag));
-   seen.add(c.vorher);
+
   }
   if(!statuses.includes(c.nachher)||c.tag>end)continue;
   const next=events[i+1],consistent=(next?next.vorher:p.status)===c.nachher;
   const until=consistent?(next?.tag||end):c.tag;
   if(until<start)continue;
   if(c.nachher!=='Abgemeldet'||!approved.length)hints.push(c.nachher+' · '+span(later(c.tag,start),earlier(until,end)));
-  seen.add(c.nachher);
+
  }
- if(isCurrent&&statuses.includes(p.status)&&!seen.has(p.status)&&!(p.status==='Abgemeldet'&&approved.length)){
-  hints.push('Aktuell '+p.status.toLocaleLowerCase('de-DE'));
- }
+
  return [...new Set(hints)];
 }
 async function badges(host){if(!allowed()||!host)return;const user=ME.id;try{const data=await collect(range(previousMonth(today())));if(!host.isConnected||tab!=='pers'||ME?.id!==user)return;const by=new Map(data.rows.map(x=>[Number(x.p.personalnummer),x]));for(const row of host.querySelectorAll('.pers-row')){const b=row.querySelector('[data-show-person]'),x=by.get(Number(b?.dataset.showPerson));if(!b||!x||x.state==='ok')continue;b.parentElement.querySelector('.activity-badge')?.remove();const badge=e('span',x.state==='flag'?'Auffällig · '+hours(x.minutes):'Aktivität ungeklärt','activity-badge tag '+(x.state==='flag'?'bad':'warn'));badge.title=x.state==='flag'?'Abgeschlossener Monat: '+data.period.from.slice(0,7)+' · Mindestvorgabe 12 h':x.reason;b.after(badge)}}catch{}}
@@ -130,7 +140,10 @@ function open(host){
  let absences=null,absError='';let absReady=false;const openRows=new Set();const absenceFrom=new Date(period.from+'T12:00:00Z');absenceFrom.setUTCMonth(absenceFrom.getUTCMonth()-2);const from=absenceFrom.toISOString().slice(0,10);
  function detailsCell(p,detail){detail.replaceChildren();if(!absReady){detail.append(e('p','Abmeldungen werden geladen …','mut'));return}if(!absences){detail.append(e('p','Nicht geprüft: '+absError,'mut'));return}const result=absencesFor(p,absences,from,period.to);if(!result.length){detail.append(e('p','Keine passenden Abmeldungen im Prüfmonat und den zwei vorherigen Monaten.','mut'));return}for(const a of result){const item=e('div',null,'activity-absence-detail');item.append(e('span',String(a.status||'unbekannt'),'tag '+(a.status==='angenommen'?'ok':a.status==='abgelehnt'?'bad':'warn')),e('strong',(a.von||'–')+' – '+(a.bis||'–')),e('span',(a.begruendung||'Keine Begründung')+(a.erstelltVon?' · '+a.erstelltVon:''),'mut'));detail.append(item)}}
  function drawRows(){if(!active())return;for(const b of tabButtons){const selected=b.dataset.filter===filter;b.classList.toggle('duty-active',selected);b.setAttribute('aria-pressed',String(selected))}for(const [i,b] of [...bars.children].entries()){b.classList.toggle('active',bucket===i);b.setAttribute('aria-pressed',String(bucket===i))}const q=normalized(query);let visible=rows.filter(x=>(filter==='all'||x.state===filter)&&(!q||normalized(name(x.p)+' '+x.p.personalnummer+' '+(x.p.dienstgrad||'')).includes(q))&&(bucket===null||(x.state!=='unknown'&&x.minutes>=buckets[bucket].min&&x.minutes<buckets[bucket].max)));visible.sort((a,b)=>sort==='name'?name(a.p).localeCompare(name(b.p),'de'):(a.state==='unknown')-(b.state==='unknown')||(sort==='high'?(b.minutes??0)-(a.minutes??0):(a.minutes??0)-(b.minutes??0)));count.textContent=visible.length+' von '+rows.length;tbody.replaceChildren();
- for(const x of visible){const p=x.p,id=String(p.personalnummer),row=e('tr'),person=e('td'),link=button(name(p),()=>personalAnzeigen(Number(p.personalnummer)));link.className='activity-person-link';person.append(e('span','DN '+id,'activity-dn'),link,e('small',[p.dienstgrad,p.status?'Heute: '+p.status:''].filter(Boolean).join(' · '),'mut'));const hints=activityHints(p,period,absences,history||[],current);
+ for(const x of visible){const p=x.p,id=String(p.personalnummer),row=e('tr'),person=e('td'),link=button(name(p),()=>personalAnzeigen(Number(p.personalnummer)));link.className='activity-person-link';person.append(e('span','DN '+id,'activity-dn'),link);
+ if(p.dienstgrad)person.append(e('small',p.dienstgrad,'mut'));
+ person.append(personnelChips(p));
+ const hints=activityHints(p,period,absences,history||[]);
  if(hints.length){
   const tags=e('div',null,'activity-context');
   for(const hint of hints)tags.append(e('span',hint,'activity-pill amber'));

@@ -10,3 +10,12 @@ html[data-portal-mode=hell] .activity-board{--activity-green:#16794e;--activity-
 
 .activity-context{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;max-width:340px}
 .activity-context .activity-pill{white-space:normal;line-height:1.35;border:1px solid color-mix(in srgb,var(--activity-amber) 38%,transparent);border-radius:8px;padding:4px 8px}
+
+.activity-profile{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.activity-profile-chip{--chip:var(--mut);display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:999px;border:1px solid color-mix(in srgb,var(--chip) 34%,transparent);background:color-mix(in srgb,var(--chip) 10%,transparent);color:color-mix(in srgb,var(--chip) 78%,var(--txt));font-size:11.5px;font-weight:600;line-height:1.45;white-space:nowrap}
+.activity-profile-chip:first-child::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--chip)}
+.activity-profile-chip.profile-active{--chip:var(--activity-green)}
+.activity-profile-chip.profile-suspended{--chip:var(--activity-red)}
+.activity-profile-chip.profile-absent{--chip:#56bacc}
+.activity-profile-chip.profile-primary{--chip:#79abf9}
+.activity-profile-chip.profile-secondary{--chip:#bb98f4}
