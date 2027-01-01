@@ -3162,7 +3162,7 @@ function dienstnummerAntragOeffnen(nr){
    if(dlg.querySelector('#dnAntragForm')!==form)return;
    freeNumbers=[...(data.hauptberuf||[]),...(data.nebenberuf||[])].map(Number);blockedNumbers=data.gesperrt||{};
    const group=(title,nums)=>'<div class="dienstnummer-gruppe"><strong>'+title+'</strong><div class="dienstnummer-chips">'+(nums.length?nums.map(n=>'<button type="button" class="dienstnummer-chip" data-dn-free="'+Number(n)+'">'+Number(n)+'</button>').join(''):'Keine frei')+'</div></div>';
-   freeBox.innerHTML=group('Freie Hauptberufsnummern',data.hauptberuf||[])+group('Freie Nebenberufsnummern',data.nebenberuf||[])+ '<details style="margin-top:8px"><summary>Warum sind Nebenberufsnummern gesperrt?</summary>'+Object.entries(blockedNumbers).filter(([n])=>personalIstNebenberuf(n)).map(([n,reason])=>'<div style="padding:3px 0"><strong>DN '+esc(n)+'</strong> – '+esc(reason)+'</div>').join('')+'</details>';
+   freeBox.innerHTML=group('Freie Hauptberufsnummern',data.hauptberuf||[])+group('Freie Nebenberufsnummern',data.nebenberuf||[])+ '<details style="margin-top:8px"><summary>Warum sind Dienstnummern gesperrt?</summary>'+Object.entries(blockedNumbers).map(([n,reason])=>'<div style="padding:3px 0"><strong>DN '+esc(n)+'</strong> – '+esc(reason)+'</div>').join('')+'</details>';
    freeBox.onclick=e=>{const b=e.target.closest('[data-dn-free]');if(!b)return;newNr.value=b.dataset.dnFree;help();};
    help();
   }).catch(()=>{if(dlg.querySelector('#dnAntragForm')===form)freeBox.textContent='Freie Dienstnummern konnten nicht geladen werden. Die Prüfung erfolgt beim Antrag.';});

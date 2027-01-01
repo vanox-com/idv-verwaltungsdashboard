@@ -61,12 +61,50 @@ function dnTrashTerminationMatches(array $person,array $record,?string $lastReal
     }
     return true;
 }
+// Imported terminations can lack erfasst_am. Only use the original snapshot
+// together with the last status transition of this employment for DN reuse.
+// Do not change termMatches() for withdrawals or automatic status changes.
+function dnLegacyTerminationConfirmed(array $person,?string $latest): bool {
+    $nr=(int)$person['personalnummer'];
+    $entry=$person['eintrittsdatum']??null;
+    if(!$entry||!trim((string)$person['vorname'])||!trim((string)$person['nachname']))return false;
+    $cases=sql("SELECT k.personal_snapshot FROM kuendigungen k
+        WHERE k.personalnummer=? AND k.erfasst_am IS NULL AND k.eintritt=?
+          AND LOWER(TRIM(k.vorname))=LOWER(?) AND LOWER(TRIM(k.nachname))=LOWER(?)
+          AND JSON_EXTRACT(k.personal_snapshot,'$.ruecknahme') IS NULL
+          AND JSON_UNQUOTE(JSON_EXTRACT(k.personal_snapshot,'$.quelle'))='bei_erstellung'
+          AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(k.personal_snapshot,'$.modus')),'')<>'historisch'
+          AND (k.kuendigungsdatum IS NULL OR k.kuendigungsdatum<=UTC_DATE()) LIMIT 2",
+        [$nr,$entry,trim((string)$person['vorname']),trim((string)$person['nachname'])]);
+    if(count($cases)!==1)return false;
+    $snapshot=json_decode((string)$cases[0]['personal_snapshot'],true);
+    $original=$snapshot['personal']??null;
+    if(!is_array($original)||(int)($original['personalnummer']??0)!==$nr)return false;
+    foreach(['vorname','nachname'] as $field){
+        if(trim((string)($original[$field]??''))!==trim((string)$person[$field]))return false;
+    }
+    $audit=sql("SELECT zeit,JSON_UNQUOTE(JSON_EXTRACT(aenderungen,'$.status.neu')) AS neuer_status
+        FROM personal_audit WHERE personalnummer=? AND JSON_EXTRACT(aenderungen,'$.status') IS NOT NULL
+        ORDER BY zeit DESC LIMIT 2",[$nr]);
+    if(($audit[0]['neuer_status']??null)!=='Gekündigt'||($audit[1]['zeit']??null)===$audit[0]['zeit'])return false;
+    $stamp=(string)($snapshot['gesichert_am']??'');
+    if(!preg_match('/^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)?$/D',$stamp))return false;
+    try{
+        $utc=new \DateTimeZone('UTC');
+        $saved=new \DateTimeImmutable($stamp,$utc);
+        $changed=new \DateTimeImmutable($audit[0]['zeit'],$utc);
+        $start=new \DateTimeImmutable($entry,$utc);
+        if($latest!==null)$start=max($start,new \DateTimeImmutable($latest,$utc));
+        return $changed>=$start && $saved>=$start && abs($saved->getTimestamp()-$changed->getTimestamp())<=86400;
+    }catch(\Exception $e){return false;}
+}
 function dnTerminationConfirmed(?array $person): bool {
     if(!$person||strtolower(trim((string)$person['status']))!=='gekündigt')return false;
     if(termMatches($person))return true;
     $nr=(int)$person['personalnummer'];
     $last=sql('SELECT MAX(zeit) AS zeit FROM personalnummer_neubelegungen WHERE personalnummer=?',[$nr]);
     $latest=$last[0]['zeit']??null;
+    if(dnLegacyTerminationConfirmed($person,$latest))return true;
     foreach(sql("SELECT datensatz FROM idv_papierkorb
         WHERE bereich='kuendigungen' AND wiederhergestellt_am IS NULL
           AND JSON_UNQUOTE(JSON_EXTRACT(datensatz,'$.personalnummer'))=?",[(string)$nr]) as $row){
@@ -384,7 +422,7 @@ function dispatchPersonnel(array $u,string $method,string $uri): bool {
             if($p[0]['status']!=='Gekündigt')fail(409,'Die Person muss zuerst den Status „Gekündigt“ erhalten');
             $old=termMatches($p[0]);
             if(!$old&&$reason==='')fail(400,'Bitte einen Kündigungsgrund eingeben');
-            if(!$old&&dnTerminationConfirmed($p[0]))fail(409,'Für diese Personalakte besteht bereits ein Kündigungsnachweis im Papierkorb.');
+            if(!$old&&dnTerminationConfirmed($p[0]))fail(409,'Für diese Personalakte besteht bereits ein Kündigungsnachweis im Archiv oder Papierkorb.');
             $id=$old?(int)$old[0]['id']:addTermination($p[0],$reason);
             archiveTerminatedLogin($n,$u);
             if(!$old)auditAction($u,'Gekündigte Personalakte '.$n.' in Kündigungen übernommen','add');
