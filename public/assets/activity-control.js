@@ -41,7 +41,7 @@ function classify(personnel,directory,month,period){
   if(uniqueNames.get(key)!==1||ids.size!==1)return {p,state:'unknown',reason:ids.size>1||uniqueNames.get(key)!==1?'Name nicht eindeutig':'Kein UCP-Charakter eindeutig auffindbar'};
   const id=[...ids][0],matches=month.filter(r=>String(r.citizenid)===id);
   if(matches.length>1||matches.some(r=>!Number.isFinite(Number(r.minuten))||Number(r.minuten)<0))return {p,state:'unknown',reason:'Dienstzeitsumme nicht eindeutig'};
-  const minutes=matches.length?Number(matches[0].minuten):0;return {p,minutes,state:minutes<720?'flag':'ok',newEntry:date(p.eintrittsdatum)>period.from};
+  const minutes=matches.length?Number(matches[0].minuten):0;return {p,id,minutes,state:minutes<720?'flag':'ok',newEntry:date(p.eintrittsdatum)>period.from};
  });
 }
 async function directoryFor(account,force){const key=account+'|'+today();const hit=directories.get(key);if(!force&&hit&&Date.now()-hit.at<120000)return hit.rows;if(directoryPending.has(key))return directoryPending.get(key);
@@ -49,19 +49,49 @@ async function directoryFor(account,force){const key=account+'|'+today();const h
 }
 async function collect(period,force=false){if(!allowed())throw Error('Keine Berechtigung');const account=ME.id,key=account+'|'+period.from+'|'+period.to;
  // Cache UCP data only. Reapply the current personnel records on every visit.
- const result=({directory,month})=>({period,rows:classify(D.personal||[],directory,month,period)});
+ const result=({directory,month})=>({period,rows:classify(D.personal||[],[...directory,...month],month,period),
+  recent:new Set(directory.filter(r=>Number(r.minuten)>0).map(r=>String(r.citizenid)))});
  const hit=cached.get(key);if(!force&&hit&&Date.now()-hit.at<120000)return result(hit.value);if(pending.has(key))return pending.get(key);
- const job=(async()=>{const config=await json('/api/dienstzeiten/config');if(!config.bereit)throw Error('Dienstzeiten-Schnittstelle nicht eingerichtet');const month=await summaries(period.from,period.to);const directory=await directoryFor(account,force);if(ME?.id!==account||!allowed())throw Error('Sitzung geändert');const value={directory:[...directory,...month],month};cached.set(key,{at:Date.now(),value});return result(value)})();
+ const job=(async()=>{const config=await json('/api/dienstzeiten/config');if(!config.bereit)throw Error('Dienstzeiten-Schnittstelle nicht eingerichtet');const month=await summaries(period.from,period.to);const directory=await directoryFor(account,force);if(ME?.id!==account||!allowed())throw Error('Sitzung geändert');const value={directory,month};cached.set(key,{at:Date.now(),value});return result(value)})();
  pending.set(key,job);try{return await job}finally{pending.delete(key)}
 }
 function absencesFor(person,absences,from,to){return absences.filter(a=>dn(a.dienstnummer)===dn(person.personalnummer)&&date(a.von)&&date(a.bis)&&date(a.von)<=to&&date(a.bis)>=from&&(!date(person.eintrittsdatum)||date(a.bis)>=date(person.eintrittsdatum)))}
 const shortDate=day=>day.slice(8,10)+'.'+day.slice(5,7)+'.';
-function personnelChips(p){
- const status=String(p.status||'Unbekannt').trim();
+// The last duty day is independent of the month being reviewed.
+const dayCache=new Map(),dayPending=new Map();
+async function dutyDays(params,account){
+ const key=account+'|'+new URLSearchParams(params);
+ const hit=dayCache.get(key);
+ if(hit&&Date.now()-hit.at<120000)return hit.days;
+ if(dayPending.has(key))return dayPending.get(key);
+ const request=(async()=>{
+  const days=new Map();
+  let pages=1;
+  for(let page=1;page<=pages;page++){
+   if(ME?.id!==account||!allowed())throw Error('Sitzung geändert');
+   const r=await json('/api/dienstzeiten/days?'+new URLSearchParams({...params,page}));
+   const last=Math.max(1,Number(r.meta?.letzte_seite??1));
+   if(!Array.isArray(r.data)||!Number.isSafeInteger(last)||last>25||(page>1&&last!==pages)||
+      (last>1&&!r.data.length)||(r.meta?.letzte_seite==null&&r.data.length>=50))throw Error('Unvollständige Tageswerte');
+   pages=last;
+   for(const row of r.data){
+    const d=date(row.datum),id=String(row.citizenid||'');
+    if(!id||!(Number(row.minuten)>0)||!Number.isFinite(Number(row.minuten))||d<params.from||d>params.to)continue;
+    if(d>(days.get(id)||''))days.set(id,d);
+   }
+  }
+  for(const [k,v] of dayCache)if(Date.now()-v.at>=120000)dayCache.delete(k);
+  dayCache.set(key,{at:Date.now(),days});
+  return days;
+ })();
+ dayPending.set(key,request);
+ try{return await request}finally{dayPending.delete(key)}
+}
+function personnelChips(p,lastDay){
  const type=typeof personalArt==='function'?personalArt(p.personalnummer):p.beschaeftigungsart;
- const tone=({Aktiv:'active',Suspendiert:'suspended',Abgemeldet:'absent',Inaktiv:'inactive'})[status]||'inactive';
  const group=e('div',null,'activity-profile');
- const current=e('span','Heute · '+status,'activity-profile-chip profile-'+tone);
+ const current=e('span',lastDay,'activity-profile-chip profile-inactive');
+ current.title='Letzter erfasster Diensttag in den vergangenen 92 Tagen, unabhängig vom Prüfmonat';
  const job=e('span',type||'Beschäftigungsart offen','activity-profile-chip profile-'+(type==='Nebenberuf'?'secondary':'primary'));
  group.append(current,job);
  return group;
@@ -130,6 +160,7 @@ function open(host){
   .then(r=>Array.isArray(r.events)?r.events:null).catch(()=>null):Promise.resolve(null);
  const absJob=can('abm')?json('/api/abmeldungen').then(r=>Array.isArray(r.abmeldungen)?{abs:r.abmeldungen,error:''}:{abs:null,error:'Ungültige Abmeldungsdaten'}).catch(err=>({abs:null,error:err.message})):Promise.resolve({abs:null,error:'Kein Abmeldungsrecht'});const data=await collect(range(selectedMonth,now),force);if(!active())return;
  const history=await historyJob;if(!active())return;
+ const account=ME.id;
  const {period,rows}=data,flags=rows.filter(x=>x.state==='flag'),unknown=rows.filter(x=>x.state==='unknown'),ok=rows.filter(x=>x.state==='ok'),known=rows.length-unknown.length,total=rows.length;
  const formatMonth=monthLabel.format(new Date(period.from+'T12:00:00Z'));const info=e('div',null,'activity-period-status');info.append(e('strong',formatMonth),e('span',current?'Laufender Monat · vorläufig':'Abgeschlossener Monat','activity-period-chip '+(current?'is-running':'')),e('span',total+' Beschäftigte','mut'));if(!current&&!previous)info.append(e('span','Grundlage ist der heutige Personalbestand ohne spätere Eintritte.','mut'));main.replaceChildren(info);
  const overview=e('div',null,'activity-overview'),chart=e('section',null,'activity-compliance'),distribution=e('section',null,'activity-distribution');overview.append(chart,distribution);main.append(overview);
@@ -139,10 +170,55 @@ function open(host){
  if(!history)info.append(e('span','Statusverlauf nicht verfügbar','mut'));
  let absences=null,absError='';let absReady=false;const openRows=new Set();const absenceFrom=new Date(period.from+'T12:00:00Z');absenceFrom.setUTCMonth(absenceFrom.getUTCMonth()-2);const from=absenceFrom.toISOString().slice(0,10);
  function detailsCell(p,detail){detail.replaceChildren();if(!absReady){detail.append(e('p','Abmeldungen werden geladen …','mut'));return}if(!absences){detail.append(e('p','Nicht geprüft: '+absError,'mut'));return}const result=absencesFor(p,absences,from,period.to);if(!result.length){detail.append(e('p','Keine passenden Abmeldungen im Prüfmonat und den zwei vorherigen Monaten.','mut'));return}for(const a of result){const item=e('div',null,'activity-absence-detail');item.append(e('span',String(a.status||'unbekannt'),'tag '+(a.status==='angenommen'?'ok':a.status==='abgelehnt'?'bad':'warn')),e('strong',(a.von||'–')+' – '+(a.bis||'–')),e('span',(a.begruendung||'Keine Begründung')+(a.erstelltVon?' · '+a.erstelltVon:''),'mut'));detail.append(item)}}
- function drawRows(){if(!active())return;for(const b of tabButtons){const selected=b.dataset.filter===filter;b.classList.toggle('duty-active',selected);b.setAttribute('aria-pressed',String(selected))}for(const [i,b] of [...bars.children].entries()){b.classList.toggle('active',bucket===i);b.setAttribute('aria-pressed',String(bucket===i))}const q=normalized(query);let visible=rows.filter(x=>(filter==='all'||x.state===filter)&&(!q||normalized(name(x.p)+' '+x.p.personalnummer+' '+(x.p.dienstgrad||'')).includes(q))&&(bucket===null||(x.state!=='unknown'&&x.minutes>=buckets[bucket].min&&x.minutes<buckets[bucket].max)));visible.sort((a,b)=>sort==='name'?name(a.p).localeCompare(name(b.p),'de'):(a.state==='unknown')-(b.state==='unknown')||(sort==='high'?(b.minutes??0)-(a.minutes??0):(a.minutes??0)-(b.minutes??0)));count.textContent=visible.length+' von '+rows.length;tbody.replaceChildren();
+ const lastSeen=new Map(),chips=new Map();
+ if(force)dayCache.clear();
+ for(const x of rows)if(x.id&&!data.recent.has(x.id))lastSeen.set(x.id,'');
+ let busy=false;
+ function updateChip(x,day){
+  lastSeen.set(x.id,day);
+  const chip=chips.get(x.id);
+  if(!chip)return;
+  chip.textContent=day===null?'Dienstzeit nicht abrufbar':day?'Zuletzt gesehen · '+day.split('-').reverse().join('.'):'Kein Dienst in 92 Tagen';
+  chip.classList.toggle('profile-active',!!day);
+ }
+ async function loadSeen(){
+  if(busy)return;
+  busy=true;
+  const valid=()=>active()&&ME?.id===account;
+  try{
+   while(valid()){
+    const missing=rows.filter(x=>x.id&&chips.has(x.id)&&!lastSeen.has(x.id));
+    if(!missing.length)break;
+    // Read recent days in batches. For a few laggards, skip unrelated pages.
+    const single=missing.length<=4;
+    const batch=single?missing.slice(0,1):missing;
+    try{
+     let pendingRows=batch;
+     for(const [first,lastDay] of (single?[[0,91]]:[[0,6],[7,20],[21,41],[42,62],[63,83],[84,91]])){
+      if(!pendingRows.length||!valid())break;
+      if(!single&&first&&pendingRows.length<=4&&pendingRows.some(x=>chips.has(x.id)))break;
+      const days=await dutyDays({from:add(now,-lastDay),to:add(now,-first),...(single?{citizenid:batch[0].id}:{})},account);
+      if(!valid())return;
+      pendingRows=pendingRows.filter(x=>{
+       const d=days.get(x.id);
+       if(d&&d>=date(x.p.eintrittsdatum)){updateChip(x,d);return false}
+       if(lastDay===91||date(x.p.eintrittsdatum)>add(now,-lastDay)){updateChip(x,'');return false}
+       return true;
+      });
+     }
+    }catch{
+     if(valid())for(const x of missing)if(!lastSeen.has(x.id))updateChip(x,null);
+     return;
+    }
+   }
+  }finally{busy=false}
+ }
+ function drawRows(){if(!active())return;chips.clear();for(const b of tabButtons){const selected=b.dataset.filter===filter;b.classList.toggle('duty-active',selected);b.setAttribute('aria-pressed',String(selected))}for(const [i,b] of [...bars.children].entries()){b.classList.toggle('active',bucket===i);b.setAttribute('aria-pressed',String(bucket===i))}const q=normalized(query);let visible=rows.filter(x=>(filter==='all'||x.state===filter)&&(!q||normalized(name(x.p)+' '+x.p.personalnummer+' '+(x.p.dienstgrad||'')).includes(q))&&(bucket===null||(x.state!=='unknown'&&x.minutes>=buckets[bucket].min&&x.minutes<buckets[bucket].max)));visible.sort((a,b)=>sort==='name'?name(a.p).localeCompare(name(b.p),'de'):(a.state==='unknown')-(b.state==='unknown')||(sort==='high'?(b.minutes??0)-(a.minutes??0):(a.minutes??0)-(b.minutes??0)));count.textContent=visible.length+' von '+rows.length;tbody.replaceChildren();
  for(const x of visible){const p=x.p,id=String(p.personalnummer),row=e('tr'),person=e('td'),link=button(name(p),()=>personalAnzeigen(Number(p.personalnummer)));link.className='activity-person-link';person.append(e('span','DN '+id,'activity-dn'),link);
  if(p.dienstgrad)person.append(e('small',p.dienstgrad,'mut'));
- person.append(personnelChips(p));
+ const profile=personnelChips(p,x.id?'Letzter Dienst …':'Zuordnung unklar');
+ person.append(profile);
+ if(x.id){chips.set(x.id,profile.children[0]);if(lastSeen.has(x.id))updateChip(x,lastSeen.get(x.id))}
  const hints=activityHints(p,period,absences,history||[]);
  if(hints.length){
   const tags=e('div',null,'activity-context');
@@ -151,6 +227,7 @@ function open(host){
  }
  const time=e('td'),deviation=e('td'),absence=e('td'),extra=e('td');if(x.state==='unknown'){time.append(e('span','Nicht zugeordnet','mut'));deviation.append(e('span','Prüfen','activity-pill amber'))}else{const bar=e('div',null,'activity-hours-track'),fill=e('div',null,'activity-hours-fill '+(x.state==='ok'?'green':'red'));fill.style.width=Math.min(100,x.minutes/720*100)+'%';bar.append(fill);bar.title=hours(x.minutes)+' von 12 h';time.append(e('strong',hours(x.minutes)),bar);deviation.append(e('span',x.state==='ok'?'Erreicht':'− '+hours(720-x.minutes),'activity-pill '+(x.state==='ok'?'green':'red')))}
  let summary='Wird geladen …',style='mut';if(absReady&&!absences)summary='Nicht geprüft';else if(absReady){const all=absencesFor(p,absences,from,period.to);const accepted=all.filter(a=>a.status==='angenommen').length;summary=all.length?all.length+' · '+accepted+' genehmigt':'Keine';style=accepted?'activity-absence-ok':'mut'}absence.append(e('span',summary,style));const detailRow=e('tr',null,'activity-detail-row'),detailTd=e('td');detailTd.colSpan=5;const detail=e('div',null,'activity-detail-content');detailTd.append(detail);detailRow.append(detailTd);detailRow.hidden=!openRows.has(id);const toggle=button(detailRow.hidden?'Details ›':'Details ▾',()=>{if(openRows.has(id))openRows.delete(id);else openRows.add(id);detailRow.hidden=!openRows.has(id);toggle.textContent=detailRow.hidden?'Details ›':'Details ▾';toggle.setAttribute('aria-expanded',String(!detailRow.hidden));if(!detailRow.hidden){detailsCell(p,detail);if(x.state==='unknown')detail.prepend(e('p',x.reason,'mut'))}});toggle.className='activity-expand';toggle.setAttribute('aria-expanded',String(!detailRow.hidden));extra.append(toggle);row.append(person,time,deviation,absence,extra);tbody.append(row,detailRow);if(!detailRow.hidden)detailsCell(p,detail);if(x.state==='unknown'&&!detailRow.hidden)detail.prepend(e('p',x.reason,'mut'))}
+ void loadSeen();
  if(!visible.length){const row=e('tr'),cell=e('td','Keine Kollegen in dieser Auswahl.','mut');cell.colSpan=5;row.append(cell);tbody.append(row)}}
  search.oninput=()=>{query=search.value;drawRows()};sorting.onchange=()=>{sort=sorting.value;drawRows()};drawRows();void absJob.then(({abs,error})=>{if(!active())return;absReady=true;absences=abs;absError=error;drawRows()});
  main.append(e('p','Prüfhinweis, keine automatische Sanktion: Abmeldungen werden anhand von Dienstnummer und Zeitraum zugeordnet. Gelbe Hinweise beziehen sich auf den Prüfmonat. Kalendertage zählen ab Eintritt einschließlich des Eintrittstags. Statuszeiten beruhen auf dokumentierten Änderungen. Das Soll bleibt unverändert.','activity-footnote mut'))
