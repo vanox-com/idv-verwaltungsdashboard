@@ -17,18 +17,16 @@ function personnelStatusAllowed(mixed $value,bool $creating=false): bool {
 function dnOccupied(string $s): bool {
     return in_array(strtolower(trim($s)),['aktiv','abgemeldet','inaktiv','suspendiert'],true);
 }
-/** Shared decision for the free-number picker and POR applications.
- * A former employee's record is reusable only with a matching termination
- * (or an administrative deletion). Never auto-archive an administrator login.
- */
-function dnReuseBlock(?array $person,array $loginRoles,bool $terminationConfirmed): ?string {
+/** Availability follows the personnel roster, independent of archive completeness.
+ * A numeric account is a separate constraint at assignment time. Never transfer
+ * an old account to a new holder or archive an administrator automatically. */
+function dnReuseBlock(?array $person,array $loginRoles): ?string {
+    $status=strtolower(trim((string)($person['status']??'')));
     if($person&&($person['administrativ_geloescht_am']??null)===null){
-        $status=strtolower(trim((string)$person['status']));
         if(dnOccupied($status))return 'aktiv';
-        if($status==='gekündigt'&&!$terminationConfirmed)return 'kuendigung';
         if(!in_array($status,['gekündigt','freihalten'],true))return 'status';
     }
-    if($loginRoles&&(!$terminationConfirmed||in_array('Administrator',$loginRoles,true)))return 'login';
+    if($loginRoles&&(in_array('Administrator',$loginRoles,true)||!dnTerminationConfirmed($person)))return 'login';
     return null;
 }
 /** A deleted case still documents a departure. Match the original holder
@@ -301,22 +299,21 @@ function dispatchPersonnel(array $u,string $method,string $uri): bool {
             $people[(int)$r['personalnummer']]=$r;
         $logins=[];foreach(sql("SELECT CAST(dienstnummer AS UNSIGNED) AS nr,rolle FROM users WHERE dienstnummer REGEXP '^[0-9]{1,8}$' AND CAST(dienstnummer AS UNSIGNED) BETWEEN 1 AND ?",[DN_LIST_MAX]) as $r)
             $logins[(int)$r['nr']][]=$r['rolle'];
-        $main=[];$side=[];$blocked=[];
+        $main=[];$side=[];$blocked=[];$loginReview=[];
         for($n=1;$n<=DN_LIST_MAX;$n++){
             $person=$people[$n]??null;
-            $block=dnReuseBlock($person,$logins[$n]??[],dnTerminationConfirmed($person));
-            if($block===null){
+            $block=dnReuseBlock($person,$logins[$n]??[]);
+            if($block===null||$block==='login'){
+                if($block==='login')$loginReview[]=$n;
                 if(dnEmployment($n)==='Hauptberuf')$main[]=$n;else $side[]=$n;
             }else{
                 $blocked[$n]=match($block){
                     'aktiv'=>'Personalstatus: '.($person['status']??'belegt'),
-                    'kuendigung'=>'Kein eindeutiger Kündigungsnachweis zur aktuellen Akte (auch im Papierkorb geprüft).',
-                    'login'=>'Ein bestehender Panel-Zugang blockiert die Nummer.',
                     default=>'Personalstatus erlaubt keine sichere Neubelegung.'
                 };
             }
         }
-        respond(200,['hauptberuf'=>$main,'nebenberuf'=>$side,'gesperrt'=>(object)$blocked]);
+        respond(200,['hauptberuf'=>$main,'nebenberuf'=>$side,'gesperrt'=>(object)$blocked,'zugangPruefen'=>$loginReview]);
     }
     if($method==='GET'&&$uri==='/api/personalstatistik'){
         needRight($u,'pers');
@@ -367,16 +364,12 @@ function dispatchPersonnel(array $u,string $method,string $uri): bool {
         db()->beginTransaction();
         try{
             $previous=sql('SELECT * FROM personal WHERE personalnummer=? FOR UPDATE',[$n]);
-            if($previous){
-                $p=$previous[0];
-                if($p['administrativ_geloescht_am']===null&&dnOccupied((string)$p['status']))fail(409,'Diese Dienstnummer ist durch ihren Personalstatus belegt.');
-                if($p['administrativ_geloescht_am']===null&&strtolower(trim((string)$p['status']))==='gekündigt'&&!dnTerminationConfirmed($p))
-                    fail(409,'Die Kündigung muss zuerst in die Kündigungsverwaltung übernommen werden.');
-            }
-            if($previous&&strtolower(trim((string)$previous[0]['status']))==='gekündigt'&&dnTerminationConfirmed($previous[0]))
-                archiveTerminatedLogin($n,$u);
-            if(sql("SELECT 1 FROM users WHERE dienstnummer REGEXP '^[0-9]{1,8}$' AND CAST(dienstnummer AS UNSIGNED)=? LIMIT 1",[$n]))
-                fail(409,'Zu dieser Dienstnummer existiert bereits ein Benutzerzugang.');
+            $accounts=sql("SELECT rolle FROM users WHERE dienstnummer REGEXP '^[0-9]{1,8}$'
+                AND CAST(dienstnummer AS UNSIGNED)=? FOR UPDATE",[$n]);
+            $block=dnReuseBlock($previous[0]??null,array_column($accounts,'rolle'));
+            if($block==='login')fail(409,'Dienstnummer personell frei. Bitte zuerst den bestehenden Panel-Zugang prüfen.');
+            if($block!==null)fail(409,'Die Personalakte belegt diese Dienstnummer. Bitte die Freiliste aktualisieren.');
+            if($accounts)archiveTerminatedLogin($n,$u);
             if($previous)archivePreviousNumber($n,$previous[0],(int)$u['id']);
             $fields=['personalnummer','gruppe','beschaeftigungsart','status','vorname','nachname','geburtsdatum',
               'handy','waffenschein','spind','nebenjob','dienstgrad','eintrittsdatum','arbeitsvertrag',

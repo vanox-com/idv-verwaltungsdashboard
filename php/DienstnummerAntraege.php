@@ -21,7 +21,7 @@ function dnReqCheck(int $from,int $to,string $kind,bool $lock=false): array {
     $login=sql("SELECT id,dienstnummer,rolle FROM users
          WHERE dienstnummer REGEXP '^[0-9]{1,8}$'
            AND CAST(dienstnummer AS UNSIGNED) IN (?,?) ORDER BY id".($lock?' FOR UPDATE':''),$ids);
-    $account=null;$targetAccounts=[];$terminated=false;
+    $account=null;$targetAccounts=[];
     foreach($login as $a){
         if((int)$a['dienstnummer']===$to)$targetAccounts[]=$a;
         if((int)$a['dienstnummer']===$from)$account=$a;
@@ -39,16 +39,14 @@ function dnReqCheck(int $from,int $to,string $kind,bool $lock=false): array {
             if(($old[$k]??null)!==($target[$k]??null))
                 fail(409,'Ziel-Personalakte gehört nicht eindeutig derselben Person');
     }else if($kind==='personal'){
-        $terminated=dnTerminationConfirmed($target);
-        $block=dnReuseBlock($target,array_column($targetAccounts,'rolle'),$terminated);
+        $block=dnReuseBlock($target,array_column($targetAccounts,'rolle'));
         if($block!==null)fail(409,match($block){
             'aktiv'=>'Die Zielnummer ist tatsächlich durch eine aktuelle Personalakte belegt. Bitte eine freie Nummer wählen.',
-            'kuendigung'=>'Die Zielnummer gehört zu einer Kündigung, die noch nicht eindeutig in der Kündigungsverwaltung übernommen wurde.',
             'login'=>'Die Zielnummer hat noch einen nicht automatisch archivierbaren Panel-Zugang.',
             default=>'Der Status der Zielakte erlaubt keine sichere Neubelegung.'
         });
     }else fail(400,'Ungültige Art der Dienstnummernänderung');
-    return ['old'=>$old,'target'=>$target,'account'=>$account,'targetAccounts'=>$targetAccounts,'targetTerminated'=>$terminated,
+    return ['old'=>$old,'target'=>$target,'account'=>$account,'targetAccounts'=>$targetAccounts,
         'stamp'=>[
             'oldRevision'=>(string)$old['row_revision'],
             'targetRevision'=>$target?(string)$target['row_revision']:null,
@@ -82,8 +80,7 @@ function dnReqApply(array $req,array $context,array $u): void {
                 fail(409,'Unbekannte Personal-Fremdschlüsselreferenz. Änderung abgebrochen');
         // Both rows and numeric logins are locked by dnReqCheck. Re-check the
         // reusable status before replacing a former or reserved record.
-        if(dnReuseBlock($context['target'],array_column($context['targetAccounts'],'rolle'),
-                dnTerminationConfirmed($context['target']))!==null)
+        if(dnReuseBlock($context['target'],array_column($context['targetAccounts'],'rolle'))!==null)
             fail(409,'Zielnummer ist nicht mehr frei. Bitte Antrag erneut prüfen.');
         if($context['targetAccounts'])archiveTerminatedLogin($to,$u);
         if($context['target'])archivePreviousNumber($to,$context['target'],(int)$u['id']);
